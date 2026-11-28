@@ -223,6 +223,7 @@ in
       screen
       tmux
       sshfs
+      samba # smbclient, for TRAMP's /smb: method
       ltex-ls-plus # languagetool lsp
       zoxide
       gnuplot
