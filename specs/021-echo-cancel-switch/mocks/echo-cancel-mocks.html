@@ -1,0 +1,206 @@
+<title>Echo Cancel Mic Mocks</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL@20..24,400,0..1&display=swap">
+<style>
+/* Layout: a frame of Quickshell popup cards side by side, each a variant of the Microphone section, with notes under each. Single dark look, matching the rail's own tokens. */
+:root {
+  color-scheme: dark;
+  --frame: #111111;
+  --app: #171717;
+  --island: #212121;
+  --raised: #2c2c2c;
+  --raised2: #333333;
+  --raised3: #3a3a3a;
+  --fg: #cabab4;
+  --dim: #9c918d;
+  --onAccent: #171717;
+  --font: "Inter", system-ui, sans-serif;
+  --icon: "Material Symbols Rounded";
+}
+body { background: var(--frame); color: var(--fg); font-family: var(--font); font-size: 13px; }
+.wrap { padding-block: 28px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1640px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+header h1 { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
+header p { color: var(--dim); margin: 0; max-width: 70ch; line-height: 1.5; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 20px; align-items: start; }
+.mock { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tag { font-size: 11px; color: var(--dim); letter-spacing: .06em; text-transform: uppercase; }
+.mock h2 { font-size: 15px; font-weight: 700; margin: 0; }
+.notes { color: var(--dim); line-height: 1.5; font-size: 12px; margin: 0; padding-left: 16px; }
+.notes li + li { margin-top: 4px; }
+.notes b { color: var(--fg); font-weight: 600; }
+
+/* Quickshell pieces */
+.card { background: var(--island); border-radius: 22px; padding: 12px; display: flex; flex-direction: column; gap: 4px; max-width: 360px; width: 100%; box-sizing: border-box; }
+.toggle { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 18px; background: var(--raised); }
+.toggle .ic { width: 36px; height: 36px; border-radius: 50%; background: var(--fg); color: var(--onAccent); display: grid; place-items: center; flex: none; }
+.toggle .ic.off { background: var(--raised2); color: var(--fg); }
+.toggle .txt { flex: 1; min-width: 0; }
+.toggle .lbl { font-weight: 600; font-size: 14px; }
+.toggle .det { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toggle .arrow { color: var(--dim); padding-right: 6px; }
+.list { background: var(--raised); border-radius: 18px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.section { color: var(--dim); font-size: 12px; margin: 8px 6px 2px; display: flex; justify-content: space-between; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: 14px; box-sizing: border-box; }
+.row.active { background: var(--raised2); }
+.row.active .name { font-weight: 700; }
+.row .main { flex: 1; min-width: 0; }
+.row .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .act { color: var(--dim); font-size: 12px; }
+.row.indent { padding-left: 34px; min-height: 40px; }
+.row.indent::before { content: ""; position: relative; left: -14px; width: 10px; height: 14px; border-left: 1.5px solid var(--raised3); border-bottom: 1.5px solid var(--raised3); border-bottom-left-radius: 6px; margin-right: -10px; top: -6px; }
+.slider { height: 36px; border-radius: 18px; background: var(--raised2); position: relative; overflow: hidden; margin-bottom: 4px; display: flex; align-items: center; }
+.slider .fill { position: absolute; inset: 0 auto 0 0; background: var(--fg); border-radius: 18px; }
+.slider .g { position: relative; color: var(--onAccent); padding-left: 10px; }
+.pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--raised2); color: var(--fg); white-space: nowrap; }
+.pill.on { background: var(--fg); color: var(--onAccent); font-weight: 600; }
+.seg { display: flex; background: var(--raised2); border-radius: 999px; padding: 3px; gap: 2px; margin: 2px 0 4px; }
+.seg span { flex: 1; text-align: center; padding: 7px 0; border-radius: 999px; font-size: 12px; }
+.seg span.on { background: var(--fg); color: var(--onAccent); font-weight: 600; }
+.flow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-radius: 14px; background: var(--raised2); font-size: 12px; margin-bottom: 4px; }
+.flow .node { padding: 3px 8px; border-radius: 8px; background: var(--raised3); white-space: nowrap; }
+.flow .node.hl { background: var(--fg); color: var(--onAccent); font-weight: 600; }
+.flow .to { color: var(--dim); font-size: 16px; }
+.app { display: flex; align-items: center; gap: 8px; padding: 4px 6px; }
+.app .main { flex: 1; min-width: 0; }
+.app .name { font-weight: 600; }
+.chip { font-size: 11px; color: var(--dim); display: inline-flex; align-items: center; gap: 3px; }
+.ms { font-family: var(--icon); font-size: 18px; line-height: 1; font-variation-settings: "FILL" 1; }
+.ms.sm { font-size: 15px; }
+.warn { color: var(--dim); font-size: 11px; display: flex; gap: 6px; align-items: center; padding: 2px 12px 6px; }
+.switch { width: 34px; height: 20px; border-radius: 999px; background: var(--raised3); position: relative; flex: none; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--dim); }
+.switch.on { background: var(--fg); }
+.switch.on::after { left: 17px; background: var(--onAccent); }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Microphone panel: echo cancellation mocks</h1>
+    <p>Today the virtual "Echo Cancellation Source" sits in the device list next to the real mics. Its input is whatever mic is the default, so choosing it as the default leaves no visible answer to "which mic am I hearing?". Each mock below shows the quick-controls Microphone row opened, with the built-in mic feeding echo cancellation.</p>
+  </header>
+
+  <div class="grid">
+
+    <!-- Today -->
+    <section class="mock">
+      <span class="tag">Today</span>
+      <h2>Flat device list</h2>
+      <div class="card">
+        <div class="toggle"><div class="ic"><span class="ms">mic</span></div><div class="txt"><div class="lbl">Microphone</div><div class="det">Echo Cancellation Source</div></div><span class="ms arrow">expand_less</span></div>
+        <div class="list">
+          <div class="slider"><div class="fill" style="width:68%"></div><span class="ms g">mic</span></div>
+          <div class="section">Input</div>
+          <div class="row active"><div class="main"><div class="name">Echo Cancellation Source</div></div></div>
+          <div class="row"><div class="main"><div class="name">Built-in Audio Analog Stereo</div></div><span class="act">Hide</span></div>
+          <div class="row"><div class="main"><div class="name">Jabra Evolve2 65 Mono</div></div><span class="act">Hide</span></div>
+          <div class="section">Recording</div>
+          <div class="app"><div class="main"><div class="name">Firefox</div><div class="sub" style="color:var(--dim);font-size:12px">meet.google.com</div></div><span class="pill">Default</span></div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>Nothing says what feeds the echo-cancelled source.</li>
+        <li>The "Default" pill does not say the app gets the processed signal.</li>
+      </ul>
+    </section>
+
+    <!-- A -->
+    <section class="mock">
+      <span class="tag">Mock A</span>
+      <h2>Echo cancel as a switch</h2>
+      <div class="card">
+        <div class="toggle"><div class="ic"><span class="ms">mic</span></div><div class="txt"><div class="lbl">Microphone</div><div class="det">Built-in Audio · echo cancelled</div></div><span class="ms arrow">expand_less</span></div>
+        <div class="list">
+          <div class="slider"><div class="fill" style="width:68%"></div><span class="ms g">mic</span></div>
+          <div class="row" style="background:var(--raised2)"><span class="ms sm">graphic_eq</span><div class="main"><div class="name">Cancel speaker echo</div><div class="sub">Removes speaker sound from the mic</div></div><div class="switch on"></div></div>
+          <div class="section">Input</div>
+          <div class="row active"><div class="main"><div class="name">Built-in Audio Analog Stereo</div></div></div>
+          <div class="row"><div class="main"><div class="name">Jabra Evolve2 65 Mono</div></div><span class="act">Hide</span></div>
+          <div class="section">Recording</div>
+          <div class="app"><div class="main"><div class="name">Firefox</div><div class="chip"><span class="ms sm">graphic_eq</span>Built-in Audio, echo cancelled</div></div><span class="pill">Default</span></div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>The virtual source leaves the device list. Only real mics are listed.</li>
+        <li><b>On</b>: the default source becomes echo-cancel, and its capture follows the mic you pick.</li>
+        <li><b>Off</b>: the picked mic becomes the default directly.</li>
+        <li>Simplest mental model. It hides that apps can still pin the raw mic.</li>
+      </ul>
+    </section>
+
+    <!-- B -->
+    <section class="mock">
+      <span class="tag">Mock B</span>
+      <h2>Feed shown as a child row</h2>
+      <div class="card">
+        <div class="toggle"><div class="ic"><span class="ms">mic</span></div><div class="txt"><div class="lbl">Microphone</div><div class="det">Echo cancelled · Built-in Audio</div></div><span class="ms arrow">expand_less</span></div>
+        <div class="list">
+          <div class="slider"><div class="fill" style="width:68%"></div><span class="ms g">mic</span></div>
+          <div class="section">Input</div>
+          <div class="row active"><span class="ms sm">graphic_eq</span><div class="main"><div class="name">Echo cancelled</div><div class="sub">Speaker sound removed</div></div></div>
+          <div class="row indent"><div class="main"><div class="name">from Built-in Audio Analog Stereo</div></div><span class="act">Change</span></div>
+          <div class="section">Raw microphones</div>
+          <div class="row"><div class="main"><div class="name">Built-in Audio Analog Stereo</div><div class="sub">Feeds echo cancel</div></div><span class="act">Hide</span></div>
+          <div class="row"><div class="main"><div class="name">Jabra Evolve2 65 Mono</div></div><span class="act">Hide</span></div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>Keeps today's model: echo cancel is still a device you can make the default.</li>
+        <li>The child row names its feed. <b>Change</b> opens the mic list, like the app device picker.</li>
+        <li>"Feeds echo cancel" tags the raw mic, so both directions read.</li>
+      </ul>
+    </section>
+
+    <!-- C -->
+    <section class="mock">
+      <span class="tag">Mock C</span>
+      <h2>Segmented choice and signal path</h2>
+      <div class="card">
+        <div class="toggle"><div class="ic"><span class="ms">mic</span></div><div class="txt"><div class="lbl">Microphone</div><div class="det">Built-in Audio · echo cancelled</div></div><span class="ms arrow">expand_less</span></div>
+        <div class="list">
+          <div class="slider"><div class="fill" style="width:68%"></div><span class="ms g">mic</span></div>
+          <div class="seg"><span>Raw</span><span class="on">Echo cancelled</span></div>
+          <div class="flow"><span class="node">Built-in Audio</span><span class="ms to">arrow_forward</span><span class="node hl">Echo cancel</span><span class="ms to">arrow_forward</span><span class="node">Apps</span></div>
+          <div class="section">Microphone</div>
+          <div class="row active"><div class="main"><div class="name">Built-in Audio Analog Stereo</div></div></div>
+          <div class="row"><div class="main"><div class="name">Jabra Evolve2 65 Mono</div></div><span class="act">Hide</span></div>
+          <div class="section">Recording</div>
+          <div class="app"><div class="main"><div class="name">Firefox</div><div class="sub" style="color:var(--dim);font-size:12px">meet.google.com</div></div><span class="pill">Default</span></div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>Same model as A, with the switch as a two-way <b>Segmented</b> control.</li>
+        <li>The path line shows the whole chain at once, and dims "Echo cancel" in Raw mode.</li>
+        <li>Costs one extra row of height compared with A.</li>
+      </ul>
+    </section>
+
+    <!-- D -->
+    <section class="mock">
+      <span class="tag">Mock D</span>
+      <h2>Per-app choice in the device picker</h2>
+      <div class="card">
+        <div class="toggle"><div class="ic"><span class="ms">mic</span></div><div class="txt"><div class="lbl">Microphone</div><div class="det">Built-in Audio</div></div><span class="ms arrow">expand_less</span></div>
+        <div class="list">
+          <div class="slider"><div class="fill" style="width:68%"></div><span class="ms g">mic</span></div>
+          <div class="section">Input</div>
+          <div class="row active"><div class="main"><div class="name">Built-in Audio Analog Stereo</div></div></div>
+          <div class="row"><div class="main"><div class="name">Jabra Evolve2 65 Mono</div></div><span class="act">Hide</span></div>
+          <div class="section">Recording</div>
+          <div class="app"><div class="main"><div class="name">Firefox</div><div class="sub" style="color:var(--dim);font-size:12px">meet.google.com</div></div><span class="pill on">Default · echo cancelled</span></div>
+          <div class="list" style="background:var(--raised2);padding:4px;border-radius:14px">
+            <div class="row"><div class="main"><div class="name">Default</div><div class="sub">Built-in Audio, raw</div></div></div>
+            <div class="row active" style="background:var(--raised3)"><span class="ms sm">graphic_eq</span><div class="main"><div class="name">Default, echo cancelled</div><div class="sub">Built-in Audio, speaker sound removed</div></div></div>
+            <div class="row"><div class="main"><div class="name">Jabra Evolve2 65 Mono</div></div></div>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>The system default stays a real mic. Echo cancel is picked per app, for calls only.</li>
+        <li>Recorders and dictation get the clean raw signal without extra steps.</li>
+        <li>Each call app needs one pick, which pw-metadata then remembers.</li>
+      </ul>
+    </section>
+
+  </div>
+</div>

@@ -3,19 +3,27 @@ pragma ComponentBehavior: Bound
 // Output or microphone devices and the apps using them, open under their
 // row in quick controls. A device can be hidden; hidden ones wait behind a
 // "Hidden" row, here and in each app's device pick. Each app has its own
-// volume and can be pinned to a device or follow the default.
+// volume and can be pinned to a device or follow the default. The
+// microphone list lists real mics only, with echo cancellation as a switch
+// (specs/021-echo-cancel-switch); audioInput.mjs decides what it shows.
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Services.Pipewire
+import "audioInput.mjs" as Mic
 
 Rectangle {
   id: list
   property bool input: false
-  readonly property var current: input ? Pipewire.defaultAudioSource : Pipewire.defaultAudioSink
+  readonly property var current: input ? Rail.micNode : Pipewire.defaultAudioSink
   readonly property var devices: input ? Rail.audioInputs : Rail.audioOutputs
-  // The default device always shows, even when it is on the hidden list.
-  readonly property var shown: devices.filter(d => d === current || !Rail.hiddenAudio.includes(d.name))
-  readonly property var hidden: devices.filter(d => d !== current && Rail.hiddenAudio.includes(d.name))
+  function nodesOf(list) {
+    return list.map(m => devices.find(d => d.name === m.name)).filter(d => d !== undefined);
+  }
+  // The device in use always shows, even when it is on the hidden list.
+  readonly property var shown: input ? nodesOf(Rail.micView.shown)
+    : devices.filter(d => d === current || !Rail.hiddenAudio.includes(d.name))
+  readonly property var hidden: input ? nodesOf(Rail.micView.hiddenMics)
+    : devices.filter(d => d !== current && Rail.hiddenAudio.includes(d.name))
   readonly property var apps: Rail.appStreams.filter(s =>
     (s.properties["media.class"] === "Stream/Input/Audio") === input)
   property bool showHidden: false
@@ -40,7 +48,7 @@ Rectangle {
       active: modelData === list.current
       action: active ? "" : Rail.hiddenAudio.includes(modelData.name) ? "Show" : "Hide"
       onClicked: {
-        if (list.input) Pipewire.preferredDefaultAudioSource = modelData;
+        if (list.input) Rail.applyMicActions(Mic.pick(Rail.micPicture, modelData.name));
         else Pipewire.preferredDefaultAudioSink = modelData;
       }
       onActionClicked: Rail.setAudioHidden(modelData, action === "Hide")
@@ -64,11 +72,29 @@ Rectangle {
         Layout.fillWidth: true
         Layout.bottomMargin: 4
         color: Config.raised2
-        icon: list.current?.audio?.muted ? Icons.micOff : Icons.mic
+        icon: Rail.micMuted ? Icons.micOff : Icons.mic
         value: list.current?.audio?.volume ?? 0
         iconClickable: true
         onMoved: (v) => list.current.audio.volume = v
-        onIconClicked: list.current.audio.muted = !list.current.audio.muted
+        onIconClicked: Rail.setMicMuted(!Rail.micMuted)
+      }
+
+      // Echo cancellation on or off for apps on the default microphone;
+      // the mic it reads from is the one picked below.
+      ListRow {
+        visible: list.input && Rail.micView.showSwitch
+        Layout.fillWidth: true
+        Layout.bottomMargin: 2
+        active: true
+        activeColor: Config.raised2
+        label: "Cancel speaker echo"
+        detail: Rail.micView.available ? "Removes speaker sound from the mic"
+          : "Echo cancellation is not running"
+        switchShown: true
+        switchOn: Rail.micView.on
+        enabled: Rail.micView.available
+        opacity: enabled ? 1 : 0.5
+        onClicked: Rail.applyMicActions(Mic.toggle(Rail.micPicture))
       }
 
       SectionLabel {
@@ -111,7 +137,10 @@ Rectangle {
           readonly property var target: Rail.streamTarget(modelData)
           property bool picking: false
           property bool pickHidden: false
-          readonly property string targetName: target ? list.nameOf(target) : "Default"
+          readonly property var routed: list.input
+            ? Mic.appTarget(Rail.micPicture, target ? target.name : null) : null
+          readonly property string targetName: routed ? routed.label
+            : target ? list.nameOf(target) : "Default"
           Layout.fillWidth: true
           Layout.topMargin: 4
           spacing: 6
@@ -153,6 +182,23 @@ Rectangle {
                 elide: Text.ElideRight
                 text: app.modelData.properties["media.name"] ?? ""
               }
+              // What the app hears when echo cancelled.
+              RowLayout {
+                visible: app.routed?.echoCancelled ?? false
+                Layout.fillWidth: true
+                spacing: 4
+                Glyph {
+                  text: Icons.waveform
+                  color: Config.dim
+                  font.pixelSize: Config.iconSmall
+                }
+                Detail {
+                  Layout.fillWidth: true
+                  elide: Text.ElideRight
+                  // Marker first, so a long mic name elides instead of it.
+                  text: app.target ? "Echo cancelled" : Rail.micView.detail
+                }
+              }
             }
             // Pill has no elide of its own.
             Pill {
@@ -175,7 +221,8 @@ Rectangle {
                 Layout.fillWidth: true
                 activeColor: Config.raised3
                 label: "Default"
-                detail: list.current ? list.nameOf(list.current) : ""
+                detail: list.input ? Rail.micView.appDefault
+                  : list.current ? list.nameOf(list.current) : ""
                 active: app.target === null
                 onClicked: app.route(null)
               }

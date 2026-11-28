@@ -124,7 +124,7 @@ controls and 8 when it holds rows. The rail's own measures are `railTop`,
 | `SearchField`   | A popup's search capsule: glyph, prompt, query, list keys  |
 | `SearchIsland`  | The clock island that opens into a popup's `SearchField`   |
 | `ToggleRow`     | A toggle, its label and status, and an arrow to a page     |
-| `ListRow`       | A list entry: label, detail, optional side action          |
+| `ListRow`       | A list entry: label, detail, side action or switch         |
 | `LetterTile`    | A first-letter tile for a row without an icon              |
 | `RailTooltip`   | A tooltip under a rail item                                |
 

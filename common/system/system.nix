@@ -90,7 +90,9 @@
       # monitor of the current default sink as the reference, so every playback is
       # cancelled without routing apps through a virtual sink, and it follows the
       # default sink across device swaps (BT headset, USB mic, headphone jack).
-      # Select "Echo Cancellation Source" as the microphone in call apps.
+      # The rail's Microphone list switches it on and off and pins the capture
+      # stream to the picked mic (specs/021-echo-cancel-switch), finding both
+      # nodes by the names in system.audio.echoCancel.
       # See docs/aec-research.md for the rationale and the Topology-A alternative.
       (lib.mkIf config.system.audio.echoCancel.enable {
         "60-echo-cancel" = {
@@ -102,8 +104,11 @@
                 "monitor.mode" = true;
                 "library.name" = "aec/libspa-aec-webrtc";
                 "source.props" = {
-                  "node.name" = "echo-cancel-source";
+                  "node.name" = config.system.audio.echoCancel.sourceName;
                   "node.description" = "Echo Cancellation Source";
+                };
+                "capture.props" = {
+                  "node.name" = config.system.audio.echoCancel.captureName;
                 };
                 "aec.args" = {
                   "webrtc.gain_control" = false;

@@ -16,6 +16,8 @@ Singleton {
   readonly property string bluetoothOff: String.fromCodePoint(0xF00B2)
   readonly property string mic: String.fromCodePoint(0xF036C)
   readonly property string micOff: String.fromCodePoint(0xF036D)
+  // Echo cancellation in the Microphone list (md-waveform).
+  readonly property string waveform: String.fromCodePoint(0xF147D)
   readonly property string lock: String.fromCodePoint(0xF033E)
   readonly property string account: String.fromCodePoint(0xF0004)
   readonly property string power: String.fromCodePoint(0xF0425)

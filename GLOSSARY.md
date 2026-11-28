@@ -21,12 +21,22 @@ _Avoid_: conflating with AEC
 
 **Reference signal**:
 The audio an AEC implementation knows is being played, and therefore can
-cancel. Only audio routed through the echo-cancel sink becomes reference.
+cancel. This repo runs the echo-cancel module in monitor mode, so the
+reference is the monitor of the default sink: all playback, with no app
+routed through a virtual sink.
 
 **Echo-cancel pair**:
-The virtual sink + virtual source that a PipeWire echo-cancellation setup
-creates. Applications play to the virtual sink and record from the virtual
-source; the pair wraps the real hardware devices.
+What PipeWire's echo-cancel module adds: a virtual source that apps record
+from, a capture stream that reads the physical mic (the AEC input), and, in
+monitor mode, a stream that reads the default sink's monitor. Apps play to
+the real sink.
+
+**AEC input**:
+The physical mic the echo-cancel capture stream reads from. The rail's
+Microphone list pins it to the picked mic, and its "Cancel speaker echo"
+switch decides whether apps on the default mic hear it echo cancelled
+(`specs/021-echo-cancel-switch`).
+_Avoid_: echo-cancel mic, picking "Echo Cancellation Source" as a device
 
 ### Emacs / Claude Code
 

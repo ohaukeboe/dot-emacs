@@ -15,8 +15,9 @@ Use PipeWire's native `libpipewire-module-echo-cancel` with the WebRTC backend
 and **`monitor.mode = true`**. This taps the monitor of whatever the current
 default sink is as the cancellation reference, so **all** playback is cancelled
 without forcing apps through a virtual sink, and it follows the default sink
-when you swap devices. Select the resulting "Echo Cancellation Source" as your
-mic. Config goes in the existing `services.pipewire` block in
+when you swap devices. Turn it on with "Cancel speaker echo" in the rail's
+Microphone list, which also pins the mic it reads from
+(`specs/021-echo-cancel-switch`). Config goes in the existing `services.pipewire` block in
 `common/system/system.nix`.
 
 ## How the module works (verified)

@@ -54,6 +54,12 @@ Singleton {
   readonly property string claude: "@claude@"
   // Phone card and page in quick controls (Phone.qml).
   readonly property bool kdeconnect: @kdeconnect@
+  // Echo cancellation (specs/021-echo-cancel-switch): whether the machine has
+  // it, and the node names of its source and of the capture stream that
+  // reads the physical mic (system.audio.echoCancel).
+  readonly property bool echoCancel: @echoCancel@
+  readonly property string echoCancelSource: "@echoCancelSource@"
+  readonly property string echoCancelCapture: "@echoCancelCapture@"
 
   readonly property string iconFont: "Symbols Nerd Font"
   // The rail keeps waybar's fonts: fontconfig's sans-serif for text and the

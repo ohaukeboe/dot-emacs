@@ -10,6 +10,7 @@ import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Bluetooth
 import Quickshell.Networking
+import "audioInput.mjs" as Mic
 
 Singleton {
   id: shell
@@ -278,6 +279,68 @@ Singleton {
   // fill in once the tracker below binds the streams.
   readonly property var appStreams:
     audioStreams.filter(n => n.properties["node.virtual"] !== "true")
+
+  // The Microphone list with echo cancellation as a switch
+  // (specs/021-echo-cancel-switch). audioInput.mjs makes every decision from
+  // micPicture. This file only gathers the picture and runs the actions.
+  readonly property var ecCapture: Config.echoCancel
+    ? audioStreams.find(n => n.name === Config.echoCancelCapture) ?? null : null
+  readonly property var ecSourceNode: Config.echoCancel
+    ? audioInputs.find(n => n.name === Config.echoCancelSource) ?? null : null
+  // Kept bound while the list is closed: the closed Microphone row names the
+  // mic, and node.virtual tells real mics from virtual sources.
+  PwObjectTracker {
+    objects: shell.audioInputs.concat(shell.ecCapture ? [shell.ecCapture] : [])
+  }
+  // The mic the capture stream is linked to: the AEC input, read rather than
+  // guessed from the pin, so WirePlumber's fallback shows (research R3, R4).
+  // PwNodeLinkTracker stayed empty for this node in Quickshell 0.3.2, so this
+  // reads the global link groups.
+  // Typed var, as pwNodes is: qmllint has no `values` on UntypedObjectModel.
+  readonly property var pwLinkGroups: Pipewire.linkGroups
+  readonly property string ecCaptureFrom: {
+    if (!ecCapture) return "";
+    const g = pwLinkGroups.values.find(g => g.target?.id === ecCapture.id);
+    return g?.source?.name ?? "";
+  }
+  readonly property var micPicture: ({
+    enabled: Config.echoCancel,
+    ecSource: Config.echoCancelSource,
+    sources: audioInputs.map(n => ({
+      name: n.name,
+      description: n.description || n.nickname || n.name,
+      virtual: n.properties["node.virtual"] === "true",
+    })),
+    hidden: hiddenAudio,
+    defaultSource: Pipewire.defaultAudioSource?.name ?? null,
+    capture: ecCapture ? {
+      id: ecCapture.id,
+      pin: streamTargets[ecCapture.id] ?? null,
+      from: ecCaptureFrom || null,
+    } : null,
+  })
+  readonly property var micView: Mic.view(micPicture)
+  function applyMicActions(actions) {
+    for (const a of actions) {
+      if (a.setDefault !== undefined) {
+        const node = audioInputs.find(n => n.name === a.setDefault);
+        if (node) Pipewire.preferredDefaultAudioSource = node;
+      } else if (a.unpin !== undefined) {
+        run([Config.pwMetadata, "-d", String(a.unpin), "target.object"]);
+      } else if (a.pin !== undefined) {
+        run([Config.pwMetadata, String(a.pin), "target.object", a.target]);
+      }
+    }
+  }
+  // Volume and mute follow the physical mic in use, so a mute survives the
+  // switch (research R6). A mute on the echo-cancel source still counts.
+  readonly property var micNode: audioInputs.find(n => n.name === micView.active) ?? null
+  readonly property bool micMuted: (micNode?.audio?.muted ?? false)
+    || (micView.on && (ecSourceNode?.audio?.muted ?? false))
+  function setMicMuted(muted) {
+    if (micNode?.audio) micNode.audio.muted = muted;
+    if (!muted && ecSourceNode?.audio) ecSourceNode.audio.muted = false;
+  }
 
   Binding {
     when: shell.wifiDevice !== null

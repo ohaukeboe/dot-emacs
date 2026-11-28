@@ -81,12 +81,34 @@ with lib;
 
           Uses monitor.mode so all speaker output is used as the cancellation
           reference and removed from the microphone, letting you use speakers
-          during online calls. Select the "Echo Cancellation Source" device as
-          your microphone in call apps.
+          during online calls. Turn it on and off with "Cancel speaker echo" in
+          the rail's Microphone list, which also picks the mic it reads from
+          (specs/021-echo-cancel-switch).
 
           Follows the default sink across device swaps. If it misbehaves with a
           particular Bluetooth headset, set this to false for that host.
           See docs/aec-research.md for details.
+        '';
+      };
+
+      audio.echoCancel.sourceName = mkOption {
+        type = types.str;
+        default = "echo-cancel-source";
+        readOnly = true;
+        description = ''
+          node.name of the echo-cancelled source that apps record from. The
+          Quickshell Microphone panel finds the node by this name.
+        '';
+      };
+
+      audio.echoCancel.captureName = mkOption {
+        type = types.str;
+        default = "echo-cancel-capture";
+        readOnly = true;
+        description = ''
+          node.name of the echo-cancel capture stream, which reads the physical
+          mic. The Quickshell Microphone panel finds it by this name and pins it
+          to the picked mic.
         '';
       };
 

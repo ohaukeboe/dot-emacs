@@ -81,11 +81,15 @@ let
       powerMenu = getExe powerMenu;
       lock = getExe lockScreen;
       kdeconnect = lib.boolToString kdeconnect;
+      # The Microphone list's echo cancel switch (specs/021-echo-cancel-switch).
+      echoCancel = lib.boolToString config.system.audio.echoCancel.enable;
+      echoCancelSource = config.system.audio.echoCancel.sourceName;
+      echoCancelCapture = config.system.audio.echoCancel.captureName;
     }
   );
   quickshellDir = pkgs.runCommand "mango-quickshell" { } ''
     mkdir $out
-    cp ${./quickshell}/*.qml ${./quickshell}/displayLayout.mjs $out/
+    cp ${./quickshell}/*.qml ${./quickshell}/displayLayout.mjs ${./quickshell}/audioInput.mjs $out/
     install -m644 ${quickshellConfig} $out/Config.qml
     ${optionalString (!kdeconnect) "rm $out/Phone.qml $out/PhoneIcon.qml"}
   '';
@@ -169,6 +173,20 @@ let
         touch $out
       '';
 
+  # The Microphone list's echo cancel rules (quickshell/audioInput.mjs):
+  # which mics are listed, the switch position and the actions a click runs
+  # (specs/021-echo-cancel-switch, contracts/audio-input.md).
+  audioInputTest =
+    pkgs.runCommand "mango-audio-input-test" { nativeBuildInputs = [ pkgs.nodejs ]; }
+      ''
+        cp ${./quickshell}/audioInput.mjs ${./quickshell}/audioInput.test.mjs .
+        if ! node audioInput.test.mjs; then
+          echo "modules/mango/quickshell: audioInput test failed; fix audioInput.mjs" >&2
+          exit 1
+        fi
+        touch $out
+      '';
+
   # qmllint misses errors that only show when Quickshell loads the config
   # (a reserved property name once stopped the whole shell). This loads the
   # built config against the running Wayland session for a few seconds, with
@@ -210,6 +228,7 @@ in
     system.extraDependencies = [
       qmlCheck
       displayLayoutTest
+      audioInputTest
     ];
 
     # Quickshell draws a plain window, so cage runs it full screen, on the

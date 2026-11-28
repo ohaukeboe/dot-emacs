@@ -422,17 +422,18 @@ ColumnLayout {
           AudioList {}
         }
 
+        // Names the physical mic in use and whether apps get it echo
+        // cancelled; mute acts on that mic (specs/021-echo-cancel-switch).
         ToggleRow {
-          readonly property var source: Pipewire.defaultAudioSource
-          visible: source !== null
+          visible: Pipewire.defaultAudioSource !== null
           Layout.topMargin: 4
           label: "Microphone"
-          detail: !on ? "Muted" : source.description || source.nickname || source.name
+          detail: Rail.micNode !== null && !on ? "Muted" : Rail.micView.detail
           icon: on ? Icons.mic : Icons.micOff
-          on: !(source?.audio?.muted ?? true)
+          on: Rail.micNode !== null && !Rail.micMuted
           page: "input"
           inline: true
-          onToggled: source.audio.muted = on
+          onToggled: Rail.setMicMuted(on)
         }
 
         // Input devices and recording apps, open under the row
