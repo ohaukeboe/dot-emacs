@@ -61,7 +61,7 @@ Singleton {
   readonly property string echoCancelSource: "@echoCancelSource@"
   readonly property string echoCancelCapture: "@echoCancelCapture@"
   // Noise suppression (specs/022-voice-noise-suppression): whether the machine
-  // has the RNNoise stage, and the node names of its source and of its capture
+  // has the noise suppression stage, and the node names of its source and of its capture
   // stream (system.audio.noiseSuppress).
   readonly property bool noiseSuppress: @noiseSuppress@
   readonly property string noiseSuppressSource: "@noiseSuppressSource@"

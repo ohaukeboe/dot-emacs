@@ -97,7 +97,7 @@ Rectangle {
         onClicked: Rail.applyMicActions(Mic.toggle(Rail.micPicture))
       }
 
-      // RNNoise on or off for apps on the default microphone, independent of
+      // Noise suppression on or off for apps on the default microphone, independent of
       // echo cancellation (specs/022-voice-noise-suppression).
       ListRow {
         visible: list.input && Rail.micView.nsShowSwitch
@@ -106,7 +106,7 @@ Rectangle {
         active: true
         activeColor: Config.raised2
         label: "Suppress background noise"
-        detail: Rail.micView.nsAvailable ? "Removes keyboard, fan and game noise between words"
+        detail: Rail.micView.nsAvailable ? "Removes keyboard, fan and game noise"
           : "Noise suppression is not running"
         switchShown: true
         switchOn: Rail.micView.nsOn

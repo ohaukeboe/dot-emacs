@@ -112,7 +112,7 @@ with lib;
           defaultText = literalExpression "!config.system.audio.noiseSuppress.enable";
           description = ''
             webrtc.noise_suppression, at PipeWire's fixed level kHigh. Off by
-            default when the RNNoise stage (system.audio.noiseSuppress) is
+            default when the noise suppression stage (system.audio.noiseSuppress) is
             enabled, so only one noise suppressor ever runs; setting both is
             an evaluation error.
           '';
@@ -143,8 +143,8 @@ with lib;
           type = types.bool;
           default = true;
           description = ''
-            Run RNNoise (rnnoise-plugin) as its own noise suppression stage,
-            after echo cancellation when that is on. Switched with
+            Run a noise suppressor (RNNoise or DeepFilterNet, see engine) as
+            its own stage, after echo cancellation when that is on. Switched with
             "Suppress background noise" in the rail's Microphone list,
             independently of "Cancel speaker echo"
             (specs/022-voice-noise-suppression).
@@ -188,6 +188,32 @@ with lib;
           description = ''
             RNNoise "VAD Grace Period (ms)": how long output stays open after
             voice stops, so word ends are not cut.
+          '';
+        };
+
+        engine = mkOption {
+          type = types.enum [
+            "rnnoise"
+            "deepfilternet"
+          ];
+          default = "rnnoise";
+          description = ''
+            The suppressor the noise suppression stage runs. "rnnoise" is
+            rnnoise-plugin (30 ms, VAD gate mutes between words);
+            "deepfilternet" is DeepFilterNet's LADSPA plugin (20 ms minimum,
+            heavier on CPU, no gate). Both keep the same node names, so the
+            rail switch works the same for either. The vad* options apply
+            only to rnnoise, attenuationLimit only to deepfilternet.
+          '';
+        };
+
+        attenuationLimit = mkOption {
+          type = types.ints.between 0 100;
+          default = 100;
+          description = ''
+            DeepFilterNet "Attenuation Limit (dB)": the most noise is turned
+            down. 100 is no limit (upstream's filter-chain example); 6-12 is
+            light and 18-24 medium, which keeps some room tone.
           '';
         };
       };

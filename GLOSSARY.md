@@ -17,7 +17,7 @@ _Avoid_: noise cancellation, noise suppression, mic filtering
 **Noise suppression**:
 Removing unpredictable background noise (fans, keyboards) from the
 microphone. Does not use a reference signal and cannot remove speaker bleed.
-This repo runs it as its own stage (RNNoise in a filter-chain) after AEC,
+This repo runs it as its own stage (RNNoise or DeepFilterNet in a filter-chain) after AEC,
 switched with "Suppress background noise" in the rail's Microphone list
 (`specs/022-voice-noise-suppression`); the WebRTC engine's own suppressor is
 then off.

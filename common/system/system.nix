@@ -124,10 +124,11 @@
         };
       })
       # Noise suppression as its own stage (specs/022-voice-noise-suppression):
-      # RNNoise in a filter-chain whose source apps record from. Its capture
-      # follows the default source unless the rail's Microphone list pins it,
-      # to the picked mic or, with echo cancellation on, to the echo-cancel
-      # source, so the voice chain is mic -> [AEC] -> [RNNoise] -> apps.
+      # RNNoise or DeepFilterNet (noiseSuppress.engine) in a filter-chain whose
+      # source apps record from. Its capture follows the default source unless
+      # the rail's Microphone list pins it, to the picked mic or, with echo
+      # cancellation on, to the echo-cancel source, so the voice chain is
+      # mic -> [AEC] -> [NS] -> apps.
       # The capture is passive: with the switch off nothing reads the source
       # and the chain stays idle.
       (lib.mkIf config.system.audio.noiseSuppress.enable {
@@ -142,18 +143,33 @@
                 "audio.position" = [ "MONO" ];
                 "filter.graph" = {
                   nodes = [
-                    {
-                      type = "ladspa";
-                      name = "rnnoise";
-                      plugin = "${pkgs.rnnoise-plugin}/lib/ladspa/librnnoise_ladspa.so";
-                      label = "noise_suppressor_mono";
-                      control = {
-                        "VAD Threshold (%)" = config.system.audio.noiseSuppress.vadThreshold;
-                        "VAD Grace Period (ms)" = config.system.audio.noiseSuppress.vadGracePeriod;
-                        # A look-back that delays the output by this much (R6).
-                        "Retroactive VAD Grace (ms)" = 0;
-                      };
-                    }
+                    (
+                      if config.system.audio.noiseSuppress.engine == "rnnoise" then
+                        {
+                          type = "ladspa";
+                          name = "rnnoise";
+                          plugin = "${pkgs.rnnoise-plugin}/lib/ladspa/librnnoise_ladspa.so";
+                          label = "noise_suppressor_mono";
+                          control = {
+                            "VAD Threshold (%)" = config.system.audio.noiseSuppress.vadThreshold;
+                            "VAD Grace Period (ms)" = config.system.audio.noiseSuppress.vadGracePeriod;
+                            # A look-back that delays the output by this much (R6).
+                            "Retroactive VAD Grace (ms)" = 0;
+                          };
+                        }
+                      else
+                        # Ports checked with analyseplugin on deepfilternet 0.5.6;
+                        # the rest keep the plugin's defaults.
+                        {
+                          type = "ladspa";
+                          name = "deepfilter";
+                          plugin = "${pkgs.deepfilternet}/lib/ladspa/libdeep_filter_ladspa.so";
+                          label = "deep_filter_mono";
+                          control = {
+                            "Attenuation Limit (dB)" = config.system.audio.noiseSuppress.attenuationLimit;
+                          };
+                        }
+                    )
                   ];
                 };
                 "capture.props" = {

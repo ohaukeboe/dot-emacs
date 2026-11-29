@@ -181,3 +181,20 @@ reads four `aec.args` keys and ignores the rest.
   echo", drawn the same way (021 plan, Structure Decision).
 - Status line text: see `data-model.md`. The marker stays first, so a long mic
   name elides instead of the marker (021 FR-007).
+
+## R11. DeepFilterNet as a second engine (follow-up)
+
+- **Decision**: `system.audio.noiseSuppress.engine` (`"rnnoise"` default,
+  `"deepfilternet"`) chooses the LADSPA plugin inside the one
+  `61-noise-suppress` stage. DeepFilterNet uses `deep_filter_mono` from
+  `pkgs.deepfilternet` and sets only `"Attenuation Limit (dB)"`
+  (`attenuationLimit`, default 100 = no limit). Port names were read from the
+  built plugin with `analyseplugin` (deepfilternet 0.5.6).
+- **Rationale**: the node names stay the same, so `audioInput.mjs`, its test
+  and the rail switch need no change. Switching engines needs a rebuild and a
+  PipeWire restart.
+- **Alternatives considered**: a live engine choice in the rail. That keeps
+  both stages loaded all the time and adds a third stage to the chain logic,
+  for a choice made rarely.
+- **Open**: CPU load and added delay of DeepFilterNet are not measured yet
+  (quickstart M7 applies the same way).
