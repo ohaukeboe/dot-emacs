@@ -97,6 +97,24 @@ Rectangle {
         onClicked: Rail.applyMicActions(Mic.toggle(Rail.micPicture))
       }
 
+      // RNNoise on or off for apps on the default microphone, independent of
+      // echo cancellation (specs/022-voice-noise-suppression).
+      ListRow {
+        visible: list.input && Rail.micView.nsShowSwitch
+        Layout.fillWidth: true
+        Layout.bottomMargin: 2
+        active: true
+        activeColor: Config.raised2
+        label: "Suppress background noise"
+        detail: Rail.micView.nsAvailable ? "Removes keyboard, fan and game noise between words"
+          : "Noise suppression is not running"
+        switchShown: true
+        switchOn: Rail.micView.nsOn
+        enabled: Rail.micView.nsAvailable
+        opacity: enabled ? 1 : 0.5
+        onClicked: Rail.applyMicActions(Mic.toggleNoise(Rail.micPicture))
+      }
+
       SectionLabel {
         text: list.input ? "Input" : "Output"
         Layout.leftMargin: 6
@@ -182,9 +200,9 @@ Rectangle {
                 elide: Text.ElideRight
                 text: app.modelData.properties["media.name"] ?? ""
               }
-              // What the app hears when echo cancelled.
+              // What the app hears when echo cancelled or noise suppressed.
               RowLayout {
-                visible: app.routed?.echoCancelled ?? false
+                visible: (app.routed?.echoCancelled ?? false) || (app.routed?.noiseSuppressed ?? false)
                 Layout.fillWidth: true
                 spacing: 4
                 Glyph {
@@ -196,7 +214,7 @@ Rectangle {
                   Layout.fillWidth: true
                   elide: Text.ElideRight
                   // Marker first, so a long mic name elides instead of it.
-                  text: app.target ? "Echo cancelled" : Rail.micView.detail
+                  text: app.target ? app.routed.label : Rail.micView.detail
                 }
               }
             }

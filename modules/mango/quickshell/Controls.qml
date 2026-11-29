@@ -423,7 +423,8 @@ ColumnLayout {
         }
 
         // Names the physical mic in use and whether apps get it echo
-        // cancelled; mute acts on that mic (specs/021-echo-cancel-switch).
+        // cancelled and/or noise suppressed; mute acts on that mic
+        // (specs/021-echo-cancel-switch, specs/022-voice-noise-suppression).
         ToggleRow {
           visible: Pipewire.defaultAudioSource !== null
           Layout.topMargin: 4

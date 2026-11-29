@@ -17,7 +17,23 @@ _Avoid_: noise cancellation, noise suppression, mic filtering
 **Noise suppression**:
 Removing unpredictable background noise (fans, keyboards) from the
 microphone. Does not use a reference signal and cannot remove speaker bleed.
+This repo runs it as its own stage (RNNoise in a filter-chain) after AEC,
+switched with "Suppress background noise" in the rail's Microphone list
+(`specs/022-voice-noise-suppression`); the WebRTC engine's own suppressor is
+then off.
 _Avoid_: conflating with AEC
+
+**NS pair**:
+What the noise suppression filter-chain adds: a virtual source that apps
+record from (`noise-suppress-source`) and a capture stream that reads its
+input (`noise-suppress-capture`), pinned to the picked mic or, with AEC on,
+to the echo-cancel source.
+
+**Voice chain**:
+The ordered stages between the picked mic and an app on the default
+microphone: `mic → [AEC] → [noise suppression] → app`. AEC always comes
+first; each stage is optional and switched on its own.
+_Avoid_: putting a suppressor before AEC
 
 **Reference signal**:
 The audio an AEC implementation knows is being played, and therefore can

@@ -52,7 +52,12 @@ cancelled.** Two ways to make *all* playback the reference:
   better than A.
 
 Default backend is WebRTC (`library.name = aec/libspa-aec-webrtc`), tunable via
-`aec.args`.
+`aec.args`. With webrtc-audio-processing 2.x (AEC3) only four keys are read:
+`webrtc.high_pass_filter`, `webrtc.noise_suppression`, `webrtc.gain_control`
+and `webrtc.mobile_mode`. Older keys such as `webrtc.extended_filter` are
+ignored. This repo sets them through the typed options
+`system.audio.echoCancel.webrtc` (see `docs/aec-gaming-research.md` section 1
+and `specs/022-voice-noise-suppression`).
 
 ## Device-swap behaviour
 

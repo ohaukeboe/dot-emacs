@@ -60,6 +60,12 @@ Singleton {
   readonly property bool echoCancel: @echoCancel@
   readonly property string echoCancelSource: "@echoCancelSource@"
   readonly property string echoCancelCapture: "@echoCancelCapture@"
+  // Noise suppression (specs/022-voice-noise-suppression): whether the machine
+  // has the RNNoise stage, and the node names of its source and of its capture
+  // stream (system.audio.noiseSuppress).
+  readonly property bool noiseSuppress: @noiseSuppress@
+  readonly property string noiseSuppressSource: "@noiseSuppressSource@"
+  readonly property string noiseSuppressCapture: "@noiseSuppressCapture@"
 
   readonly property string iconFont: "Symbols Nerd Font"
   // The rail keeps waybar's fonts: fontconfig's sans-serif for text and the

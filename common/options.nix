@@ -88,7 +88,108 @@ with lib;
           Follows the default sink across device swaps. If it misbehaves with a
           particular Bluetooth headset, set this to false for that host.
           See docs/aec-research.md for details.
+
+          The WebRTC engine's settings are the typed options under
+          system.audio.echoCancel.webrtc: only the keys the installed engine
+          reads can be set (specs/022-voice-noise-suppression).
         '';
+      };
+
+      # Only the four aec.args keys PipeWire 1.6.11 passes to
+      # webrtc-audio-processing 2.x (AEC3); everything else is ignored there, so
+      # a submodule without freeformType makes any other key an evaluation
+      # error (docs/aec-gaming-research.md section 1, specs/022 research R7).
+      audio.echoCancel.webrtc = {
+        highPassFilter = mkOption {
+          type = types.bool;
+          default = true;
+          description = "webrtc.high_pass_filter. AEC3 enforces it anyway.";
+        };
+
+        noiseSuppression = mkOption {
+          type = types.bool;
+          default = !config.system.audio.noiseSuppress.enable;
+          defaultText = literalExpression "!config.system.audio.noiseSuppress.enable";
+          description = ''
+            webrtc.noise_suppression, at PipeWire's fixed level kHigh. Off by
+            default when the RNNoise stage (system.audio.noiseSuppress) is
+            enabled, so only one noise suppressor ever runs; setting both is
+            an evaluation error.
+          '';
+        };
+
+        gainControl = mkOption {
+          type = types.bool;
+          default = false;
+          description = ''
+            webrtc.gain_control. PipeWire turns on AGC1 and AGC2 together,
+            which pumps background noise between words; enabling it warns.
+          '';
+        };
+
+        mobileMode = mkOption {
+          type = types.bool;
+          default = false;
+          description = ''
+            webrtc.mobile_mode. Never set: it replaces AEC3 with the much
+            weaker mobile canceller (AECM). Declared only so that setting it
+            fails with an explanation.
+          '';
+        };
+      };
+
+      audio.noiseSuppress = {
+        enable = mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            Run RNNoise (rnnoise-plugin) as its own noise suppression stage,
+            after echo cancellation when that is on. Switched with
+            "Suppress background noise" in the rail's Microphone list,
+            independently of "Cancel speaker echo"
+            (specs/022-voice-noise-suppression).
+          '';
+        };
+
+        sourceName = mkOption {
+          type = types.str;
+          default = "noise-suppress-source";
+          readOnly = true;
+          description = ''
+            node.name of the noise-suppressed source that apps record from. The
+            Quickshell Microphone panel finds the node by this name.
+          '';
+        };
+
+        captureName = mkOption {
+          type = types.str;
+          default = "noise-suppress-capture";
+          readOnly = true;
+          description = ''
+            node.name of the noise suppression capture stream. The Quickshell
+            Microphone panel pins it to the picked mic, or to the echo-cancel
+            source when both stages are on.
+          '';
+        };
+
+        vadThreshold = mkOption {
+          type = types.ints.between 0 99;
+          default = 85;
+          description = ''
+            RNNoise "VAD Threshold (%)": below this voice probability the
+            output is muted, which also silences leftover game sound between
+            words. Upstream's filter-chain example value.
+          '';
+        };
+
+        vadGracePeriod = mkOption {
+          type = types.ints.between 0 1000;
+          default = 200;
+          description = ''
+            RNNoise "VAD Grace Period (ms)": how long output stays open after
+            voice stops, so word ends are not cut.
+          '';
+        };
       };
 
       audio.echoCancel.sourceName = mkOption {

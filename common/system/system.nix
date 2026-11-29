@@ -110,9 +110,61 @@
                 "capture.props" = {
                   "node.name" = config.system.audio.echoCancel.captureName;
                 };
-                "aec.args" = {
-                  "webrtc.gain_control" = false;
-                  "webrtc.extended_filter" = true;
+                # The only keys webrtc-audio-processing 2.x reads; typed in
+                # common/options.nix (specs/022-voice-noise-suppression R7).
+                "aec.args" = with config.system.audio.echoCancel.webrtc; {
+                  "webrtc.high_pass_filter" = highPassFilter;
+                  "webrtc.noise_suppression" = noiseSuppression;
+                  "webrtc.gain_control" = gainControl;
+                  "webrtc.mobile_mode" = mobileMode;
+                };
+              };
+            }
+          ];
+        };
+      })
+      # Noise suppression as its own stage (specs/022-voice-noise-suppression):
+      # RNNoise in a filter-chain whose source apps record from. Its capture
+      # follows the default source unless the rail's Microphone list pins it,
+      # to the picked mic or, with echo cancellation on, to the echo-cancel
+      # source, so the voice chain is mic -> [AEC] -> [RNNoise] -> apps.
+      # The capture is passive: with the switch off nothing reads the source
+      # and the chain stays idle.
+      (lib.mkIf config.system.audio.noiseSuppress.enable {
+        "61-noise-suppress" = {
+          "context.modules" = [
+            {
+              name = "libpipewire-module-filter-chain";
+              args = {
+                "node.description" = "Noise Suppression Source";
+                "media.name" = "Noise Suppression Source";
+                "audio.rate" = 48000;
+                "audio.position" = [ "MONO" ];
+                "filter.graph" = {
+                  nodes = [
+                    {
+                      type = "ladspa";
+                      name = "rnnoise";
+                      plugin = "${pkgs.rnnoise-plugin}/lib/ladspa/librnnoise_ladspa.so";
+                      label = "noise_suppressor_mono";
+                      control = {
+                        "VAD Threshold (%)" = config.system.audio.noiseSuppress.vadThreshold;
+                        "VAD Grace Period (ms)" = config.system.audio.noiseSuppress.vadGracePeriod;
+                        # A look-back that delays the output by this much (R6).
+                        "Retroactive VAD Grace (ms)" = 0;
+                      };
+                    }
+                  ];
+                };
+                "capture.props" = {
+                  "node.name" = config.system.audio.noiseSuppress.captureName;
+                  "node.passive" = true;
+                  "node.virtual" = true;
+                };
+                "playback.props" = {
+                  "node.name" = config.system.audio.noiseSuppress.sourceName;
+                  "media.class" = "Audio/Source";
+                  "node.virtual" = true;
                 };
               };
             }
@@ -121,6 +173,22 @@
       })
     ];
   };
+
+  assertions = with config.system.audio; [
+    {
+      assertion = !(echoCancel.enable && echoCancel.webrtc.mobileMode);
+      message = "system.audio.echoCancel.webrtc.mobileMode replaces AEC3 with the mobile canceller; remove it (common/options.nix).";
+    }
+    {
+      assertion = !(echoCancel.enable && echoCancel.webrtc.noiseSuppression && noiseSuppress.enable);
+      message = "system.audio.echoCancel.webrtc.noiseSuppression and system.audio.noiseSuppress.enable would run two noise suppressors; set one of them to false (common/options.nix).";
+    }
+  ];
+
+  warnings =
+    lib.optional
+      (config.system.audio.echoCancel.enable && config.system.audio.echoCancel.webrtc.gainControl)
+      "system.audio.echoCancel.webrtc.gainControl: PipeWire enables AGC1 and AGC2 together, which pumps background noise between words; prefer leaving it false (common/system/system.nix).";
 
   services.avahi = {
     enable = true;

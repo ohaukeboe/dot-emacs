@@ -85,6 +85,10 @@ let
       echoCancel = lib.boolToString config.system.audio.echoCancel.enable;
       echoCancelSource = config.system.audio.echoCancel.sourceName;
       echoCancelCapture = config.system.audio.echoCancel.captureName;
+      # The noise suppression switch (specs/022-voice-noise-suppression).
+      noiseSuppress = lib.boolToString config.system.audio.noiseSuppress.enable;
+      noiseSuppressSource = config.system.audio.noiseSuppress.sourceName;
+      noiseSuppressCapture = config.system.audio.noiseSuppress.captureName;
     }
   );
   quickshellDir = pkgs.runCommand "mango-quickshell" { } ''
