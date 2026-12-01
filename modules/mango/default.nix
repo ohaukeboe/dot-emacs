@@ -55,7 +55,7 @@ in
       pkgs.expiringOverride
         {
           pkg = pkgs.mangowc;
-          brokenAt = "0.18.5";
+          brokenAt = "0.18.6";
           reason = "deck tab strip slides along with a window moved into the stack";
         }
         (
