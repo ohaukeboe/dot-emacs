@@ -19,13 +19,13 @@
   };
   boilerplate = {
     pname = "boilerplate";
-    version = "v0.17.0";
+    version = "v0.17.1";
     src = fetchFromGitHub {
       owner = "gruntwork-io";
       repo = "boilerplate";
-      rev = "v0.17.0";
+      rev = "v0.17.1";
       fetchSubmodules = false;
-      sha256 = "sha256-ipX0xAYBQ5rfAmWOtGypl+EP87pBiv6KASOLbrak/7A=";
+      sha256 = "sha256-n3bFcYM20/Ne3F1knzeMmbkFgFKKlJMMwT46SdlHfsw=";
     };
   };
   caveman-shrink = {
@@ -38,10 +38,10 @@
   };
   chrome-devtools-mcp = {
     pname = "chrome-devtools-mcp";
-    version = "1.13.0";
+    version = "1.14.0";
     src = fetchurl {
-      url = "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.13.0.tgz";
-      sha256 = "sha256-kVjEtKh5LLUirkb3buqpSRzgRhajrpcimhYnfgKkrqQ=";
+      url = "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.14.0.tgz";
+      sha256 = "sha256-bC6yvfxN0O12KAT+CGibjcIXu5NaWD4CN8nMNHzez4o=";
     };
   };
   code-review-graph = {
@@ -68,21 +68,21 @@
   };
   mobile-mcp = {
     pname = "mobile-mcp";
-    version = "1.0.18";
+    version = "1.0.21";
     src = fetchurl {
-      url = "https://registry.npmjs.org/@mobilenext/mobile-mcp/-/mobile-mcp-1.0.18.tgz";
-      sha256 = "sha256-XPLoT0hYyJnLL0W+Jp8tL1yZv5UqtaTPTatVZ7o/2Cw=";
+      url = "https://registry.npmjs.org/@mobilenext/mobile-mcp/-/mobile-mcp-1.0.21.tgz";
+      sha256 = "sha256-ZOT4TRvn0NhQkV4lWXU+AGDSCy5ZFkWZp9FgiJRgPHE=";
     };
   };
   ok = {
     pname = "ok";
-    version = "v5.23.1";
+    version = "v6.0.0";
     src = fetchFromGitHub {
       owner = "oslokommune";
       repo = "ok";
-      rev = "v5.23.1";
+      rev = "v6.0.0";
       fetchSubmodules = false;
-      sha256 = "sha256-gUfICbUzVe19YQVMBsLUPQtd8PXeffBjKdHgZwYqW3o=";
+      sha256 = "sha256-Wtxe/mTDmk6c+zXRROlaUI8dP0DN07WUjMNfvNvwwc0=";
     };
   };
   pgmacs = {

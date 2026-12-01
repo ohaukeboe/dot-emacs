@@ -122,8 +122,8 @@ let
   # only works under COSMIC.
   ++ optional config.programs.steam.enable "exec_once=${getExe config.programs.steam.package} -silent"
   ++ [
-    "switchbind=fold,spawn,${getExe lidSync}"
-    "switchbind=unfold,spawn,${getExe lidSync} open"
+    "switchbind=lid_on,spawn,${getExe lidSync}"
+    "switchbind=lid_off,spawn,${getExe lidSync} open"
 
     "bind=SUPER,r,spawn,${getExe reload}"
     "bind=SUPER+SHIFT,Escape,spawn,${getExe powerMenu}"

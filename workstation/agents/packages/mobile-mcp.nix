@@ -11,7 +11,7 @@ buildNpmPackage {
   src = nvSources.mobile-mcp.src;
   sourceRoot = "package";
   npmDepsFetcherVersion = 2;
-  npmDepsHash = "sha256-ozk3bP6WXgmqksaIxFlbpFfuezVrYCMBLsPZqqH4op4=";
+  npmDepsHash = "sha256-Gc3cHKR/WG6wOLTTm0YASvw7eacJ9ViPgduDg1L8Nro=";
   npmFlags = [
     "--omit=dev"
     "--ignore-scripts"

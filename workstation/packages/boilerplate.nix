@@ -10,7 +10,7 @@ buildGoModule {
   src = nvSources.boilerplate.src;
 
   # Not tracked by nvfetcher; `just fix-hashes` (run by `just update`) bumps it.
-  vendorHash = "sha256-fiTsgDhHHysKTJgx1Ze8dTidBZBItu7VaXHXnGTD/+E=";
+  vendorHash = "sha256-NTYYSp2ap/7bpbEVCQPBIF/HE1qWxn7kI1cgcC+tiD0=";
 
   subPackages = [ "." ];
   env.CGO_ENABLED = 0;
