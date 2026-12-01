@@ -119,14 +119,11 @@ in
           "chrome-devtools"
         ]
       );
-      default = [
-        "mobile-mcp"
-        "chrome-devtools"
-      ];
+      default = [ ];
       description = ''
         MCP servers Claude Code loads only in repositories that enable their
         plugin (hm-mobile, hm-browser). A server left out of this list is on
-        in every session, as before.
+        in every session. Empty by default: both servers are always on.
       '';
     };
 

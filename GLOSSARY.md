@@ -275,8 +275,8 @@ in the conversation, so the next session finds it through `bd prime`.
 _Avoid_: summary, session notes
 
 **Tool-server loadout**:
-The set of MCP servers connected for a session: the global default plus the
-servers a repository opts in to (`hm-mobile`, `hm-browser`).
+The set of MCP servers connected for a session: the global default plus any
+servers a repository opts in to through `agents.mcp.optIn.servers` plugins.
 _Avoid_: MCP config, server list
 
 ### Emacs / beads

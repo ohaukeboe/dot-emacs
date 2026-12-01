@@ -92,3 +92,13 @@ another source, and each is kept for the reason given:
 - The single-store and handoff decisions rely on the beads plugin's
   SessionStart hook. If upstream drops it, a fresh session no longer sees
   memories or the handoff note until the agent runs `bd prime` itself.
+
+## Amendment (2026-12-01): browser and mobile servers are on everywhere
+
+`agents.mcp.optIn.servers` now defaults to `[]`. `mobile-mcp` and
+`chrome-devtools` are back in `programs.mcp.servers` and load in every
+Claude Code session, under their old tool names
+(`mcp__plugin_hm_mobile-mcp__*`, `mcp__plugin_hm_chrome-devtools__*`).
+Opting in per repository is no longer wanted: they should be available in
+every repository. The opt-in mechanism stays: listing a server in the option
+restores the default-off plugin for it.
