@@ -390,5 +390,44 @@ Its formatting may have been applied and then failed to save."
         (format-on-edit-test--await (format-on-edit-test--enqueue file)))
       (should-not asked))))
 
+;;; Servers go through lsp-mcp (specs/023-single-lsp-per-project)
+
+(ert-deftest format-on-edit-test-server-starts-through-lsp-mcp ()
+  "The hook starts servers only through `lsp-mcp-start-server', which
+reuses the project's server.  It never connects on its own."
+  (let (started
+        (direct 0))
+    (cl-letf (((symbol-function 'lsp-mcp-start-server)
+               (lambda (&optional client) (push client started) t))
+              ((symbol-function 'eglot--guess-contact)
+               (lambda (&rest _) (cl-incf direct) nil))
+              ((symbol-function 'eglot--connect)
+               (lambda (&rest _) (cl-incf direct)))
+              ((symbol-function 'lsp)
+               (lambda (&rest _) (cl-incf direct))))
+      (with-temp-buffer
+        (claude-format-on-edit--start-server 'lsp-mode)
+        (claude-format-on-edit--start-server 'eglot))
+      (should (equal '(eglot lsp-mode) started))
+      (should (= 0 direct)))))
+
+(ert-deftest format-on-edit-test-start-failure-does-not-signal ()
+  (cl-letf (((symbol-function 'lsp-mcp-start-server)
+             (lambda (&rest _) (error "No client"))))
+    (with-temp-buffer
+      (should-not (claude-format-on-edit--start-server 'lsp-mode)))))
+
+(ert-deftest format-on-edit-test-format-counts-as-use ()
+  "A formatting job tells lsp-mcp the server was used, so an agent-started
+server is not stopped as idle while edits keep coming."
+  (format-on-edit-test--with-stubs
+    (let ((touched 0))
+      (cl-letf (((symbol-function 'lsp-mcp-touch)
+                 (lambda () (cl-incf touched))))
+        (let ((file (format-on-edit-test--file "a.fotl" "ok\n")))
+          (format-on-edit-test--await (format-on-edit-test--enqueue file))
+          (should (= 1 format-on-edit-test--requests))
+          (should (= 1 touched)))))))
+
 (provide 'format-on-edit-test)
 ;;; format-on-edit-test.el ends here

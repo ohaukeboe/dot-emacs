@@ -10,6 +10,23 @@
 ;; Exposes lsp-mode functionality as MCP tools so LLM agents can use the
 ;; same LSP capabilities configured in Emacs: go-to-definition, references,
 ;; hover, diagnostics, and symbol search.
+;;
+;; It also owns the life of the servers agents cause to start, for the tools
+;; here and for the format-after-edit hook (workstation/agents/format-on-edit.el):
+;;
+;; - `lsp-mcp-project-root' decides which directory a file's server belongs
+;;   to: the checkout top bounds it, the user's own lsp-mode session folder
+;;   inside the checkout wins, then a `project-vc-extra-root-markers' marker.
+;;   The user and the agents therefore land on the same server, and a
+;;   worktree never shares one with the checkout its directory lies in.
+;; - `lsp-mcp-start-server' is the only place that starts a server for an
+;;   agent.  It starts nothing when the project already has one, ready or
+;;   starting, or when an earlier start failed.
+;; - A server started that way is stopped again once no agent has used it for
+;;   `lsp-mcp-idle-shutdown-seconds', or when its checkout is gone.  Servers
+;;   the user started are never stopped.
+;;
+;; See specs/023-single-lsp-per-project.
 
 ;;; Code:
 
@@ -17,6 +34,24 @@
 (require 'mcp-server-lib)
 
 (defconst lsp-mcp--server-id "lsp-mcp")
+
+(defgroup lsp-mcp nil
+  "Language servers for LLM agents, through MCP."
+  :group 'lsp-mode
+  :prefix "lsp-mcp-")
+
+(defcustom lsp-mcp-idle-shutdown-seconds 900
+  "Seconds after which an unused agent-started server is stopped.
+Counted from the last MCP tool call or format-after-edit job that used the
+server.  nil disables idle shutdown; a server whose checkout is gone is
+stopped all the same."
+  :type '(choice (const :tag "Never" nil) natnum)
+  :group 'lsp-mcp)
+
+(defcustom lsp-mcp-idle-check-interval 60
+  "Seconds between two checks for agent-started servers to stop."
+  :type 'natnum
+  :group 'lsp-mcp)
 
 (defconst lsp-mcp--symbol-kind-names
   '((1 . "File") (2 . "Module") (3 . "Namespace") (4 . "Package")
@@ -45,6 +80,122 @@ The nearest mode with such a hook decides."
                      ((memq 'eglot-ensure fns) 'eglot))))
            (derived-mode-all-parents (or mode major-mode))))
 
+;;; Projects
+;;
+;; A checkout is a main checkout or a worktree.  A submodule belongs to the
+;; checkout around it, as with `project-vc-merge-submodules'.
+
+(defvar project-vc-extra-root-markers)
+
+(defun lsp-mcp--dir (dir)
+  "DIR as an absolute directory name without a trailing slash."
+  (directory-file-name (expand-file-name dir)))
+
+(defun lsp-mcp--inside-p (name dir)
+  "Non-nil when NAME is DIR or lies under it.  Both are absolute names."
+  (let ((name (lsp-mcp--dir name))
+        (dir (lsp-mcp--dir dir)))
+    (or (string= name dir)
+        (string-prefix-p (file-name-as-directory dir) name))))
+
+(defun lsp-mcp--checkout-here-p (dir)
+  "Non-nil when DIR is the top of a main checkout or of a worktree.
+A `.git' directory marks a main checkout.  A `.git' file marks a worktree
+when it points into a `worktrees' directory, and a submodule otherwise."
+  (let ((git (expand-file-name ".git" dir)))
+    (cond ((file-directory-p git) t)
+          ((file-regular-p git)
+           (ignore-errors
+             (with-temp-buffer
+               (insert-file-contents git nil 0 4096)
+               (looking-at-p "gitdir:.*/worktrees/[^/\n]+/?$")))))))
+
+(defun lsp-mcp--checkout-top (file)
+  "The top directory of the checkout FILE is in, or nil.
+Looks only at the file system: no subprocess, and nothing for remote files."
+  (let ((file (expand-file-name file)))
+    (unless (file-remote-p file)
+      (when-let* ((dir (locate-dominating-file (file-name-directory file)
+                                               #'lsp-mcp--checkout-here-p)))
+        (lsp-mcp--dir dir)))))
+
+(defun lsp-mcp--session-root (file top)
+  "The longest lsp-mode session folder holding FILE inside checkout TOP."
+  (let (best)
+    (dolist (folder (lsp-session-folders (lsp-session)))
+      (let ((dir (lsp-mcp--dir folder)))
+        (when (and (lsp-mcp--inside-p dir top)
+                   (lsp-mcp--inside-p file dir)
+                   (or (null best) (> (length dir) (length best))))
+          (setq best dir))))
+    best))
+
+(defun lsp-mcp--marker-root (file top)
+  "The nearest directory above FILE, inside TOP, holding a project marker.
+The markers are those of `project-vc-extra-root-markers'."
+  (when-let* ((markers (bound-and-true-p project-vc-extra-root-markers))
+              (dir (locate-dominating-file
+                    (file-name-directory file)
+                    (lambda (dir)
+                      (seq-some (lambda (marker)
+                                  (file-expand-wildcards
+                                   (expand-file-name marker dir)))
+                                markers))))
+              (dir (lsp-mcp--dir dir)))
+    (and (lsp-mcp--inside-p dir top) dir)))
+
+(defun lsp-mcp-project-root (file)
+  "The directory FILE's language servers belong to, or nil.
+nil when FILE is in no checkout; no server is started for such a file.
+Otherwise, in this order: the longest lsp-mode session folder that holds
+FILE and lies inside FILE's checkout, which is the root the user already
+picked; the nearest directory inside the checkout holding a marker from
+`project-vc-extra-root-markers'; the checkout top.  The result has no
+trailing slash and never lies outside the checkout.  Never prompts."
+  (let ((file (expand-file-name file)))
+    (when-let* ((top (lsp-mcp--checkout-top file)))
+      (or (lsp-mcp--session-root file top)
+          (lsp-mcp--marker-root file top)
+          top))))
+
+(defun lsp-mcp--filter-session-folder (orig session file-name)
+  "Call ORIG with SESSION and FILE-NAME, dropping a folder of another checkout.
+Around advice for `lsp-find-session-folder'.  A worktree usually lies
+inside the main checkout's directory, so without this a file of the
+worktree would attach to the main checkout's servers."
+  (let ((folder (funcall orig session file-name)))
+    (if (and folder
+             (when-let* ((top (ignore-errors (lsp-mcp--checkout-top file-name))))
+               (not (lsp-mcp--inside-p folder top))))
+        nil
+      folder)))
+
+;; Always on once the package is loaded, not only while an agent session has
+;; the tools registered: it is the user's own file opens that need it.
+(advice-add 'lsp-find-session-folder :around #'lsp-mcp--filter-session-folder)
+
+(defun lsp-mcp--session-folder (root)
+  "The lsp-mode session folder equal to ROOT, as the session spells it."
+  (seq-find (lambda (folder) (string= (lsp-mcp--dir folder) root))
+            (lsp-session-folders (lsp-session))))
+
+(defun lsp-mcp--all-workspaces ()
+  "Every lsp-mode workspace of the session."
+  (let (all)
+    (maphash (lambda (_folder workspaces)
+               (dolist (ws workspaces) (cl-pushnew ws all :test #'eq)))
+             (lsp-session-folder->servers (lsp-session)))
+    all))
+
+(defun lsp-mcp--root-workspaces (root)
+  "The lsp-mode workspaces serving folder ROOT."
+  (let (found)
+    (maphash (lambda (folder workspaces)
+               (when (string= (lsp-mcp--dir folder) root)
+                 (dolist (ws workspaces) (cl-pushnew ws found :test #'eq))))
+             (lsp-session-folder->servers (lsp-session)))
+    (nreverse found)))
+
 ;;; Helpers
 
 ;; mcp-server-lib has no async tools: a tool holds Emacs until it returns.
@@ -57,57 +208,316 @@ The nearest mode with such a hook decides."
   "Non-nil in a buffer lsp-mcp opened itself, where it may start a server.")
 (put 'lsp-mcp--own-buffer 'permanent-local t)
 
-(defvar-local lsp-mcp--start-failed nil
-  "Why starting a server in this buffer failed, or nil.
-A request then reports the failure instead of starting the server again.")
-(put 'lsp-mcp--start-failed 'permanent-local t)
-
 (defun lsp-mcp--workspaces-ready-p ()
   "Return non-nil when all workspaces for current buffer are initialized."
   (when-let ((workspaces (and (bound-and-true-p lsp-mode) (lsp-workspaces))))
     (cl-every (lambda (ws) (eq (lsp--workspace-status ws) 'initialized))
               workspaces)))
 
-(defun lsp-mcp-start-lsp ()
-  "Start lsp-mode in the current buffer with nobody there to answer it.
-Return non-nil when lsp-mode is on afterwards; errors propagate.  The
-project root is guessed and any question lsp-mode asks gets a \"no\".
-File watchers stay off: the server learns that at initialization, and a
-later registration would ask about watching a big repository from a
-process filter, where no binding here applies.  `lsp-deferred' never
-fires in a buffer nobody displays, hence the explicit start."
-  (let ((lsp-auto-guess-root t)
+;;; Agent-started servers
+;;
+;; A server `lsp-mcp-start-server' created is recorded here, with when an
+;; agent last used it.  Only recorded servers are ever stopped for idleness.
+
+(defvar lsp-mcp--agent-servers (make-hash-table :test #'eq :weakness 'key)
+  "Servers started for an agent: lsp-mode workspace or eglot server to plist.
+The plist holds :last-used (a float time), :root (the project root),
+:client (`lsp-mode' or `eglot'), :agent-root (non-nil when the start also
+added the root to the lsp-mode session) and :owned (nil when the start only
+attached the root to a multi-root server that was already running).")
+
+(defvar lsp-mcp--reap-timer nil
+  "Timer of the idle check; runs only while a server is recorded.")
+
+(declare-function eglot-current-server "eglot")
+(declare-function eglot-shutdown "eglot")
+(declare-function eglot--managed-buffers "eglot")
+(declare-function eglot--project "eglot")
+(declare-function eglot--guess-contact "eglot")
+(declare-function eglot--connect "eglot")
+(declare-function eglot--maybe-activate-editing-mode "eglot")
+(declare-function jsonrpc-running-p "jsonrpc")
+(declare-function project-root "project")
+(defvar eglot-sync-connect)
+(defvar eglot-connect-timeout)
+
+(defun lsp-mcp--record (server root client agent-root owned)
+  "Record SERVER as started for an agent, and keep the idle check running."
+  (puthash server
+           (list :last-used (float-time) :root root :client client
+                 :agent-root agent-root :owned owned)
+           lsp-mcp--agent-servers)
+  (unless (timerp lsp-mcp--reap-timer)
+    (setq lsp-mcp--reap-timer
+          (run-at-time lsp-mcp-idle-check-interval lsp-mcp-idle-check-interval
+                       #'lsp-mcp--reap-safely))))
+
+(defun lsp-mcp--buffer-servers ()
+  "The servers attached to the current buffer, of either client."
+  (append (and (bound-and-true-p lsp-mode) (lsp-workspaces))
+          (when-let* (((bound-and-true-p eglot--managed-mode))
+                      (server (ignore-errors (eglot-current-server))))
+            (list server))))
+
+(defun lsp-mcp--touch-server (server)
+  "Mark SERVER as used now, if it was started for an agent."
+  (when-let* ((record (gethash server lsp-mcp--agent-servers)))
+    (plist-put record :last-used (float-time))))
+
+(defun lsp-mcp-touch ()
+  "Mark the current buffer's servers as used by an agent now.
+Does nothing for a server that was not started for an agent."
+  (mapc #'lsp-mcp--touch-server (lsp-mcp--buffer-servers)))
+
+(defun lsp-mcp--agent-buffer-p (buffer)
+  "Non-nil when BUFFER is only there for an agent.
+That is a buffer lsp-mcp opened which is not displayed and holds no unsaved
+changes.  A buffer the user is looking at or has edited is theirs."
+  (and (buffer-live-p buffer)
+       (buffer-local-value 'lsp-mcp--own-buffer buffer)
+       (not (buffer-modified-p buffer))
+       (not (get-buffer-window-list buffer nil t))))
+
+(defun lsp-mcp--server-buffers (server)
+  "The live buffers attached to SERVER."
+  (seq-filter #'buffer-live-p
+              (if (lsp--workspace-p server)
+                  (lsp--workspace-buffers server)
+                (and (fboundp 'eglot--managed-buffers)
+                     (eglot--managed-buffers server)))))
+
+(defun lsp-mcp--server-live-p (server)
+  "Non-nil while SERVER is still known to its client."
+  (if (lsp--workspace-p server)
+      (memq server (lsp-mcp--all-workspaces))
+    (and (fboundp 'jsonrpc-running-p)
+         (ignore-errors (jsonrpc-running-p server)))))
+
+(defmacro lsp-mcp--unattended (&rest body)
+  "Run BODY so that any yes-or-no question gets a \"no\"."
+  (declare (indent 0) (debug t))
+  `(cl-letf (((symbol-function 'y-or-n-p) #'ignore)
+             ((symbol-function 'yes-or-no-p) #'ignore))
+     ,@body))
+
+(defun lsp-mcp--retire (server record)
+  "Stop SERVER, recorded as RECORD, and forget what the agent left behind.
+Buffers lsp-mcp opened for it are killed.  A root the agent added to the
+lsp-mode session is removed once SERVER was the last one there.  A
+multi-root server that still serves other folders only loses the folder,
+and a server that was already running before the agent came is left alone."
+  (remhash server lsp-mcp--agent-servers)
+  (lsp-mcp--unattended
+    (let ((kill-buffer-query-functions nil)
+          ;; Closing the last buffer must not be what stops the server: the
+          ;; code below decides that.
+          (lsp-keep-workspace-alive t))
+      (dolist (buffer (lsp-mcp--server-buffers server))
+        (when (lsp-mcp--agent-buffer-p buffer)
+          (kill-buffer buffer))))
+    (if (not (lsp--workspace-p server))
+        (when (fboundp 'eglot-shutdown)
+          (eglot-shutdown server))
+      (let* ((root (plist-get record :root))
+             (folder (lsp-mcp--session-folder root))
+             (others (remq server (lsp-mcp--root-workspaces root)))
+             (shared (seq-some
+                      (lambda (other-root)
+                        (and (not (string= (lsp-mcp--dir other-root) root))
+                             (memq server
+                                   (lsp-mcp--root-workspaces
+                                    (lsp-mcp--dir other-root)))))
+                      (hash-table-keys
+                       (lsp-session-folder->servers (lsp-session)))))
+             (owned (plist-get record :owned)))
+        (cond
+         ;; Running before the agent came and now serving only this root:
+         ;; not the agent's to stop.
+         ((and (not owned) (not shared)) nil)
+         ;; Also stops SERVER, unless it serves other folders too.
+         ((and (plist-get record :agent-root) folder (null others))
+          (lsp-workspace-folders-remove folder))
+         ((and owned (not shared))
+          (lsp-workspace-shutdown server)))))))
+
+(defun lsp-mcp--reap ()
+  "Stop the agent-started servers nobody needs any more.
+A server goes when its project directory is gone, or when no agent has used
+it for `lsp-mcp-idle-shutdown-seconds' and every buffer attached to it is
+one lsp-mcp opened that the user neither displays nor has edited.  The
+timer stops itself once no server is recorded."
+  (let ((now (float-time))
+        due)
+    (maphash
+     (lambda (server record)
+       (cond
+        ((not (lsp-mcp--server-live-p server))
+         (push (cons server nil) due))
+        ((or (not (file-directory-p (plist-get record :root)))
+             (and lsp-mcp-idle-shutdown-seconds
+                  (> (- now (plist-get record :last-used))
+                     lsp-mcp-idle-shutdown-seconds)
+                  (seq-every-p #'lsp-mcp--agent-buffer-p
+                               (lsp-mcp--server-buffers server))))
+         (push (cons server record) due))))
+     lsp-mcp--agent-servers)
+    (pcase-dolist (`(,server . ,record) due)
+      (if record
+          (lsp-mcp--retire server record)
+        (remhash server lsp-mcp--agent-servers))))
+  (when (and (zerop (hash-table-count lsp-mcp--agent-servers))
+             (timerp lsp-mcp--reap-timer))
+    (cancel-timer lsp-mcp--reap-timer)
+    (setq lsp-mcp--reap-timer nil)))
+
+(defun lsp-mcp--reap-safely ()
+  "Run `lsp-mcp--reap' from a timer; an error is logged, not signalled."
+  (condition-case err
+      (lsp-mcp--reap)
+    (error (message "lsp-mcp: idle check failed: %S" err))))
+
+;;; Starting servers
+
+(defvar lsp-mcp--failed-starts (make-hash-table :test #'equal)
+  "Why a start failed: (ROOT CLIENT MAJOR-MODE) to the reason.
+While an entry is there, files of that mode in that project report the
+reason instead of starting the server again.  A restart request clears the
+project's entries.")
+
+(defun lsp-mcp--start-failure (root client)
+  "Why starting CLIENT's server for the current mode in ROOT failed, or nil."
+  (gethash (list root client major-mode) lsp-mcp--failed-starts))
+
+(defun lsp-mcp--clear-start-failures (root)
+  "Forget every failed start in project ROOT; return non-nil if there was one."
+  (let (keys)
+    (maphash (lambda (key _reason)
+               (when (equal (car key) root) (push key keys)))
+             lsp-mcp--failed-starts)
+    (dolist (key keys) (remhash key lsp-mcp--failed-starts))
+    keys))
+
+(defun lsp-mcp--start-lsp-mode (root)
+  "Start lsp-mode in the current buffer for project ROOT; return `lsp-mode'.
+lsp-mode is handed ROOT instead of guessing one, so it finds the server
+the project already has, ready or starting, and attaches to it.  Any
+question it asks gets a \"no\".  File watchers stay off: the server learns
+that at initialization, and a later registration would ask about watching
+a big repository from a process filter, where no binding here applies.
+`lsp-deferred' never fires in a buffer nobody displays, hence the explicit
+start.  A workspace this creates is recorded as agent-started."
+  (let ((all (lsp-mcp--all-workspaces))
+        (before (lsp-mcp--root-workspaces root))
+        (known (lsp-mcp--session-folder root))
+        (lsp-auto-guess-root t)
         (lsp-restart 'ignore)
         (lsp-enable-file-watchers nil))
-    (cl-letf (((symbol-function 'y-or-n-p) #'ignore)
-              ((symbol-function 'yes-or-no-p) #'ignore))
-      (lsp)))
+    (lsp-mcp--unattended
+      (cl-letf (((symbol-function 'lsp--suggest-project-root)
+                 (lambda () root)))
+        (lsp)))
+    (dolist (ws (lsp-mcp--root-workspaces root))
+      (unless (memq ws before)
+        (lsp-mcp--record ws root 'lsp-mode (not known) (not (memq ws all))))))
   (bound-and-true-p lsp-mode))
+
+(defvar lsp-mcp--pending-eglot (make-hash-table :test #'equal)
+  "Eglot connections in flight: (ROOT . MAJOR-MODE) to t.
+Eglot lists a server only once it has answered `initialize', so until then
+this is what stops a second file of the project from starting another.")
+
+(defun lsp-mcp--start-eglot (root)
+  "Start or attach to an eglot server for the current buffer in ROOT.
+Return non-nil when the buffer has a server or one is on its way."
+  (let ((key (cons root major-mode)))
+    (cond
+     ((not (and (fboundp 'eglot-current-server)
+                (fboundp 'eglot--guess-contact)
+                (fboundp 'eglot--connect)))
+      nil)
+     ((eglot-current-server)
+      (when (fboundp 'eglot--maybe-activate-editing-mode)
+        (eglot--maybe-activate-editing-mode))
+      t)
+     ((gethash key lsp-mcp--pending-eglot) t)
+     (t
+      (puthash key t lsp-mcp--pending-eglot)
+      ;; A connection that never completes must not block the project forever.
+      (run-at-time (or (bound-and-true-p eglot-connect-timeout) 30) nil
+                   (lambda () (remhash key lsp-mcp--pending-eglot)))
+      (condition-case err
+          ;; The default is to block for a few seconds on the connection.
+          (let ((eglot-sync-connect nil))
+            (apply #'eglot--connect (eglot--guess-contact))
+            t)
+        (error
+         (remhash key lsp-mcp--pending-eglot)
+         (signal (car err) (cdr err))))))))
+
+(defun lsp-mcp--eglot-connected (server)
+  "Note that eglot SERVER is up: its pending starts are over.
+On `eglot-connect-hook'.  A server lsp-mcp was waiting for is recorded as
+agent-started."
+  (when-let* ((root (ignore-errors
+                      (lsp-mcp--dir (project-root (eglot--project server))))))
+    (let (keys)
+      (maphash (lambda (key _)
+                 (when (or (lsp-mcp--inside-p (car key) root)
+                           (lsp-mcp--inside-p root (car key)))
+                   (push key keys)))
+               lsp-mcp--pending-eglot)
+      (when keys
+        (dolist (key keys) (remhash key lsp-mcp--pending-eglot))
+        (lsp-mcp--record server root 'eglot nil t)))))
+
+(add-hook 'eglot-connect-hook #'lsp-mcp--eglot-connected)
+
+(defun lsp-mcp-start-server (&optional client)
+  "Start, or attach to, the language server for the current buffer.
+CLIENT is `lsp-mode' or `eglot' and defaults to what the buffer's mode
+uses (`lsp-mcp-enabled-mode-p').  Never waits for the server and never
+prompts.  Return non-nil when the buffer has a server or one is starting
+for its project.
+
+Nothing is started, and nil returned, when the file is in no checkout
+(`lsp-mcp-project-root'), when its mode is not LSP-enabled, or when an
+earlier start for this mode in this project failed.  A failure here is
+remembered the same way and logged, not signalled.  The MCP tools and the
+format-after-edit hook both start servers only through this function."
+  (when-let* ((file buffer-file-name)
+              (root (lsp-mcp-project-root file))
+              (client (or client (lsp-mcp-enabled-mode-p))))
+    (unless (lsp-mcp--start-failure root client)
+      (let ((failure
+             (condition-case err
+                 (unless (pcase client
+                           ('lsp-mode (lsp-mcp--start-lsp-mode root))
+                           ('eglot (lsp-mcp--start-eglot root)))
+                   "no language server could be started for it")
+               (error (format "%S" err)))))
+        (when failure
+          (puthash (list root client major-mode) failure lsp-mcp--failed-starts)
+          (message "lsp-mcp: starting a server in %s failed: %s"
+                   (buffer-name) failure))
+        (not failure)))))
 
 (defun lsp-mcp--start-server (buf)
   "Start lsp-mode in BUF unless it is dead or already has it.
-Run from a timer, so a failure must not escape as a timer error.  A
-failure is remembered in `lsp-mcp--start-failed'."
+Run from a timer; `lsp-mcp-start-server' keeps a failure from escaping."
   (when (buffer-live-p buf)
     (with-current-buffer buf
       (unless (bound-and-true-p lsp-mode)
-        (setq lsp-mcp--start-failed
-              (condition-case err
-                  (unless (lsp-mcp-start-lsp)
-                    "no language server could be started for it")
-                (error (format "%S" err))))
-        (when lsp-mcp--start-failed
-          (message "lsp-mcp: starting LSP in %s failed: %s"
-                   (buffer-name) lsp-mcp--start-failed))))))
+        (lsp-mcp-start-server 'lsp-mode)))))
 
 (defun lsp-mcp--ensure-lsp-buffer (file-path)
   "Return a buffer visiting FILE-PATH with an initialized lsp-mode server.
 Never waits for a server.  Throws an MCP tool error if the file is
 missing, its mode is not an LSP-enabled mode using lsp-mode, the user
-already had it open without lsp-mode, or its server failed to start.  If
-the server is not ready yet, schedules its start (only in a buffer lsp-mcp
-opened) and throws an error asking the agent to retry.  An unmodified
-buffer is first reverted if the file changed on disk, say through sed."
+already had it open without lsp-mode, it is in no checkout, or a server
+start for its mode failed in its project.  If the server is not ready yet,
+schedules its start (only in a buffer lsp-mcp opened) and throws an error
+asking the agent to retry.  An unmodified buffer is first reverted if the
+file changed on disk, say through sed."
   (unless (file-exists-p file-path)
     (mcp-server-lib-tool-throw (format "File not found: %s" file-path)))
   (let* ((abs (expand-file-name file-path))
@@ -121,25 +531,33 @@ buffer is first reverted if the file changed on disk, say through sed."
     (with-current-buffer buf
       (unless (or (buffer-modified-p) (verify-visited-file-modtime))
         (revert-buffer :ignore-auto :noconfirm :preserve-modes))
-      (cond
-       ((lsp-mcp--workspaces-ready-p) buf)
-       ((or (not (eq (lsp-mcp-enabled-mode-p) 'lsp-mode))
-            (and (not lsp-mcp--own-buffer)
-                 (not (bound-and-true-p lsp-mode))))
-        (mcp-server-lib-tool-throw
-         (format "lsp-mode is not active in %s (major-mode: %s)"
-                 file-path major-mode)))
-       ((and lsp-mcp--start-failed (not (bound-and-true-p lsp-mode)))
-        (mcp-server-lib-tool-throw
-         (format (concat "lsp-mode is not active in %s: %s.  Once the server "
-                         "is installed, call lsp-restart-workspace for it.")
-                 file-path lsp-mcp--start-failed)))
-       (t
-        (unless (bound-and-true-p lsp-mode)
-          (run-at-time 0 nil #'lsp-mcp--start-server buf))
-        (mcp-server-lib-tool-throw
-         (format "LSP server for %s is starting; retry in a few seconds."
-                 file-path)))))))
+      (let ((root (lsp-mcp-project-root abs)))
+        (cond
+         ((lsp-mcp--workspaces-ready-p)
+          (lsp-mcp-touch)
+          buf)
+         ((or (not (eq (lsp-mcp-enabled-mode-p) 'lsp-mode))
+              (and (not lsp-mcp--own-buffer)
+                   (not (bound-and-true-p lsp-mode))))
+          (mcp-server-lib-tool-throw
+           (format "lsp-mode is not active in %s (major-mode: %s)"
+                   file-path major-mode)))
+         ((not root)
+          (mcp-server-lib-tool-throw
+           (format "No language server for %s: it is not inside a repository."
+                   file-path)))
+         ((and (lsp-mcp--start-failure root 'lsp-mode)
+               (not (bound-and-true-p lsp-mode)))
+          (mcp-server-lib-tool-throw
+           (format (concat "lsp-mode is not active in %s: %s.  Once the server "
+                           "is installed, call lsp-restart-workspace for it.")
+                   file-path (lsp-mcp--start-failure root 'lsp-mode))))
+         (t
+          (unless (bound-and-true-p lsp-mode)
+            (run-at-time 0 nil #'lsp-mcp--start-server buf))
+          (mcp-server-lib-tool-throw
+           (format "LSP server for %s is starting; retry in a few seconds."
+                   file-path))))))))
 
 (defun lsp-mcp--timeout-error-p (err)
   "Return non-nil if ERR is lsp-mode giving up waiting for a response."
@@ -323,6 +741,7 @@ MCP Parameters:
       (unless any-buf
         (mcp-server-lib-tool-throw "No active LSP buffers found"))
       (with-current-buffer any-buf
+        (lsp-mcp-touch)
         (let ((response (lsp-request "workspace/symbol" (list :query query))))
           (if (or (null response) (= (length response) 0))
               "[]"
@@ -670,13 +1089,25 @@ MCP Parameters:
 (declare-function jsonrpc-name "jsonrpc" (connection))
 
 (defun lsp-mcp--restart-lsp-mode (file)
-  "Restart the lsp-mode workspaces of FILE's project; return their names."
-  (when-let* ((session (lsp-session))
-              (folder (lsp-find-session-folder session file)))
-    (mapcar (lambda (ws)
-              (lsp-workspace-restart ws)
-              (symbol-name (lsp--workspace-server-id ws)))
-            (gethash folder (lsp-session-folder->servers session)))))
+  "Restart the lsp-mode workspaces of FILE's project.
+Return (RESTARTED . STARTING), two lists of server names.  A workspace
+that is still starting is left alone: restarting it could leave two.  The
+project is that of `lsp-mcp-project-root', so a worktree file never
+restarts the servers of the checkout its directory lies in; outside a
+checkout it is the session folder holding FILE."
+  (let ((root (or (lsp-mcp-project-root file)
+                  (when-let* ((folder (lsp-find-session-folder (lsp-session) file)))
+                    (lsp-mcp--dir folder))))
+        restarted starting)
+    (when root
+      (dolist (ws (lsp-mcp--root-workspaces root))
+        (let ((name (symbol-name (lsp--workspace-server-id ws))))
+          (if (eq (lsp--workspace-status ws) 'starting)
+              (push name starting)
+            (lsp-workspace-restart ws)
+            (lsp-mcp--touch-server ws)
+            (push name restarted)))))
+    (cons (nreverse restarted) (nreverse starting))))
 
 (defun lsp-mcp--restart-eglot (file)
   "Reconnect the eglot servers of FILE's project; return their names.
@@ -697,15 +1128,23 @@ MCP Parameters:
   file - Absolute path to a file in the project"
   (lsp-mcp--with-tool-handling
     (let* ((abs (expand-file-name file))
-           (names (append (lsp-mcp--restart-lsp-mode abs)
-                          (lsp-mcp--restart-eglot abs)))
-           (buf (find-buffer-visiting abs))
-           (failed (and buf (buffer-local-value 'lsp-mcp--start-failed buf))))
-      ;; A failed start is retried once asked, the server now installed.
-      (when failed
-        (with-current-buffer buf
-          (setq lsp-mcp--start-failed nil)))
-      (cond (names (concat "Restarted: " (string-join names ", ")))
+           (lsp-mode-names (lsp-mcp--restart-lsp-mode abs))
+           (restarted (append (car lsp-mode-names)
+                              (lsp-mcp--restart-eglot abs)))
+           (starting (cdr lsp-mode-names))
+           (root (lsp-mcp-project-root abs))
+           ;; A failed start is retried once asked, the server now installed.
+           (failed (and root (lsp-mcp--clear-start-failures root))))
+      (cond ((or restarted starting)
+             (string-join
+              (delq nil
+                    (list (and restarted
+                               (concat "Restarted: "
+                                       (string-join restarted ", ")))
+                          (and starting
+                               (concat (string-join starting ", ")
+                                       " still starting; retry in a few seconds."))))
+              "\n"))
             (failed "no server running; the next request starts one")
             (t "no server running")))))
 
@@ -801,7 +1240,7 @@ MCP Parameters:
    #'lsp-mcp--restart-workspace
    :id "lsp-restart-workspace"
    :server-id lsp-mcp--server-id
-   :description "Restart the language servers (lsp-mode or eglot) for the project containing file. Call it yourself, without asking the user, after changing dependencies (once they are installed), build configuration or generated code, so diagnostics and navigation are not stale. Returns at once without waiting for the servers to come back: \"Restarted: <server names>\" or \"no server running\"."))
+   :description "Restart the language servers (lsp-mode or eglot) for the project containing file. Call it yourself, without asking the user, after changing dependencies (once they are installed), build configuration or generated code, so diagnostics and navigation are not stale. Returns at once without waiting for the servers to come back: \"Restarted: <server names>\", \"<server names> still starting; retry in a few seconds.\" or \"no server running\"."))
 
 ;;;###autoload
 (defun lsp-mcp-disable ()
@@ -813,6 +1252,15 @@ MCP Parameters:
                 "lsp-signature-help" "lsp-inlay-hints" "lsp-document-highlight"
                 "lsp-format-buffer" "lsp-format-region" "lsp-restart-workspace"))
     (mcp-server-lib-unregister-tool id lsp-mcp--server-id)))
+
+(defun lsp-mcp-unload-function ()
+  "Undo what loading lsp-mcp installed; for `unload-feature'."
+  (advice-remove 'lsp-find-session-folder #'lsp-mcp--filter-session-folder)
+  (remove-hook 'eglot-connect-hook #'lsp-mcp--eglot-connected)
+  (when (timerp lsp-mcp--reap-timer)
+    (cancel-timer lsp-mcp--reap-timer)
+    (setq lsp-mcp--reap-timer nil))
+  nil)
 
 (provide 'lsp-mcp)
 

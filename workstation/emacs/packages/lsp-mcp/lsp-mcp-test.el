@@ -23,6 +23,7 @@
 ;; eglot is loaded only by the tests that need it; lsp-mcp must not need it.
 (defvar eglot--servers-by-project)
 (defvar eglot-sync-connect)
+(defvar project-vc-extra-root-markers)
 
 
 ;;; Pure helpers — no LSP required
@@ -627,14 +628,25 @@ registration means a single `lsp-mcp-disable' would not remove the tool."
    t))
 
 (defmacro lsp-mcp-test--with-lang-file (var &rest body)
-  "Bind VAR to a fresh file in `lsp-mcp-test-lang-mode', run BODY, clean up."
+  "Bind VAR to a fresh file in `lsp-mcp-test-lang-mode', run BODY, clean up.
+The file is alone in a fabricated checkout, since no server is started for
+a file outside one.  The lsp-mode session and the failed starts are fresh."
   (declare (indent 1))
-  `(let ((,var (make-temp-file "lsp-mcp-test" nil ".lspmcptest" "x = 1\n")))
-     (unwind-protect (progn ,@body)
-       (when-let ((buf (find-buffer-visiting ,var)))
-         (with-current-buffer buf (set-buffer-modified-p nil))
-         (kill-buffer buf))
-       (delete-file ,var))))
+  (let ((dir (make-symbol "dir")))
+    `(let* ((,dir (directory-file-name
+                   (file-truename (make-temp-file "lsp-mcp-test" t))))
+            (,var (expand-file-name "a.lspmcptest" ,dir))
+            (lsp--session (make-lsp-session))
+            (lsp-mcp--failed-starts (make-hash-table :test #'equal)))
+       (make-directory (expand-file-name ".git" ,dir))
+       (with-temp-file ,var (insert "x = 1\n"))
+       (unwind-protect
+           (cl-letf (((symbol-function 'lsp--persist-session) #'ignore))
+             ,@body)
+         (when-let ((buf (find-buffer-visiting ,var)))
+           (with-current-buffer buf (set-buffer-modified-p nil))
+           (kill-buffer buf))
+         (delete-directory ,dir t)))))
 
 (defun lsp-mcp-test--run-timers ()
   "Let pending zero-delay timers fire."
@@ -844,6 +856,7 @@ Restarting the workspace lets the next request try again."
   (declare (indent 1))
   `(let* ((,root (file-name-as-directory (make-temp-file "lsp-mcp-root" t)))
           (lsp--session (make-lsp-session))
+          (lsp-mcp--failed-starts (make-hash-table :test #'equal))
           (project-find-functions nil))
      (unwind-protect (progn ,@body)
        (delete-directory ,root t))))
@@ -891,6 +904,658 @@ Restarting the workspace lets the next request try again."
                        (mcp-server-lib-ert-call-tool
                         "lsp-restart-workspace"
                         `((file . ,(expand-file-name "main.ts" root)))))))))
+
+
+;;; Checkouts and project roots
+;;
+;; A checkout is fabricated: a `.git' directory makes a main checkout, a
+;; `.git' file pointing into a `worktrees' directory makes a worktree.  No
+;; git binary is involved.
+
+(defconst lsp-mcp-test--worktree-git
+  '(".claude/worktrees/w/.git" . "gitdir: /somewhere/.git/worktrees/w\n")
+  "Tree entry that makes `.claude/worktrees/w' a worktree.")
+
+(defun lsp-mcp-test--populate (root spec)
+  "Create the entries of SPEC under ROOT.
+An entry is a relative name: a directory if it ends in a slash, else an
+empty file.  A cons (NAME . CONTENT) is a file holding CONTENT."
+  (dolist (entry spec)
+    (let* ((name (if (consp entry) (car entry) entry))
+           (path (expand-file-name name root)))
+      (if (string-suffix-p "/" name)
+          (make-directory path t)
+        (make-directory (file-name-directory path) t)
+        (with-temp-file path
+          (when (consp entry) (insert (cdr entry))))))))
+
+(defun lsp-mcp-test--kill-buffers-under (dir)
+  "Kill every buffer visiting a file under DIR, asking nothing."
+  (dolist (buf (buffer-list))
+    (when-let* ((file (buffer-file-name buf))
+                ((string-prefix-p (file-name-as-directory dir) file)))
+      (with-current-buffer buf (set-buffer-modified-p nil))
+      (let ((kill-buffer-query-functions nil))
+        (kill-buffer buf)))))
+
+(defmacro lsp-mcp-test--with-tree (var spec &rest body)
+  "Bind VAR to a fresh directory holding SPEC around BODY.
+VAR is a truename without a trailing slash."
+  (declare (indent 2))
+  `(let ((,var (directory-file-name
+                (file-truename (make-temp-file "lsp-mcp-tree" t)))))
+     (unwind-protect
+         (progn (lsp-mcp-test--populate ,var ,spec) ,@body)
+       (lsp-mcp-test--kill-buffers-under ,var)
+       (delete-directory ,var t))))
+
+(defmacro lsp-mcp-test--with-session (folders &rest body)
+  "Run BODY with a fresh lsp-mode session holding FOLDERS; nothing is saved."
+  (declare (indent 1))
+  `(let ((lsp--session (make-lsp-session :folders ,folders))
+         (lsp-mcp--failed-starts (make-hash-table :test #'equal)))
+     (cl-letf (((symbol-function 'lsp--persist-session) #'ignore))
+       ,@body)))
+
+(defun lsp-mcp-test--in (root name)
+  "NAME under ROOT, without a trailing slash."
+  (directory-file-name (expand-file-name name root)))
+
+(ert-deftest lsp-mcp-test-project-root-is-checkout-top ()
+  (lsp-mcp-test--with-tree c '(".git/" "a/b.nix")
+    (lsp-mcp-test--with-session nil
+      (should (equal c (lsp-mcp-project-root (lsp-mcp-test--in c "a/b.nix")))))))
+
+(ert-deftest lsp-mcp-test-project-root-of-worktree ()
+  "A worktree is its own project, though it lies inside the main checkout."
+  (lsp-mcp-test--with-tree c (list ".git/" lsp-mcp-test--worktree-git
+                                   ".claude/worktrees/w/a.nix")
+    (lsp-mcp-test--with-session (list c)
+      (should (equal (lsp-mcp-test--in c ".claude/worktrees/w")
+                     (lsp-mcp-project-root
+                      (lsp-mcp-test--in c ".claude/worktrees/w/a.nix")))))))
+
+(ert-deftest lsp-mcp-test-project-root-submodule-joins-parent ()
+  "A `.git' file that is not a worktree's does not start a new project."
+  (lsp-mcp-test--with-tree c '(".git/" ("sub/.git" . "gitdir: ../.git/modules/sub\n")
+                               "sub/a.nix")
+    (lsp-mcp-test--with-session nil
+      (should (equal c (lsp-mcp-project-root (lsp-mcp-test--in c "sub/a.nix")))))))
+
+(ert-deftest lsp-mcp-test-project-root-marker ()
+  (lsp-mcp-test--with-tree c '(".git/" "sub/.project" "sub/a.py")
+    (lsp-mcp-test--with-session nil
+      (let ((project-vc-extra-root-markers '(".project")))
+        (should (equal (lsp-mcp-test--in c "sub")
+                       (lsp-mcp-project-root (lsp-mcp-test--in c "sub/a.py")))))
+      (let ((project-vc-extra-root-markers nil))
+        (should (equal c (lsp-mcp-project-root (lsp-mcp-test--in c "sub/a.py"))))))))
+
+(ert-deftest lsp-mcp-test-project-root-ignores-manifests ()
+  "A nested manifest alone does not make a subdirectory a project."
+  (lsp-mcp-test--with-tree c '(".git/" "pkg/package.json" "pkg/a.ts")
+    (lsp-mcp-test--with-session nil
+      (let ((project-vc-extra-root-markers '(".project")))
+        (should (equal c (lsp-mcp-project-root (lsp-mcp-test--in c "pkg/a.ts"))))))))
+
+(ert-deftest lsp-mcp-test-project-root-outside-checkout ()
+  (lsp-mcp-test--with-tree c '("scratch.py")
+    (lsp-mcp-test--with-session nil
+      (should-not (lsp-mcp-project-root (lsp-mcp-test--in c "scratch.py"))))))
+
+(ert-deftest lsp-mcp-test-project-root-marker-above-checkout-ignored ()
+  (lsp-mcp-test--with-tree outer '(".project" "c/.git/" "c/a.nix")
+    (lsp-mcp-test--with-session nil
+      (let ((project-vc-extra-root-markers '(".project")))
+        (should (equal (lsp-mcp-test--in outer "c")
+                       (lsp-mcp-project-root (lsp-mcp-test--in outer "c/a.nix"))))))))
+
+(ert-deftest lsp-mcp-test-project-root-prefers-users-session-folder ()
+  "The root the user picked inside the checkout wins, the longest first."
+  (lsp-mcp-test--with-tree c '(".git/" "backend/x.kt" "frontend/y.ts"
+                               "a/b/z" "sub/.project" "sub/a.py")
+    (let ((project-vc-extra-root-markers '(".project")))
+      (lsp-mcp-test--with-session (list c (lsp-mcp-test--in c "backend"))
+        (should (equal (lsp-mcp-test--in c "backend")
+                       (lsp-mcp-project-root (lsp-mcp-test--in c "backend/x.kt"))))
+        ;; A session folder beats a marker.
+        (should (equal c (lsp-mcp-project-root (lsp-mcp-test--in c "sub/a.py")))))
+      (lsp-mcp-test--with-session (list (lsp-mcp-test--in c "backend"))
+        (should (equal c (lsp-mcp-project-root (lsp-mcp-test--in c "frontend/y.ts")))))
+      (lsp-mcp-test--with-session (list c (lsp-mcp-test--in c "a")
+                                        ;; With a trailing slash, as a user
+                                        ;; might have typed it.
+                                        (concat (lsp-mcp-test--in c "a/b") "/"))
+        (should (equal (lsp-mcp-test--in c "a/b")
+                       (lsp-mcp-project-root (lsp-mcp-test--in c "a/b/z"))))))))
+
+(ert-deftest lsp-mcp-test-session-folder-filter ()
+  "lsp-mode itself no longer hands a worktree file the main checkout's root."
+  (should (advice-member-p #'lsp-mcp--filter-session-folder
+                           'lsp-find-session-folder))
+  (lsp-mcp-test--with-tree c (list ".git/" "a.nix" lsp-mcp-test--worktree-git
+                                   ".claude/worktrees/w/a.nix")
+    (let ((wt (lsp-mcp-test--in c ".claude/worktrees/w")))
+      (lsp-mcp-test--with-session (list c)
+        (should-not (lsp-find-session-folder
+                     lsp--session (expand-file-name "a.nix" wt)))
+        (should (equal c (lsp-find-session-folder
+                          lsp--session (expand-file-name "a.nix" c)))))
+      ;; A root inside the worktree is kept.
+      (lsp-mcp-test--with-session (list c wt)
+        (should (equal wt (lsp-find-session-folder
+                           lsp--session (expand-file-name "a.nix" wt)))))))
+  ;; Outside any checkout lsp-mode's answer stands.
+  (lsp-mcp-test--with-tree d '("p/a.nix")
+    (lsp-mcp-test--with-session (list d)
+      (should (equal d (lsp-find-session-folder
+                        lsp--session (lsp-mcp-test--in d "p/a.nix")))))))
+
+
+;;; Starting servers — `lsp-mcp-start-server'
+
+(defvar lsp-mcp-test--stopped nil "Workspaces the stubs were asked to stop.")
+(defvar lsp-mcp-test--removed nil "Folders the stubs were asked to remove.")
+
+(defmacro lsp-mcp-test--with-lifecycle (&rest body)
+  "Run BODY with fresh agent-server records and no real shutdowns.
+Shutdowns and folder removals are only noted, in
+`lsp-mcp-test--stopped' and `lsp-mcp-test--removed'."
+  (declare (indent 0))
+  `(let ((lsp-mcp--agent-servers (make-hash-table :test #'eq :weakness 'key))
+         (lsp-mcp--pending-eglot (make-hash-table :test #'equal))
+         (lsp-mcp--reap-timer nil)
+         (lsp-mcp-idle-shutdown-seconds 900)
+         (lsp-mcp-test--stopped nil)
+         (lsp-mcp-test--removed nil))
+     (cl-letf (((symbol-function 'lsp-workspace-shutdown)
+                (lambda (ws) (push ws lsp-mcp-test--stopped)))
+               ((symbol-function 'lsp-workspace-folders-remove)
+                (lambda (root) (push root lsp-mcp-test--removed))))
+       (unwind-protect (progn ,@body)
+         (when (timerp lsp-mcp--reap-timer)
+           (cancel-timer lsp-mcp--reap-timer))))))
+
+(defun lsp-mcp-test--kill-servers ()
+  "Kill the processes of every workspace in the session, silently."
+  (dolist (ws (lsp-mcp--all-workspaces))
+    (when-let* ((proc (lsp--workspace-proc ws))
+                ((processp proc)))
+      (set-process-sentinel proc #'ignore)
+      (delete-process proc))))
+
+(defmacro lsp-mcp-test--with-fake-client (&rest body)
+  "Run BODY with one lsp-mode client for `lsp-mcp-test-lang-mode'.
+Its server is `sleep', which never answers, so a workspace stays in
+status `starting'.  lsp-mode itself runs for real."
+  (declare (indent 0))
+  `(let ((lsp-clients (make-hash-table :test 'eql))
+         (lsp-client-packages nil)
+         (lsp-mcp-test-lang-mode-hook '(lsp-deferred))
+         (lsp-auto-configure nil)
+         (lsp-enabled-clients nil)
+         (lsp-disabled-clients nil)
+         (lsp-warn-no-matched-clients nil)
+         (lsp-restart 'ignore))
+     (cl-letf (((symbol-function 'lsp-deferred) #'ignore))
+       (lsp-register-client
+        (make-lsp-client
+         :new-connection (lsp-stdio-connection '("sleep" "60"))
+         :major-modes '(lsp-mcp-test-lang-mode)
+         :server-id 'lsp-mcp-test-ls))
+       (unwind-protect (progn ,@body)
+         (lsp-mcp-test--kill-servers)))))
+
+(defun lsp-mcp-test--server-processes ()
+  "The fake language server processes now running."
+  (seq-filter (lambda (proc) (equal '("sleep" "60") (process-command proc)))
+              (process-list)))
+
+(defun lsp-mcp-test--start-in (file)
+  "Open FILE as lsp-mcp does and start its server; return the result."
+  (with-current-buffer (find-file-noselect file)
+    (setq lsp-mcp--own-buffer t)
+    (lsp-mcp-start-server)))
+
+(defun lsp-mcp-test--servers-by-root ()
+  "Alist of (ROOT . number of workspaces) for the session, sorted by root."
+  (let (out)
+    (maphash (lambda (root workspaces)
+               (when workspaces (push (cons root (length workspaces)) out)))
+             (lsp-session-folder->servers (lsp-session)))
+    (sort out (lambda (a b) (string< (car a) (car b))))))
+
+(ert-deftest lsp-mcp-test-ten-files-one-server ()
+  "FR-001: however many files of a project are opened, one server starts."
+  (lsp-mcp-test--with-tree c (cons ".git/"
+                                   (mapcar (lambda (n) (format "src/d%d/f.lspmcptest" n))
+                                           (number-sequence 1 10)))
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (lsp-mcp-test--with-fake-client
+          (dotimes (n 10)
+            (should (lsp-mcp-test--start-in
+                     (lsp-mcp-test--in c (format "src/d%d/f.lspmcptest" (1+ n))))))
+          (should (equal (list (cons c 1)) (lsp-mcp-test--servers-by-root)))
+          (should (= 1 (length (lsp-mcp-test--server-processes))))
+          ;; The one workspace is recorded as the agent's, root included.
+          (let ((record (gethash (car (lsp-mcp--all-workspaces))
+                                 lsp-mcp--agent-servers)))
+            (should (equal c (plist-get record :root)))
+            (should (plist-get record :agent-root))
+            (should (plist-get record :owned))))))))
+
+(ert-deftest lsp-mcp-test-worktree-gets-its-own-server ()
+  "FR-005: main checkout and worktree each get one server, never a shared one."
+  (lsp-mcp-test--with-tree c (list ".git/" "a.lspmcptest"
+                                   lsp-mcp-test--worktree-git
+                                   ".claude/worktrees/w/a.lspmcptest"
+                                   ".claude/worktrees/w/b.lspmcptest")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (lsp-mcp-test--with-fake-client
+          (let ((wt (lsp-mcp-test--in c ".claude/worktrees/w")))
+            (lsp-mcp-test--start-in (expand-file-name "a.lspmcptest" c))
+            (lsp-mcp-test--start-in (expand-file-name "a.lspmcptest" wt))
+            (lsp-mcp-test--start-in (expand-file-name "b.lspmcptest" wt))
+            (should (equal (list (cons c 1) (cons wt 1))
+                           (lsp-mcp-test--servers-by-root)))))))))
+
+(ert-deftest lsp-mcp-test-dead-server-is-replaced-once ()
+  "FR-007: after the server exits, the next start makes exactly one."
+  (lsp-mcp-test--with-tree c '(".git/" "a.lspmcptest" "b.lspmcptest")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (lsp-mcp-test--with-fake-client
+          (lsp-mcp-test--start-in (expand-file-name "a.lspmcptest" c))
+          (let ((old (car (lsp-mcp--all-workspaces))))
+            (delete-process (lsp--workspace-proc old))
+            (accept-process-output nil 0.2)
+            (should-not (lsp-mcp--all-workspaces))
+            (lsp-mcp-test--start-in (expand-file-name "b.lspmcptest" c))
+            (should (equal (list (cons c 1)) (lsp-mcp-test--servers-by-root)))
+            (should-not (eq old (car (lsp-mcp--all-workspaces))))))))))
+
+(ert-deftest lsp-mcp-test-start-hands-lsp-mode-the-project-root ()
+  "lsp-mode is given the root, not left to guess; pins the internal used."
+  (should (fboundp 'lsp--suggest-project-root))
+  (lsp-mcp-test--with-tree c '(".git/" "backend/x.lspmcptest")
+    (lsp-mcp-test--with-session (list (lsp-mcp-test--in c "backend"))
+      (lsp-mcp-test--with-lifecycle
+        (let ((lsp-mcp-test-lang-mode-hook '(lsp-deferred))
+              seen)
+          (cl-letf (((symbol-function 'lsp-deferred) #'ignore)
+                    ((symbol-function 'lsp)
+                     (lambda (&rest _)
+                       (setq seen (list (lsp--suggest-project-root)
+                                        lsp-auto-guess-root))
+                       (setq-local lsp-mode t))))
+            (should (lsp-mcp-test--start-in
+                     (lsp-mcp-test--in c "backend/x.lspmcptest")))
+            (should (equal (list (lsp-mcp-test--in c "backend") t) seen))))))))
+
+(ert-deftest lsp-mcp-test-start-attaches-to-users-server ()
+  "FR-004: a file under the user's root uses the user's server.
+No process is started and the server is not recorded as the agent's."
+  (lsp-mcp-test--with-tree c '(".git/" "backend/x.lspmcptest")
+    (let ((backend (lsp-mcp-test--in c "backend")))
+      (lsp-mcp-test--with-session (list backend)
+        (lsp-mcp-test--with-lifecycle
+          (lsp-mcp-test--with-fake-client
+            (let ((ws (lsp-mcp-test--make-workspace 'lsp-mcp-test-ls backend)))
+              (puthash backend (list ws)
+                       (lsp-session-folder->servers lsp--session))
+              (cl-letf (((symbol-function 'lsp--open-in-workspace) #'ignore)
+                        ;; The fixture workspace has no process to print.
+                        ((symbol-function 'lsp--workspace-print)
+                         (lambda (_ws) "users-server"))
+                        ((symbol-function 'lsp--start-connection)
+                         (lambda (&rest _) (error "Started a second server"))))
+                (should (lsp-mcp-test--start-in
+                         (expand-file-name "x.lspmcptest" backend))))
+              (should (equal (list (cons backend 1))
+                             (lsp-mcp-test--servers-by-root)))
+              (should-not (gethash ws lsp-mcp--agent-servers))
+              (should-not (lsp-mcp-test--server-processes)))))))))
+
+(ert-deftest lsp-mcp-test-no-start-outside-checkout ()
+  "FR-010: a scratch file gets no server, and the tool says why."
+  (let ((lsp-mcp-test-lang-mode-hook '(lsp-deferred))
+        (lsp-calls 0))
+    (cl-letf (((symbol-function 'lsp-deferred) #'ignore)
+              ((symbol-function 'lsp) (lambda (&rest _) (cl-incf lsp-calls))))
+      (lsp-mcp-test--with-tree d '("scratch.lspmcptest")
+        (lsp-mcp-test--with-session nil
+          (let ((file (lsp-mcp-test--in d "scratch.lspmcptest")))
+            (should-not (lsp-mcp-test--start-in file))
+            (lsp-mcp-test--with-tools
+              (should (string=
+                       (format "No language server for %s: it is not inside a repository."
+                               file)
+                       (lsp-mcp-test--call-tool-error
+                        "lsp-hover" `((file . ,file) (line . 1) (column . 0)))))
+              (lsp-mcp-test--run-timers))
+            (should (= 0 lsp-calls))))))))
+
+(ert-deftest lsp-mcp-test-failed-start-is-per-project ()
+  "FR-009: a second file of the project reports the failure, starting nothing."
+  (let ((lsp-mcp-test-lang-mode-hook '(lsp-deferred))
+        (lsp-calls 0))
+    (cl-letf (((symbol-function 'lsp-deferred) #'ignore)
+              ((symbol-function 'lsp)
+               (lambda (&rest _) (cl-incf lsp-calls) (error "No server here"))))
+      (lsp-mcp-test--with-tree c '(".git/" "a.lspmcptest" "b.lspmcptest"
+                                   "other/.git/" "other/c.lspmcptest")
+        (lsp-mcp-test--with-session nil
+          (lsp-mcp-test--with-tools
+            (cl-flet ((hover (name)
+                        (prog1 (lsp-mcp-test--call-tool-error
+                                "lsp-hover"
+                                `((file . ,(lsp-mcp-test--in c name))
+                                  (line . 1) (column . 0)))
+                          (lsp-mcp-test--run-timers))))
+              (should (string-match-p "is starting; retry" (hover "a.lspmcptest")))
+              (should (= 1 lsp-calls))
+              (should (string-match-p
+                       "lsp-mode is not active in .*b\\.lspmcptest: .*No server here.*call lsp-restart-workspace"
+                       (hover "b.lspmcptest")))
+              (should (= 1 lsp-calls))
+              ;; Another checkout is another project.
+              (should (string-match-p "is starting; retry"
+                                      (hover "other/c.lspmcptest")))
+              (should (= 2 lsp-calls)))))))))
+
+(ert-deftest lsp-mcp-test-eglot-starts-once-per-project ()
+  "FR-012: eglot starts in flight are shared; the stubs stand in for eglot."
+  (lsp-mcp-test--with-tree c '(".git/" "a.lspmcptest" "b.lspmcptest")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let ((lsp-mcp-test-lang-mode-hook nil)
+              (connects 0)
+              (attached 0)
+              current)
+          (cl-letf (((symbol-function 'eglot-current-server) (lambda () current))
+                    ((symbol-function 'eglot--guess-contact) (lambda (&rest _) nil))
+                    ((symbol-function 'eglot--connect)
+                     (lambda (&rest _) (cl-incf connects)))
+                    ((symbol-function 'eglot--maybe-activate-editing-mode)
+                     (lambda () (cl-incf attached)))
+                    ((symbol-function 'eglot--project)
+                     (lambda (_server) (cons 'transient c))))
+            (cl-flet ((start (name)
+                        (with-current-buffer
+                            (find-file-noselect (expand-file-name name c))
+                          (lsp-mcp-start-server 'eglot))))
+              (should (start "a.lspmcptest"))
+              (should (start "b.lspmcptest"))
+              (should (= 1 connects))
+              ;; The connection completes: the server is the agent's.
+              (lsp-mcp--eglot-connected 'fake-server)
+              (should (zerop (hash-table-count lsp-mcp--pending-eglot)))
+              (should (equal c (plist-get (gethash 'fake-server lsp-mcp--agent-servers)
+                                          :root)))
+              ;; Once eglot lists it, a new buffer attaches.
+              (setq current 'fake-server)
+              (should (start "b.lspmcptest"))
+              (should (= 1 connects))
+              (should (= 1 attached)))))))))
+
+(ert-deftest lsp-mcp-test-eglot-connect-of-users-server-is-not-recorded ()
+  (lsp-mcp-test--with-tree c '(".git/")
+    (lsp-mcp-test--with-lifecycle
+      (cl-letf (((symbol-function 'eglot--project)
+                 (lambda (_server) (cons 'transient c))))
+        (lsp-mcp--eglot-connected 'users-server)
+        (should (zerop (hash-table-count lsp-mcp--agent-servers)))))))
+
+
+;;; Idle shutdown — `lsp-mcp--reap'
+
+(cl-defun lsp-mcp-test--add-server (root &key (id 'test-ls) age
+                                         agent-root (owned t) buffers multi-root)
+  "Put an initialized workspace for ROOT into the session and return it.
+With AGE, record it as agent-started and last used AGE seconds ago."
+  (let ((ws (make-lsp--workspace
+             :client (make-lsp--client :server-id id :multi-root multi-root)
+             :root root :status 'initialized :buffers buffers)))
+    (push ws (gethash root (lsp-session-folder->servers lsp--session)))
+    (cl-pushnew root (lsp-session-folders lsp--session) :test #'equal)
+    (when age
+      (lsp-mcp--record ws root 'lsp-mode agent-root owned)
+      (plist-put (gethash ws lsp-mcp--agent-servers)
+                 :last-used (- (float-time) age)))
+    ws))
+
+(defun lsp-mcp-test--agent-buffer (file)
+  "Open FILE as lsp-mcp does: its own buffer, displayed nowhere."
+  (with-current-buffer (find-file-noselect file)
+    (setq lsp-mcp--own-buffer t)
+    (current-buffer)))
+
+(ert-deftest lsp-mcp-test-reap-stops-idle-agent-server ()
+  "FR-014, FR-017: idle, agent-started, only agent buffers: stopped."
+  (lsp-mcp-test--with-tree c '(".git/" "a.nix")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let* ((buf (lsp-mcp-test--agent-buffer (expand-file-name "a.nix" c)))
+               (ws (lsp-mcp-test--add-server c :age 1000 :agent-root t
+                                             :buffers (list buf))))
+          (lsp-mcp--reap)
+          (should-not (buffer-live-p buf))
+          ;; Removing the root the agent added also stops its last server.
+          (should (equal (list c) lsp-mcp-test--removed))
+          (should-not (gethash ws lsp-mcp--agent-servers))
+          ;; Nothing left to watch: the timer is gone.
+          (should-not lsp-mcp--reap-timer))))))
+
+(ert-deftest lsp-mcp-test-reap-keeps-users-root ()
+  "A root the user had before stays in the session; only the server goes."
+  (lsp-mcp-test--with-tree c '(".git/")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let ((ws (lsp-mcp-test--add-server c :age 1000 :agent-root nil)))
+          (lsp-mcp--reap)
+          (should (equal (list ws) lsp-mcp-test--stopped))
+          (should-not lsp-mcp-test--removed))))))
+
+(ert-deftest lsp-mcp-test-reap-spares-what-is-in-use ()
+  "FR-011, FR-015: recent use, a user's buffer, or no record keeps a server."
+  (lsp-mcp-test--with-tree c '(".git/" "a.nix" "b.nix" "x/.git/" "y/.git/"
+                               "z/.git/" "z/c.nix")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let* ((user-buf (find-file-noselect (expand-file-name "a.nix" c)))
+               (edited (lsp-mcp-test--agent-buffer (expand-file-name "z/c.nix" c))))
+          ;; Used a minute ago.
+          (lsp-mcp-test--add-server c :id 'recent :age 60 :agent-root t)
+          ;; Idle, but the user has a file of the project open.
+          (lsp-mcp-test--add-server (lsp-mcp-test--in c "x") :id 'attached
+                                    :age 5000 :buffers (list user-buf))
+          ;; Never recorded: the user's own server, however idle.
+          (lsp-mcp-test--add-server (lsp-mcp-test--in c "y") :id 'users)
+          ;; Idle, but the user typed into the buffer lsp-mcp opened.
+          (with-current-buffer edited (insert "x"))
+          (lsp-mcp-test--add-server (lsp-mcp-test--in c "z") :id 'edited
+                                    :age 5000 :buffers (list edited))
+          (lsp-mcp--reap)
+          (should-not lsp-mcp-test--stopped)
+          (should-not lsp-mcp-test--removed)
+          (should (buffer-live-p user-buf))
+          (should (buffer-live-p edited))
+          (should (timerp lsp-mcp--reap-timer)))))))
+
+(ert-deftest lsp-mcp-test-reap-spares-displayed-agent-buffer ()
+  (lsp-mcp-test--with-tree c '(".git/" "a.nix")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let ((buf (lsp-mcp-test--agent-buffer (expand-file-name "a.nix" c))))
+          (lsp-mcp-test--add-server c :age 5000 :buffers (list buf))
+          (cl-letf (((symbol-function 'get-buffer-window-list)
+                     (lambda (&rest _) (list 'a-window))))
+            (lsp-mcp--reap))
+          (should-not lsp-mcp-test--stopped)
+          (should (buffer-live-p buf)))))))
+
+(ert-deftest lsp-mcp-test-reap-retires-deleted-checkout-at-once ()
+  "FR-016: the checkout is gone, so the server goes, idle or not."
+  (lsp-mcp-test--with-tree c '("w/.git/")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let* ((w (lsp-mcp-test--in c "w"))
+               (lsp-mcp-idle-shutdown-seconds nil))
+          (lsp-mcp-test--add-server w :age 1 :agent-root t)
+          (delete-directory w t)
+          (lsp-mcp--reap)
+          (should (equal (list w) lsp-mcp-test--removed)))))))
+
+(ert-deftest lsp-mcp-test-reap-disabled ()
+  "With no idle period an idle server stays."
+  (lsp-mcp-test--with-tree c '(".git/")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let ((lsp-mcp-idle-shutdown-seconds nil))
+          (lsp-mcp-test--add-server c :age 99999 :agent-root t)
+          (lsp-mcp--reap)
+          (should-not lsp-mcp-test--stopped)
+          (should-not lsp-mcp-test--removed))))))
+
+(ert-deftest lsp-mcp-test-reap-multi-root-server ()
+  "A server shared by several folders only loses the idle folder.
+One that was running before the agent came is never stopped."
+  (lsp-mcp-test--with-tree c '("main/.git/" "wt/.git/")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let* ((main (lsp-mcp-test--in c "main"))
+               (wt (lsp-mcp-test--in c "wt"))
+               ;; The user's multi-root server, to which the agent's start
+               ;; attached the worktree.
+               (ws (lsp-mcp-test--add-server main :multi-root t)))
+          (push ws (gethash wt (lsp-session-folder->servers lsp--session)))
+          (push wt (lsp-session-folders lsp--session))
+          (lsp-mcp--record ws wt 'lsp-mode t nil)
+          (plist-put (gethash ws lsp-mcp--agent-servers) :last-used 0.0)
+          (lsp-mcp--reap)
+          (should (equal (list wt) lsp-mcp-test--removed))
+          (should-not lsp-mcp-test--stopped)
+          ;; Now alone on `main' and still not the agent's to stop.
+          (remhash wt (lsp-session-folder->servers lsp--session))
+          (lsp-mcp--record ws main 'lsp-mode nil nil)
+          (plist-put (gethash ws lsp-mcp--agent-servers) :last-used 0.0)
+          (setq lsp-mcp-test--removed nil)
+          (lsp-mcp--reap)
+          (should-not lsp-mcp-test--removed)
+          (should-not lsp-mcp-test--stopped))))))
+
+(ert-deftest lsp-mcp-test-reap-forgets-dead-server ()
+  "A recorded server that left the session is dropped without a shutdown."
+  (lsp-mcp-test--with-tree c '(".git/")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let ((ws (lsp-mcp-test--add-server c :age 5000 :agent-root t)))
+          (remhash c (lsp-session-folder->servers lsp--session))
+          (lsp-mcp--reap)
+          (should-not (gethash ws lsp-mcp--agent-servers))
+          (should-not lsp-mcp-test--stopped)
+          (should-not lsp-mcp-test--removed))))))
+
+(ert-deftest lsp-mcp-test-reap-error-stays-in-the-timer ()
+  (cl-letf (((symbol-function 'lsp-mcp--reap) (lambda () (error "Boom"))))
+    (should (progn (lsp-mcp--reap-safely) t))))
+
+(ert-deftest lsp-mcp-test-tool-call-refreshes-last-use ()
+  "A tool answering from an agent-started server keeps it from going idle."
+  (let ((lsp-mcp-test-lang-mode-hook nil))
+    (cl-letf (((symbol-function 'lsp-request)
+               (lambda (&rest _) (list :contents "the docs"))))
+      (lsp-mcp-test--with-lang-file file
+        (lsp-mcp-test--with-lifecycle
+          (lsp-mcp-test--attach-ready-server file)
+          (let ((ws (car (buffer-local-value 'lsp--buffer-workspaces
+                                             (find-buffer-visiting file)))))
+            (lsp-mcp--record ws (file-name-directory file) 'lsp-mode nil t)
+            (plist-put (gethash ws lsp-mcp--agent-servers) :last-used 0.0)
+            (lsp-mcp-test--with-tools
+              (mcp-server-lib-ert-call-tool
+               "lsp-hover" `((file . ,file) (line . 1) (column . 0))))
+            (should (< (- (float-time)
+                          (plist-get (gethash ws lsp-mcp--agent-servers)
+                                     :last-used))
+                       5))))))))
+
+(ert-deftest lsp-mcp-test-touch-records-nothing-new ()
+  "Touching a server the user started does not make it the agent's."
+  (let ((lsp-mcp-test-lang-mode-hook nil))
+    (lsp-mcp-test--with-lang-file file
+      (lsp-mcp-test--with-lifecycle
+        (lsp-mcp-test--attach-ready-server file)
+        (with-current-buffer (find-buffer-visiting file)
+          (lsp-mcp-touch))
+        (should (zerop (hash-table-count lsp-mcp--agent-servers)))))))
+
+
+;;; lsp-restart-workspace — scoping
+
+(ert-deftest lsp-mcp-test-restart-is-scoped-to-the-project ()
+  "FR-006: a worktree file restarts the worktree's servers only, and a file
+under the user's sub-root only that root's."
+  (lsp-mcp-test--with-tree c (list ".git/" "backend/x.kt"
+                                   lsp-mcp-test--worktree-git
+                                   ".claude/worktrees/w/a.nix")
+    (let ((wt (lsp-mcp-test--in c ".claude/worktrees/w"))
+          (backend (lsp-mcp-test--in c "backend"))
+          restarted)
+      (lsp-mcp-test--with-session nil
+        (lsp-mcp-test--with-lifecycle
+          (let ((main-ws (lsp-mcp-test--add-server c :id 'main-ls))
+                (wt-ws (lsp-mcp-test--add-server wt :id 'wt-ls :age 5000))
+                (backend-ws (lsp-mcp-test--add-server backend :id 'backend-ls)))
+            (cl-letf (((symbol-function 'lsp-workspace-restart)
+                       (lambda (w) (push w restarted))))
+              (lsp-mcp-test--with-tools
+                (should (string= "Restarted: wt-ls"
+                                 (mcp-server-lib-ert-call-tool
+                                  "lsp-restart-workspace"
+                                  `((file . ,(expand-file-name "a.nix" wt))))))
+                (should (equal (list wt-ws) restarted))
+                ;; A restart counts as a use.
+                (should (< (- (float-time)
+                              (plist-get (gethash wt-ws lsp-mcp--agent-servers)
+                                         :last-used))
+                           5))
+                (setq restarted nil)
+                (should (string= "Restarted: backend-ls"
+                                 (mcp-server-lib-ert-call-tool
+                                  "lsp-restart-workspace"
+                                  `((file . ,(expand-file-name "x.kt" backend))))))
+                (should (equal (list backend-ws) restarted))
+                (should-not (memq main-ws restarted))))))))))
+
+(ert-deftest lsp-mcp-test-restart-leaves-starting-server-alone ()
+  "FR-008: restarting a server that is still starting could leave two."
+  (lsp-mcp-test--with-tree c '(".git/" "a.nix")
+    (lsp-mcp-test--with-session nil
+      (lsp-mcp-test--with-lifecycle
+        (let ((ready (lsp-mcp-test--add-server c :id 'ready-ls))
+              (starting (lsp-mcp-test--add-server c :id 'slow-ls))
+              restarted)
+          (setf (lsp--workspace-status starting) 'starting)
+          (cl-letf (((symbol-function 'lsp-workspace-restart)
+                     (lambda (w) (push w restarted))))
+            (lsp-mcp-test--with-tools
+              (should (string= (concat "Restarted: ready-ls\n"
+                                       "slow-ls still starting; retry in a few seconds.")
+                               (mcp-server-lib-ert-call-tool
+                                "lsp-restart-workspace"
+                                `((file . ,(expand-file-name "a.nix" c))))))
+              (should (equal (list ready) restarted))
+              (setf (lsp--workspace-status ready) 'starting)
+              (setq restarted nil)
+              (should (string-match-p
+                       "\\`.*still starting; retry in a few seconds\\.\\'"
+                       (mcp-server-lib-ert-call-tool
+                        "lsp-restart-workspace"
+                        `((file . ,(expand-file-name "a.nix" c))))))
+              (should-not restarted))))))))
 
 
 (provide 'lsp-mcp-test)

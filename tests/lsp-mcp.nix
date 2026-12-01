@@ -5,9 +5,13 @@
 # Run it after any change to lsp-mcp.el or lsp-mcp-test.el.  The suite guards
 # what Nix evaluation cannot see: which major modes count as LSP-enabled, the
 # shape of the MCP tool replies, and that every tool registers and unregisters.
+# It also guards the life of the servers agents start: which directory is a
+# file's project, one start per project, restarts scoped to the project, and
+# idle shutdown (specs/023-single-lsp-per-project).
 #
 # The tests stub lsp-mode's requests and use dummy major modes, so the build
-# needs no language server and no network.
+# needs no language server and no network.  Where lsp-mode runs for real, its
+# server is `sleep`, which never answers.
 #
 # Deliberately a package rather than a check: it builds an Emacs closure, and
 # `nix flake check` runs before every commit.

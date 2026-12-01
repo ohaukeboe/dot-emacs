@@ -136,22 +136,17 @@ PRED is tried from a timer, so Emacs keeps running while it holds."
   (cond ((bound-and-true-p lsp-mode) 'lsp-mode)
         ((and (fboundp 'eglot-managed-p) (eglot-managed-p)) 'eglot)))
 
-(declare-function lsp-mcp-start-lsp "lsp-mcp")
+(declare-function lsp-mcp-start-server "lsp-mcp")
+(declare-function lsp-mcp-touch "lsp-mcp")
 
 (defun claude-format-on-edit--start-server (client)
   "Start CLIENT's server for the current buffer without waiting for it.
-lsp-mode goes through `lsp-mcp-start-lsp', which lsp-mcp shares, so both
-start a headless server the same way."
-  (pcase client
-    ('lsp-mode
-     ;; No client for this major mode simply signals; the diagnostics pass
-     ;; still runs.
-     (ignore-errors (lsp-mcp-start-lsp)))
-    ('eglot
-     (when (and (fboundp 'eglot--guess-contact) (fboundp 'eglot--connect))
-       ;; The default is to block for a few seconds on the connection.
-       (let ((eglot-sync-connect nil))
-         (ignore-errors (apply #'eglot--connect (eglot--guess-contact))))))))
+Goes through `lsp-mcp-start-server', the one place that starts a server
+for an agent: it attaches to the server the project already has, starts
+nothing outside a checkout, and records what it starts so that it is
+stopped again when idle.  A failed start does not signal; the diagnostics
+pass still runs."
+  (ignore-errors (lsp-mcp-start-server client)))
 
 (defun claude-format-on-edit--format-ready-p (client)
   "Non-nil when CLIENT's server can format the current buffer now."
@@ -264,6 +259,9 @@ since JOB was queued, or someone edited the buffer meanwhile."
 
 (defun claude-format-on-edit--format (job)
   "Send JOB's formatting request and apply the answer if still current."
+  ;; Keeps an agent-started server from being stopped as idle.
+  (when (fboundp 'lsp-mcp-touch)
+    (ignore-errors (lsp-mcp-touch)))
   (let ((answered nil))
     (cl-flet ((next ()
                 (unless answered
@@ -455,6 +453,7 @@ finding arrives twice."
   "Kill BUFFER but leave its language server running.
 The next edit in the same project then finds a warm server instead of paying
 for a cold start, and the user finds it already up when they open a file.
+lsp-mcp stops the server later, once no agent has used it for a while.
 A buffer the user has since displayed is theirs and stays."
   (when (buffer-live-p buffer)
     (setq claude-format-on-edit--owned

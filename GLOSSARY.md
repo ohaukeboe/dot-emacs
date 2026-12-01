@@ -158,6 +158,26 @@ through lsp-mode or eglot, directly or through a parent mode. Agents start a
 language server only for files in such a mode.
 _Avoid_: LSP filetype, supported language
 
+**Checkout**:
+A main checkout or a worktree of a repository: the nearest directory holding
+a `.git` directory, or a `.git` file that points into a `worktrees`
+directory. It bounds the project a file's language servers belong to, so a
+worktree never shares a server with the checkout its directory lies in. A
+submodule belongs to the checkout around it.
+_Avoid_: repo root, workspace
+
+**Agent-started server**:
+A language server whose start an agent caused, through an lsp-mcp tool or
+the format-after-edit hook. Only these are subject to idle shutdown. A server
+the user started is never one, whoever uses it later.
+_Avoid_: agent server, headless server
+
+**Idle shutdown**:
+Stopping an agent-started server that no agent has used for
+`lsp-mcp-idle-shutdown-seconds` and that no file the user opened is attached
+to, or whose checkout is gone.
+_Avoid_: reaping, garbage collection
+
 ### Agents / command rewriting
 
 **Rewriter chain**:
