@@ -197,7 +197,7 @@
       { modules.silent-boot.earlyKms.modules = [ "i915" ]; }
       {
         modules.sleep-then-hibernate.enable = true;
-        modules.sleep-then-hibernate.swapSize = 38912; # 38 GiB (RAM = 32 GiB + headroom)
+        modules.sleep-then-hibernate.swapSize = 69632; # 68 GiB (RAM = 64 GiB + headroom)
         modules.sleep-then-hibernate.hibernateDelay = "90min";
       }
     ];
