@@ -360,26 +360,23 @@ in
     # branch worktree-<name>) without the auto-mode classifier or a prompt.
     # The sandbox already runs `git worktree remove`/`prune` outside it
     # (agents.sandbox.excludedCommands); these rules decide the permission.
-    # Branch deletion is matched with and without the rtk rewrite, because the
-    # docs do not say which text allow rules see.
+    # Every rule is matched with and without the rtk rewrite: the hook turns
+    # `git worktree prune` into `rtk git worktree prune`, and the docs do not
+    # say which text allow rules see.
     programs.claude-code.settings.permissions.allow =
       let
-        branchDelete = [
-          "git branch -d worktree-*"
-          "git branch -D worktree-*"
-        ];
-      in
-      map (c: "Bash(${c})") (
-        [
+        cleanup = [
           "git worktree remove .claude/worktrees/*"
           "git worktree remove */.claude/worktrees/*"
           "git worktree remove --force .claude/worktrees/*"
           "git worktree remove --force */.claude/worktrees/*"
           "git worktree prune"
-        ]
-        ++ branchDelete
-        ++ map (c: "rtk ${c}") branchDelete
-      );
+          "git worktree prune -v"
+          "git branch -d worktree-*"
+          "git branch -D worktree-*"
+        ];
+      in
+      map (c: "Bash(${c})") (cleanup ++ map (c: "rtk ${c}") cleanup);
 
     # Give the CLAUDE.md git rule teeth. Prompt text only shapes what the
     # agent tries; an ask rule is enforced by the harness, and still prompts

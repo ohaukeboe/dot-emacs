@@ -377,9 +377,13 @@ in
         # Claude Code mounts .git/worktrees and each entry read-only, so a
         # sandboxed `git worktree remove` deletes the checkout but leaves its
         # metadata behind ("Device or resource busy"), and no project policy
-        # can lift a protected path.
+        # can lift a protected path. The rtk hook rewrites both to
+        # `rtk git worktree ...` before the sandbox sees them, so the rewritten
+        # form needs its own entry.
         "git worktree remove *"
         "git worktree prune *"
+        "rtk git worktree remove *"
+        "rtk git worktree prune *"
       ];
       description = ''
         Command patterns run outside the sandbox in every project, with the

@@ -83,7 +83,9 @@ already stop commands outliving their session.
   worktree checkouts and their metadata. Permission allow rules in
   `workstation/agents/default.nix` let the agent run them, and delete the
   `worktree-*` branch, without asking, but only for its own worktrees under
-  `.claude/worktrees/`.
+  `.claude/worktrees/`. Each pattern is also listed with an `rtk ` prefix,
+  because the rtk hook rewrites the command before the sandbox and the
+  permission rules match it.
 - If prompt injection enters the threat model, this ADR is superseded by a
   whole-process boundary.
 - Supersedes the "Keep the Claude Code sandbox off" comment in
