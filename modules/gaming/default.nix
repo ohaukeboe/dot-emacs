@@ -263,8 +263,11 @@ in
           # PipeWire screen capture for Remote Play and broadcasting.
           # extraArgs = "-pipewire";
           extraEnv = {
-            # Equivalent to `PROTON_ENABLE_WAYLAND=1 %command%` on every game
-            # PROTON_ENABLE_WAYLAND = "1"; # Apparently, it breaks remote streaming
+            # Equivalent to `PROTON_ENABLE_WAYLAND=1 PROTON_ENABLE_HDR=1 %command%`
+            # on every game. Wayland apparently breaks Remote Play streaming:
+            # override per game with `PROTON_ENABLE_WAYLAND=0 %command%`.
+            PROTON_ENABLE_WAYLAND = "1";
+            PROTON_ENABLE_HDR = "1";
           }
           // cfg.tunings.env;
         };
