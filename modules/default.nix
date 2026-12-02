@@ -3,7 +3,8 @@
 {
   imports = [
     ./cosmic-de/module.nix
-    ./mango/module.nix
+    ./wm/module.nix
+    ./quickshell
     ./gaming/module.nix
     ./no-rgb
     ./sshd

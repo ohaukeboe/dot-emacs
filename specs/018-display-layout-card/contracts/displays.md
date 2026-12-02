@@ -60,6 +60,33 @@ wlr-randr
   `--adaptive-sync` for every display whose value differs from the
   current one.
 
+## Umbriel settings
+
+Under Umbriel the card also offers each display's own settings, which no
+Wayland protocol carries (`displayLayout.mjs` `settingFields`):
+
+| Field          | Umbriel key     | Values                                       |
+|----------------|-----------------|----------------------------------------------|
+| `vrr`          | `vrr`           | disabled, always, fullscreen, fullscreen_any |
+| `hdr`          | `hdr`           | off, on, auto, fullscreen                    |
+| `colorProfile` | `color_profile` | none, edid, or an ICC path from the config   |
+| `sdrGamut`     | `sdr_gamut`     | native, srgb                                 |
+| `bitDepth`     | `bit_depth`     | 8, 10                                        |
+
+- Read with `umbriel outputs --json`, `umbriel color --json` and
+  `umbriel config get --json output` (`compositor.mjs` `umbrielDisplays`).
+  The section that applies is the one named by the display's identity,
+  else by its connector, as a whole. Missing keys read as Umbriel's
+  defaults. HDR is offered where the display takes PQ, or HDR is on.
+- Under Umbriel, adaptive sync follows `vrr`. The layout does not hold
+  it, and wlr-randr gets no `--adaptive-sync`.
+- Apply and Revert first run `umbriel config set 'output."<section>".<key>'
+  <value>` for each changed value, then the wlr-randr call. A change of
+  these keys makes Umbriel apply every output from its config, which drops
+  the modes and positions set through wlr-randr. The overrides last until
+  Umbriel exits. `modules.wm.displays.monitors` makes them permanent, and
+  Copy as setup prints the entries for it.
+
 ## mango-display-setup
 
 ```text

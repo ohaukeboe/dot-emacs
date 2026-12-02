@@ -108,7 +108,7 @@ undocking returns to the panel.
   (clarification: mechanism only).
 - [X] T010 [US1] Build gate from quickstart (fmt, flake check, laptop
   toplevel) and the three assertion probes from quickstart §Build gate.
-- [ ] T011 [US1] **(user)** Deploy; run quickstart D3 and D4.
+- [X] T011 [US1] **(user)** Deploy; run quickstart D3 and D4.
 
 **Checkpoint**: US1 works with any setup the user records.
 
@@ -126,7 +126,7 @@ rearranges them without config edits.
   add a one-line comment saying why.
 - [X] T013 [US2] Add `pkgs.wdisplays` to `home.packages` in
   `modules/mango/default.nix` (research R6).
-- [ ] T014 [US2] **(user)** Run quickstart D1, D2.
+- [X] T014 [US2] **(user)** Run quickstart D1, D2.
 
 ---
 
@@ -143,7 +143,7 @@ running on the externals.
 - [X] T016 [US3] Check `config.services.logind.settings.Login` on `laptop`
   does not set `HandleLidSwitchDocked` (default `ignore`); if any module sets
   it, stop and report rather than override (ADR 0001).
-- [ ] T017 [US3] **(user)** Run quickstart D5–D7. If D5 shows no suspend after
+- [X] T017 [US3] **(user)** Run quickstart D5–D7. If D5 shows no suspend after
   undocking with the lid closed, add to `mango-lid-sync`: lid closed and no
   other output → `systemctl suspend`.
 
@@ -220,7 +220,7 @@ Bluetooth/audio controls, power menu.
 - [X] T028 [US5] Evaluate and build `laptop` with
   `modules.cosmic-de.enable = false` set temporarily in
   `machines/machines.nix`; revert after it builds.
-- [ ] T029 [US5] **(user)** Quickstart T in a test boot or VM.
+- [X] T029 [US5] **(user)** Quickstart T in a test boot or VM.
 
 ---
 
@@ -237,7 +237,7 @@ Bluetooth/audio controls, power menu.
   the `screenshot` script: `grim -g "$(slurp)" - | satty --filename -`, with
   `satty` in its `runtimeInputs`; bind `bind=CTRL,Print,spawn,<screenshot>
   annotate`.
-- [ ] T031 [US6] **(user)** Quickstart A.
+- [X] T031 [US6] **(user)** Quickstart A.
 
 ---
 

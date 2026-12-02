@@ -3,7 +3,7 @@
 # tokens from the session transcripts; the status line also saves the rate
 # limits when Claude Code passes them (statusline.nix), which it does only
 # near a limit. Both write under $XDG_STATE_HOME/agent-usage, the
-# only interface to modules/mango (contracts/usage-record.md).
+# only interface to modules/quickshell (contracts/usage-record.md).
 {
   lib,
   pkgs,

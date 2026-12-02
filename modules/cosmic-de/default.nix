@@ -289,7 +289,7 @@ in
       default = true;
       description = ''
         Whether COSMIC's login screen (cosmic-greeter) is used. Turn off to let
-        another module, such as modules.mango, own the login screen while the
+        another module, such as modules.wm, own the login screen while the
         COSMIC session stays selectable on it.
       '';
     };

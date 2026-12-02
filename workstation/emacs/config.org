@@ -297,7 +297,7 @@ This is a handy package which helps to show what packages are slowing down the E
 #+end_src
 
 ** Wayland clipboard
-Without this, yanking stops seeing the system clipboard after the first kill of a session. =wl-clip-persist= (=modules/mango/session.nix=) requests every target Emacs offers for a kill. One of them is the X11 =DELETE= target, and Emacs answers it by giving up the clipboard. Wayland then sends no event back, so pgtk keeps its record that Emacs owns the clipboard, and every later read returns Emacs's own last kill. Not offering =DELETE= avoids that: the clipboard manager takes the clipboard over normally and Emacs is told that it lost it.
+Without this, yanking stops seeing the system clipboard after the first kill of a session. =wl-clip-persist= (=modules/wm/session.nix=) requests every target Emacs offers for a kill. One of them is the X11 =DELETE= target, and Emacs answers it by giving up the clipboard. Wayland then sends no event back, so pgtk keeps its record that Emacs owns the clipboard, and every later read returns Emacs's own last kill. Not offering =DELETE= avoids that: the clipboard manager takes the clipboard over normally and Emacs is told that it lost it.
 
 #+begin_src elisp
   (when (featurep 'pgtk)
@@ -3517,7 +3517,7 @@ A terminal emulator
             (consult-buffer (list source))
           (user-error "No global ghostel buffers"))))
 
-    ;; The window manager's terminal key (modules/mango/compositor.nix) runs
+    ;; The window manager's terminal key (modules/wm/mango/compositor.nix) runs
     ;; this in a fresh emacsclient frame, which then lives and dies with the
     ;; buffer: exiting the shell kills the buffer, which deletes the window's
     ;; dedicated frame; closing the frame kills the buffer and its shell.

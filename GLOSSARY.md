@@ -511,25 +511,29 @@ declarative disk layout can be (re)installed by the installer entrypoint.
 
 **Session**:
 What the user picks at login and runs until logout: COSMIC
-(`modules/cosmic-de`) or Mango (`modules/mango`). Several can be installed on
-one machine.
+(`modules/cosmic-de`), or the shared Wayland session (`modules/wm`) under
+one of its compositors: Mango (`modules/wm/mango`) or Umbriel
+(`modules/wm/umbriel`, `specs/024-umbriel-session`). Either compositor runs
+the same rail (`modules/quickshell`), scripts and services, and either can
+be on without the other. Several sessions can be installed on one machine.
 _Avoid_: desktop (ambiguous between session and machine)
 
 **Login screen**:
 The greeter greetd runs before any session starts; it lists every installed
 session. Exactly one module owns it per machine: `cosmic-greeter` from
-`modules/cosmic-de`, or the Quickshell greeter from `modules/mango`.
+`modules/cosmic-de`, or the Quickshell greeter from `modules/quickshell`
+(switched by `modules.wm.greeter.enable`).
 _Avoid_: display manager (greetd is the display manager; the greeter is its UI)
 
 **Display setup**:
 A known combination of connected displays (matched as a whole set by make,
 model and serial) with each display's position, mode, scale, rotation and on/off,
-declared in `modules.mango.displays.setups` and applied by kanshi on hotplug.
-Displays that match no setup get Mango's auto placement, right of the panel.
+declared in `modules.wm.displays.setups` and applied by kanshi on hotplug.
+Displays that match no setup get the compositor's auto placement.
 _Avoid_: profile (kanshi's word for the generated form), monitor config
 
 **Undocked profile**:
-The kanshi profile `modules/mango` always generates for the laptop panel
+The kanshi profile `modules/wm` always generates for the laptop panel
 alone, enabled at `0,0`, so undocking from a setup that turned the panel off
 brings it back. The setup name `undocked` is reserved for it.
 
@@ -566,7 +570,9 @@ _Avoid_: rotation (one cause of portrait, not the same thing)
 
 **Tiling layout**:
 How Mango arranges the windows of one tag: tile, scroller, grid, deck,
-monocle, their vertical variants, and others. Each tag has its own. A tag
+monocle, their vertical variants, and others. Each tag has its own. In
+Umbriel, each workspace has one of scrolling, master, dwindle or stacking,
+shown with the glyph of scroller, tile, dwindle and a stacking glyph. A tag
 shown on a portrait display never keeps a landscape layout from the layout
 cycle: it gets the vertical variant, and the reverse on a landscape display.
 _Avoid_: layout alone (the picker and the disk have layouts too)
@@ -575,14 +581,23 @@ _Avoid_: layout alone (the picker and the disk have layouts too)
 The tiling layouts Super+n, or a click on the rail's layout glyph, steps
 through for the active tag: tile, scroller, grid, deck, monocle on a
 landscape display; their vertical variants and monocle on a portrait one.
+In Umbriel: master (tile, the default), scrolling, dwindle, on any display.
 
 **Rail**:
-The Mango session's bar: three capsules in the island colour along the top
+The Mango and Umbriel sessions' bar: three capsules in the island colour along the top
 edge of each screen, on the frame (workspaces, clock, status), with gaps
 between them. Drawn by Quickshell together with its popups
 (`specs/012-mango-rail-bar`, restyled in `specs/013-mango-islands-shell`,
 moved off waybar in `specs/014-quickshell-rail`).
 _Avoid_: panel (that is the laptop's built-in display)
+
+**Compositor backend**:
+Which compositor the rail talks to, Mango or Umbriel, and the code that
+does it (`quickshell/Compositor.qml`, `compositor.mjs`). Fixed when the rail
+starts, from the compositor unit that is running (`rail-compositor`). The
+rest of the rail sees one shape for Mango's tags and Umbriel's workspaces.
+_Avoid_: reading `XDG_CURRENT_DESKTOP` for this (it outlives a session in
+the user manager)
 
 **Island**:
 A rounded surface in the `island` colour on the frame: each rail capsule
@@ -590,15 +605,15 @@ and each popup card. Rows inside an island use the `raised` colour.
 _Avoid_: card (for the rail capsules), bubble
 
 **Picker**:
-The clock-island popup that `mango-pick` opens for a script's choice
+The clock-island popup that `wm-pick` opens for a script's choice
 (dmenu-style: lines in, the picked one out), in one of four layouts: list
 (the default), tiles (the power menu), sources (the screencast chooser) or
 clipboard (Super+v) (`specs/015-picker-layouts`).
 _Avoid_: menu, dmenu, launcher
 
 **Quick access**:
-The clock-island popup on Super+Space that finds a Proton Pass item and
-copies one of its fields. The shell draws it; `cosmic-pass serve`, a child
+The clock-island popup on Super+Space (Super+A under Umbriel) that finds a
+Proton Pass item and copies one of its fields. The shell draws it; `cosmic-pass serve`, a child
 process of the shell, does the searching and copying
 (`specs/016-proton-pass-quick-access`).
 _Avoid_: password manager, vault popup, cosmic-pass (that is the backend)

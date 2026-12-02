@@ -25,9 +25,9 @@
           192000
         ];
       }
-      { modules.mango.enable = true; }
+      { modules.wm.mango.enable = true; }
       {
-        modules.mango.displays.setups.desktop.outputs = [
+        modules.wm.displays.setups.desktop.outputs = [
           {
             criteria = "Ancor Communications Inc ASUS PB278 D1LMTF015081";
             enable = true;
@@ -70,11 +70,13 @@
     modules = [
       # Remove this on a work machine — see modules/attic/default.nix.
       { modules.attic.push.enable = true; }
-      { modules.mango.enable = true; }
+      { modules.wm.mango.enable = true; }
+      # A second compositor for the same session, to try (specs/024-umbriel-session).
+      { modules.wm.umbriel.enable = true; }
       # ROG Flow X13: the keyboard backlight is only reachable through asusd.
       { services.asusd.enable = true; }
-      # Known docks: run `mango-display-setup <name>` while docked and paste
-      # the printed modules.mango.displays.setups entry here.
+      # Known docks: run `wm-display-setup <name>` while docked and paste
+      # the printed modules.wm.displays.setups entry here.
       { modules.secure-boot.measuredBoot.enable = true; }
       { modules.silent-boot.earlyKms.modules = [ "amdgpu" ]; }
       {
@@ -85,7 +87,7 @@
         modules.sleep-then-hibernate.sleepAction = "suspend";
       }
       {
-        modules.mango.displays.setups.home-docked.outputs = [
+        modules.wm.displays.setups.home-docked.outputs = [
           {
             criteria = "Samsung Electric Company Odyssey G80SD H1AK500000";
             enable = true;
@@ -125,9 +127,9 @@
   dig-laptop = {
     stateVersion = "26.11";
     modules = [
-      { modules.mango.enable = true; }
+      { modules.wm.mango.enable = true; }
       {
-        modules.mango.displays.setups.home-office.outputs = [
+        modules.wm.displays.setups.home-office.outputs = [
           {
             criteria = "Samsung Electric Company Odyssey G80SD H1AK500000";
             enable = true;
@@ -160,7 +162,7 @@
             scale = 1.000000;
           }
         ];
-        modules.mango.displays.setups.helsfyr.outputs = [
+        modules.wm.displays.setups.helsfyr.outputs = [
           {
             criteria = "LG Electronics LG ULTRAFINE 210MAJMPQR00";
             enable = true;

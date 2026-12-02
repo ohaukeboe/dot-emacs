@@ -1,24 +1,24 @@
 ---
 name: verify-quickshell
-description: See a Mango Quickshell change (modules/mango/quickshell/*.qml) working on the real screen before calling it done — run the working tree as a throwaway second instance, open popups and detail pages over IPC, take screenshots with grim and record animations with wf-recorder, then read the images. Use after editing the rail, its popups, the picker, OSD or notifications, or when asked to screenshot, record or visually check Quickshell.
+description: See a Quickshell rail change (modules/quickshell/qml/*.qml) working on the real screen before calling it done — run the working tree as a throwaway second instance, open popups and detail pages over IPC, take screenshots with grim and record animations with wf-recorder, then read the images. Use after editing the rail, its popups, the picker, OSD or notifications, or when asked to screenshot, record or visually check Quickshell.
 ---
 
 # Verify Quickshell changes visually
 
-Lint and the load check (`modules/mango/quickshell.nix`) only prove the QML
+Lint and the load check (`modules/quickshell/default.nix`) only prove the QML
 parses. Look at it too: run the working tree as a second instance next to
 the user's live rail, drive it over IPC, capture, and Read the images.
 
 ## Run the working tree
 
-The deployed config (`~/.config/quickshell/mango`) holds the generated
+The deployed config (`~/.config/quickshell/rail`) holds the generated
 `Config.qml`, so overlay the edited files onto a copy of it:
 
 ```bash
 S=<scratchpad>
 rm -rf $S/qs && mkdir $S/qs
-cp -L ~/.config/quickshell/mango/*.qml $S/qs/ && chmod u+w $S/qs/*
-cp modules/mango/quickshell/*.qml $S/qs/ && cp ~/.config/quickshell/mango/Config.qml $S/qs/
+cp -L ~/.config/quickshell/rail/*.qml $S/qs/ && chmod u+w $S/qs/*
+cp modules/quickshell/qml/*.qml $S/qs/ && cp ~/.config/quickshell/rail/Config.qml $S/qs/
 cd $S
 export XDG_RUNTIME_DIR=$(mktemp -d /tmp/qs.XXXX) WAYLAND_DISPLAY=/run/user/1000/wayland-0
 timeout 60 quickshell -p qs/shell.qml > qs.log 2>&1 & P=$!
