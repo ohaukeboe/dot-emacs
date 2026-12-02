@@ -117,10 +117,11 @@ let
     "Mod+Equal" = "window-modify-primary-extent +0.02";
     "Mod+Ctrl+Minus" = "window-modify-secondary-extent -0.02";
     "Mod+Ctrl+Equal" = "window-modify-secondary-extent +0.02";
-    "Mod+Comma" = "window-consume-left";
-    "Mod+Period" = "window-consume-right";
-    "Mod+Ctrl+Comma" = "window-consume-from-left";
-    "Mod+Ctrl+Period" = "window-consume-from-right";
+    # On brackets, so comma and period focus screens as in Mango.
+    "Mod+BracketLeft" = "window-consume-left";
+    "Mod+BracketRight" = "window-consume-right";
+    "Mod+Ctrl+BracketLeft" = "window-consume-from-left";
+    "Mod+Ctrl+BracketRight" = "window-consume-from-right";
     "Mod+W" = once "column-toggle-tabbed";
     "Mod+Alt+Left" = "column-focus-tab-previous";
     "Mod+Alt+Right" = "column-focus-tab-next";
@@ -137,6 +138,13 @@ let
     "Mod+Shift+Page_Down" = "window-move-to-output-next";
     "Mod+Ctrl+Page_Up" = "workspace-move-to-output-previous";
     "Mod+Ctrl+Page_Down" = "workspace-move-to-output-next";
+    # Mango's screen chords.
+    "Mod+Comma" = "output-focus-previous";
+    "Mod+Period" = "output-focus-next";
+    "Mod+Shift+Comma" = "window-move-to-output-previous";
+    "Mod+Shift+Period" = "window-move-to-output-next";
+    "Mod+Ctrl+Comma" = "workspace-move-to-output-previous";
+    "Mod+Ctrl+Period" = "workspace-move-to-output-next";
     "Mod+Shift+O" = once "workspace-swap-active-output-next";
 
     # Scratchpad

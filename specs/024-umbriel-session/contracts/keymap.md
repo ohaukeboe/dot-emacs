@@ -53,7 +53,7 @@ passthrough off again. The cheatsheet no longer opens at login
 | Mod+R, +Shift            | `window-cycle-primary-extent`, `-back`        |
 | Mod+Minus, Mod+Equal     | `window-modify-primary-extent -0.02`, `+0.02` |
 | +Ctrl                    | `window-modify-secondary-extent`, same steps  |
-| Mod+Comma, Mod+Period    | `window-consume-left`, `-right`               |
+| Mod+[, Mod+]             | `window-consume-left`, `-right`               |
 | +Ctrl                    | `window-consume-from-left`, `-right`          |
 | Mod+W                    | `column-toggle-tabbed`                        |
 | Mod+Alt+Left/Right/H/L   | `column-focus-tab-previous`, `-next`          |
@@ -71,14 +71,15 @@ Mango's Mod+Shift+Return (swap with master) has no Umbriel bind.
 
 ## Workspaces and screens
 
-| Chord            | Mango chord       | Umbriel action                         |
-|------------------|-------------------|----------------------------------------|
-| Mod+1..9         | same              | `workspace-switch N`                   |
-| Mod+Shift+1..9   | same              | `window-move-to-workspace N`           |
-| Mod+Page_Up/Down | Mod+comma, period | `output-focus-previous`, `-next`       |
-| +Shift           | +Shift            | `window-move-to-output-previous`, …    |
-| +Ctrl            | none              | `workspace-move-to-output-previous`, … |
-| Mod+Shift+O      | Mod+O             | `workspace-swap-active-output-next`    |
+| Chord                 | Mango chord | Umbriel action                         |
+|-----------------------|-------------|----------------------------------------|
+| Mod+1..9              | same        | `workspace-switch N`                   |
+| Mod+Shift+1..9        | same        | `window-move-to-workspace N`           |
+| Mod+Comma/Period      | same        | `output-focus-previous`, `-next`       |
+| Mod+Page_Up/Down      | none        | same as Mod+Comma/Period               |
+| +Shift                | +Shift      | `window-move-to-output-previous`, …    |
+| +Ctrl                 | none        | `workspace-move-to-output-previous`, … |
+| Mod+Shift+O           | Mod+O       | `workspace-swap-active-output-next`    |
 
 Mango's Mod+Ctrl+1..9 and Mod+Alt+1..9 (tags added to the view or the
 window) have no Umbriel bind.
