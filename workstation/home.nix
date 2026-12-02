@@ -560,7 +560,8 @@ in
     chromium = lib.mkIf isLinux {
       enable = true;
       extensions = [
-        "aeblfdkhhhdcdjpifhhbdiojplfjncoa" # 1password
+        # "aeblfdkhhhdcdjpifhhbdiojplfjncoa" # 1password
+        "ghmbeldphafepmbegfdlkpapadhbakde" # Proton Pass
       ];
     };
   };
