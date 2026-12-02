@@ -32,6 +32,87 @@ Installing on fresh hardware is a separate procedure — see [[file:docs/new-mac
 - Fish shell with starship, zoxide, and atuin
 - AI coding assistants (Claude Code, Goose, OpenCode)
 
+* Secrets
+
+Two tiers, both encrypted to age recipients:
+
+| Tier         | Files      | Recipients in     | Decrypted to               |
+|--------------+------------+-------------------+----------------------------|
+| Secrets      | ~sops/**~    | ~.sops.yaml~        | ~/run/secrets~ at activation |
+| Private data | ~private/**~ | ~git-agecrypt.toml~ | working tree and Nix store |
+
+Use SOPS for anything whose disclosure does harm (tokens, passwords, API keys). Use
+~private/**~ only for data that is private but not secret, such as host addresses: it ends
+up world-readable in the Nix store.
+
+** Keys
+
+Every machine shares one host age key. Its private half is committed as
+~sops/bootstrap/host-key.yaml~, encrypted to the hardware keys and to itself.
+Hardware keys (the wallet YubiKey, the Titan FIDO2 key) are only needed to unwrap
+it on a new machine or to recover after a rotation. Details:
+[[file:docs/new-machine.md][docs/new-machine.md]], "Where the age keys come from".
+
+** Setup on a machine
+
+The installer does this for you (see [[file:docs/new-machine.md][docs/new-machine.md]]).
+In a fresh checkout on an existing machine:
+
+#+begin_src sh
+just bootstrap        # host key (needs a hardware key), then git-agecrypt filters
+just agecrypt-status  # check that the filters and identities are in place
+just sops-info        # list identities, recipients and file status
+#+end_src
+
+On an installed NixOS machine the host key is already at ~/run/secrets/host-age-key~, so
+~just agecrypt-init~ is enough for a new checkout.
+
+** Editing
+
+- Secrets: ~sops sops/home/secrets.yaml~ (or ~sops/system/secrets.yaml~).
+  ~SOPS_AGE_KEY_FILE~ is set for you, so it decrypts with no hardware key present.
+- Private data: edit the plaintext in ~private/~ and commit. The git filter encrypts it.
+
+** Using them in Nix
+
+- Secrets: declare ~sops.secrets.<name>~ in ~workstation/sops.nix~ (Home Manager) or
+  ~modules/sops~ (system), or render a file with ~sops.templates~ and
+  ~config.sops.placeholder.<name>~. See the ~authinfo~ template for an example.
+- Private data: ~flake.nix~ parses ~private/hosts.json~ and passes it to every
+  configuration as ~private~, e.g. ~private.ssh_host.desktop~.
+
+** Adding a hardware key
+
+1. Create an identity. Each writes ~~/.config/sops/age/<kind>-<name>.txt~ and prints the
+   public key:
+   - YubiKey: ~just yubikey-setup~, then ~just yubikey-save-identity <wallet|home>~
+   - FIDO2 key with ~hmac-secret~ (e.g. Google Titan): ~just fido2-setup [name]~. Answer
+     yes to a separate identity.
+2. Add the public key to ~.sops.yaml~ (under ~keys~ and the creation rule) and to every
+   entry in ~git-agecrypt.toml~.
+3. Re-encrypt both tiers:
+   #+begin_src sh
+   just sops-updatekeys
+   just agecrypt-updatekeys
+   #+end_src
+4. Commit right away. ~agecrypt-updatekeys~ writes the new ciphertext into the index only;
+   a ~git add~ on ~private/**~ before the commit puts the old ciphertext back. The diff of
+   ~private/**~ looks empty because git shows it decrypted; ~git ls-files -s private~
+   shows the new blobs.
+
+To decrypt with a hardware key instead of the host key, point sops at its identity and
+put its plugin on ~PATH~:
+
+#+begin_src sh
+SOPS_AGE_KEY_FILE=~/.config/sops/age/fido2-titan.txt \
+  nix-shell -p sops age-plugin-fido2-hmac --run "sops -d sops/home/secrets.yaml"
+#+end_src
+
+** Rotating the host key
+
+Run ~just sops-rotate-host-key~ and commit. Then run ~just bootstrap-host-key~ on every
+other machine.
+
 * Boot
 
 The ~silent-boot~ module (on by default) shows an animated NixOS Plymouth splash ([[https://github.com/SergioRibera/s4rchiso-plymouth-theme][mac-style]] theme), hides kernel output, and hides the systemd-boot menu.
