@@ -65,11 +65,11 @@
         "pinned": false,
         "src": {
             "name": null,
-            "sha256": "sha256-bC6yvfxN0O12KAT+CGibjcIXu5NaWD4CN8nMNHzez4o=",
+            "sha256": "sha256-wffSD85ywWJN6wOBw6wagAm/v0pIAHz7HxorACIJ1uk=",
             "type": "url",
-            "url": "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.14.0.tgz"
+            "url": "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.15.0.tgz"
         },
-        "version": "1.14.0"
+        "version": "1.15.0"
     },
     "code-review-graph": {
         "cargoLock": null,

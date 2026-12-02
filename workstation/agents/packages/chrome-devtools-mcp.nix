@@ -6,7 +6,7 @@ buildNpmPackage {
   src = nvSources.chrome-devtools-mcp.src;
   sourceRoot = "package";
   npmDepsFetcherVersion = 2;
-  npmDepsHash = "sha256-/w+FO1VRJw6t+a7jS+z4WfxWjXD4eQp0J7kcFfCXgHM=";
+  npmDepsHash = "sha256-qQAhYmwnE2RPI6h3+DLx5SDmft+7CxhQD8eAzdyKYmY=";
   npmFlags = [
     "--omit=dev"
     "--ignore-scripts"
