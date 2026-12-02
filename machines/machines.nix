@@ -52,7 +52,7 @@
         ];
         modules.wm.displays.monitors."Samsung Electric Company Odyssey G80SD H1AK500000" = {
           vrr = "always";
-          hdr = "auto";
+          hdr = "on";
           bitDepth = 10;
         };
       }
