@@ -25,7 +25,7 @@
           192000
         ];
       }
-      { modules.wm.mango.enable = true; }
+      { modules.wm.umbriel.enable = true; }
       {
         modules.wm.displays.setups.desktop.outputs = [
           {
@@ -50,6 +50,11 @@
             scale = 1.250000;
           }
         ];
+        modules.wm.displays.monitors."Samsung Electric Company Odyssey G80SD H1AK500000" = {
+          vrr = "always";
+          hdr = "auto";
+          bitDepth = 10;
+        };
       }
       { modules.gaming.enable = true; }
       # The GPU's overdrive power limit with a -50 mV undervolt, decided by
