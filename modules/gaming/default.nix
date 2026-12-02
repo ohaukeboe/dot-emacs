@@ -321,6 +321,20 @@ in
       };
     };
 
+    # WiVRn: OpenXR streaming to a standalone headset (Quest etc.), started
+    # from the headset app or `systemctl --user start wivrn`. Steam games
+    # find the runtime through PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES.
+    services.wivrn = {
+      enable = true;
+      openFirewall = true;
+      # cap_sys_nice for asynchronous reprojection.
+      highPriority = true;
+      steam = {
+        importOXRRuntimes = true;
+        package = config.programs.steam.package;
+      };
+    };
+
     # Proton uses ntsync when /dev/ntsync exists, else the slower fsync.
     # Zen builds it in; stock kernels build it as a module nothing loads
     # (docs/zen-kernel-nobara-research.md).
