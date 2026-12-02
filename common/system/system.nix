@@ -315,6 +315,14 @@
     polkitPolicyOwners = [ config.user.username ];
   };
 
+  # Writes only the policy files under /etc/chromium/policies; the browser itself
+  # comes from Home Manager's programs.chromium. Recommended, not mandatory, so
+  # the setting stays changeable in the browser.
+  programs.chromium = {
+    enable = true;
+    extraOptsRecommended.RestoreOnStartup = 1; # continue where you left off
+  };
+
   programs.wireshark = {
     enable = true;
     usbmon.enable = true;
