@@ -321,12 +321,13 @@ in
       };
     };
 
-    # WiVRn: OpenXR streaming to a standalone headset (Quest etc.), started
-    # from the headset app or `systemctl --user start wivrn`. Steam games
+    # WiVRn: OpenXR streaming to a standalone headset (Quest etc.), a user
+    # service started at login (default.target). Steam games
     # find the runtime through PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES.
     services.wivrn = {
       enable = true;
       openFirewall = true;
+      autoStart = true;
       # cap_sys_nice for asynchronous reprojection.
       highPriority = true;
       steam = {
