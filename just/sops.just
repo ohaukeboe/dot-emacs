@@ -125,6 +125,21 @@ yubikey-save-identity name slot="1":
     echo "Public key (add to .sops.yaml):"
     grep -E "Recipient:|public key:" ~/.config/sops/age/yubikey-{{ name }}.txt | head -1 | sed 's/.*: //'
 
+# Generate an age identity on a FIDO2 key with hmac-secret, e.g. a Google Titan (interactive)
+fido2-setup name="titan":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "Setting up FIDO2 key '{{ name }}' for age encryption..."
+    echo "Make sure the key is inserted. It must support the hmac-secret extension."
+    echo "Answer the prompts; choose to create a separate identity for use with sops."
+    mkdir -p ~/.config/sops/age
+    out=~/.config/sops/age/fido2-{{ name }}.txt
+    nix-shell -p age-plugin-fido2-hmac --run "age-plugin-fido2-hmac -g > $out"
+    echo "Identity saved to $out"
+    echo ""
+    echo "Public key (add to .sops.yaml):"
+    grep "^# public key: " "$out" | grep -oE 'age1[0-9a-z]+'
+
 #################### TPM 2.0 ####################
 
 # Generate TPM identity and save to file for sops (use pin=false to disable PIN)
