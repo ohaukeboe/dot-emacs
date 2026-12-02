@@ -1017,6 +1017,7 @@ the walkthrough's steps; diff commands work as in any other diff buffer.
   ;; wide; wrapping them is what makes them readable at all.
   (visual-line-mode 1)
   (add-hook 'post-command-hook #'walkthrough--update-header-line nil t)
+  (add-hook 'post-command-hook #'walkthrough--fontify-step-at-point nil t)
   (add-hook 'magit-refresh-buffer-hook #'walkthrough--fontify-step-at-point nil t))
 
 (with-eval-after-load 'magit-mode
@@ -1267,13 +1268,23 @@ SEVERITY is the highest one present and J how many have it."
   (when-let* ((section (walkthrough--step-section-at-point)))
     (oref section value)))
 
+(defvar-local walkthrough--fontified-step nil
+  "The step section `walkthrough--fontify-step-at-point' last fontified.")
+
 (defun walkthrough--fontify-step-at-point ()
   "Fontify the hunks of the step at point.
 With `magit-diff-fontify-hunk' t, Magit fontifies a hunk once it becomes
-current, and a refresh drops that again.  Marking or replying to a finding
-refreshes, which would strip the step being read of its syntax faces."
+current, and a refresh drops that again.  A step is read as a whole, but
+point is often on its explanation, on a finding or on one of several hunks,
+which would leave the rest of its code plain.  Marking or replying to a
+finding refreshes, which would strip the step of its syntax faces too.  So
+this runs after every command and after every refresh."
   (when-let* (((eq magit-diff-fontify-hunk t))
-              (step (walkthrough--step-section-at-point)))
+              (step (walkthrough--step-section-at-point))
+              ;; After every command, so only work when the step changes.  A
+              ;; refresh builds new sections, which never match the old one.
+              ((not (eq step walkthrough--fontified-step))))
+    (setq walkthrough--fontified-step step)
     (magit-map-sections (lambda (section)
                           ;; What Magit does to a hunk that becomes current.
                           (when (magit-section-match 'hunk section)

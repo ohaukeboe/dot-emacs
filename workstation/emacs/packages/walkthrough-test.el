@@ -954,6 +954,24 @@ Over a hunk they hide the faces of its added and removed lines."
             (should (eq (oref hunk fontified)
                         (walkthrough-test--within-p hunk step)))))))))
 
+(ert-deftest walkthrough-test-move-fontifies-step ()
+  "Moving onto a finding fontifies every hunk of its step.
+Magit only fontifies the section that becomes current, and a finding is
+not a hunk, so arriving on one left the code of its step plain."
+  (walkthrough-test--with-repo
+    (let ((magit-diff-fontify-hunk t))
+      (with-current-buffer (walkthrough-test--open (walkthrough-test--draft base head))
+        (let ((step (car (walkthrough-test--sections 'walkthrough-step))))
+          (should-not (seq-some (lambda (hunk) (oref hunk fontified))
+                                (walkthrough-test--sections 'hunk)))
+          (run-hooks 'pre-command-hook)
+          (walkthrough-test--goto-finding "s1-f2")
+          (run-hooks 'post-command-hook)
+          (should (equal (walkthrough--findings-at-point) '("s1-f2")))
+          (dolist (hunk (walkthrough-test--sections 'hunk))
+            (should (eq (oref hunk fontified)
+                        (walkthrough-test--within-p hunk step)))))))))
+
 ;;; Marks
 
 (defun walkthrough-test--state (file id)
