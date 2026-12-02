@@ -52,7 +52,10 @@ tried and reverted: inside the Steam client it aborts on a D-Bus assertion
 and the UI shows "Unexpected Transport Error".
 
 **gamescope is removed:** the launcher, `programs.gamescope`, the Steam
-gamescope session and `gamescope-wsi`.
+gamescope session and `gamescope-wsi`. *Amended:* `programs.gamescope` is
+back for one job, not for performance: the `gamescope-hdr` launch-option
+wrapper maps SDR games without native HDR (ARC Raiders) to HDR through
+gamescope's inverse tone mapping. The session and `gamescope-wsi` stay out.
 
 ## Consequences
 

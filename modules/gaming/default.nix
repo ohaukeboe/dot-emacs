@@ -11,6 +11,25 @@ let
   cfg = config.modules.gaming;
   defaults = import ./bench/variants.nix;
 
+  # SDR-to-HDR for games without native HDR (ARC Raiders), the Linux stand-in
+  # for RTX HDR: gamescope's inverse tone mapping. Per game, as the Steam
+  # launch option `gamescope-hdr %command%`. The defaults match the desktop's
+  # Odyssey G80SD; each can be overridden from the launch option, e.g.
+  # `GAMESCOPE_ITM_TARGET_NITS=800 gamescope-hdr %command%`. ITM target
+  # 400: where the panel clips (PQ test pattern) with Peak Brightness off,
+  # also its EDID max content luminance. Peak Brightness High clips at 1000
+  # but dims everything else. SDR white 250: its typical SDR brightness.
+  gamescope-hdr = pkgs.writeShellScriptBin "gamescope-hdr" ''
+    exec ${config.programs.gamescope.package}/bin/gamescope \
+      -f --adaptive-sync \
+      -W "''${GAMESCOPE_WIDTH:-3840}" -H "''${GAMESCOPE_HEIGHT:-2160}" \
+      -r "''${GAMESCOPE_REFRESH:-240}" \
+      --hdr-enabled --hdr-itm-enable \
+      --hdr-itm-sdr-nits "''${GAMESCOPE_ITM_SDR_NITS:-250}" \
+      --hdr-itm-target-nits "''${GAMESCOPE_ITM_TARGET_NITS:-400}" \
+      -- "$@"
+  '';
+
   variantType = types.submodule {
     options = {
       description = mkOption {
@@ -295,6 +314,11 @@ in
           cpu.park_cores = "no";
         };
       };
+      gamescope = {
+        enable = true;
+        # The setcap wrapper cannot run inside Steam's bubblewrap container.
+        capSysNice = false;
+      };
     };
 
     # Proton uses ntsync when /dev/ntsync exists, else the slower fsync.
@@ -327,6 +351,7 @@ in
         ];
       })
       steam-run
+      gamescope-hdr
     ];
 
     # Home-manager configuration
