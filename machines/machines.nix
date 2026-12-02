@@ -127,7 +127,7 @@
   dig-laptop = {
     stateVersion = "26.11";
     modules = [
-      { modules.wm.mango.enable = true; }
+      { modules.wm.umbriel.enable = true; }
       {
         modules.wm.displays.setups.home-office.outputs = [
           {
