@@ -20,8 +20,8 @@ cd "$(git rev-parse --show-toplevel)"
 
 TOML=git-agecrypt.toml
 [[ -f $TOML ]] || {
-  echo "error: $TOML not found" >&2
-  exit 1
+	echo "error: $TOML not found" >&2
+	exit 1
 }
 
 TMPDIR_REKEY=$(mktemp -d)
@@ -29,7 +29,7 @@ trap 'rm -rf "$TMPDIR_REKEY"' EXIT
 
 # path<TAB>recipient,recipient,...
 mapfile -t entries < <(
-  nix-shell -p python3 --run "python3 - <<'PY'
+	nix-shell -p python3 --run "python3 - <<'PY'
 import tomllib
 with open('$TOML', 'rb') as fh:
     cfg = tomllib.load(fh)['config']
@@ -39,30 +39,30 @@ PY"
 )
 
 [[ ${#entries[@]} -gt 0 ]] || {
-  echo "error: no [config] entries in $TOML" >&2
-  exit 1
+	echo "error: no [config] entries in $TOML" >&2
+	exit 1
 }
 
 for entry in "${entries[@]}"; do
-  path=${entry%%$'\t'*}
-  recipients=${entry#*$'\t'}
-  [[ -f $path ]] || {
-    echo "error: $path is missing from the working tree (is it decrypted?)" >&2
-    exit 1
-  }
+	path=${entry%%$'\t'*}
+	recipients=${entry#*$'\t'}
+	[[ -f $path ]] || {
+		echo "error: $path is missing from the working tree (is it decrypted?)" >&2
+		exit 1
+	}
 
-  args=""
-  IFS=',' read -ra recs <<<"$recipients"
-  for r in "${recs[@]}"; do
-    args+=" -r $r"
-  done
+	args=""
+	IFS=',' read -ra recs <<<"$recipients"
+	for r in "${recs[@]}"; do
+		args+=" -r $r"
+	done
 
-  out="$TMPDIR_REKEY/$(echo "$path" | tr / _).age"
-  nix-shell -p age age-plugin-yubikey --run "age $args -o $out $path"
+	out="$TMPDIR_REKEY/$(echo "$path" | tr / _).age"
+	nix-shell -p age age-plugin-yubikey --run "age $args -o $out $path"
 
-  sha=$(git hash-object -w --no-filters "$out")
-  git update-index --cacheinfo "100644,$sha,$path"
-  echo "re-encrypted $path for ${#recs[@]} recipient(s) -> $sha"
+	sha=$(git hash-object -w --no-filters "$out")
+	git update-index --cacheinfo "100644,$sha,$path"
+	echo "re-encrypted $path for ${#recs[@]} recipient(s) -> $sha"
 done
 
 echo

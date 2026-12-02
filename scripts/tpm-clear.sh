@@ -26,8 +26,8 @@ pcrlock=/run/current-system/systemd/lib/systemd/systemd-pcrlock
 ppi=/sys/class/tpm/tpm0/ppi
 
 [[ -e /dev/tpmrm0 ]] || {
-  echo "error: no TPM found (/dev/tpmrm0 is missing)" >&2
-  exit 1
+	echo "error: no TPM found (/dev/tpmrm0 is missing)" >&2
+	exit 1
 }
 
 cat <<'MSG'
@@ -43,30 +43,30 @@ read -rp "Clear the TPM? [y/N] " ans
 # when asked about a dm device directly rather than walking down from its parent.
 dev=
 if [[ -e /dev/mapper/$mapper ]]; then
-  dm=$(basename "$(readlink -f "/dev/mapper/$mapper")")
-  slaves=("/sys/class/block/$dm/slaves/"*)
-  [[ ${#slaves[@]} -eq 1 && -e ${slaves[0]} ]] && dev=/dev/$(basename "${slaves[0]}")
+	dm=$(basename "$(readlink -f "/dev/mapper/$mapper")")
+	slaves=("/sys/class/block/$dm/slaves/"*)
+	[[ ${#slaves[@]} -eq 1 && -e ${slaves[0]} ]] && dev=/dev/$(basename "${slaves[0]}")
 fi
 if [[ -b $dev && $(lsblk -ndo FSTYPE "$dev") == crypto_LUKS ]]; then
-  slots=$(sudo systemd-cryptenroll "$dev")
-  if awk '$2 == "tpm2" { found = 1 } END { exit !found }' <<<"$slots"; then
-    # Without another slot, the volume would be locked for good.
-    awk 'NR > 1 && $2 != "tpm2" { found = 1 } END { exit !found }' <<<"$slots" || {
-      echo "error: $dev has no keyslot besides tpm2; enroll a passphrase first" >&2
-      exit 1
-    }
-    echo "Wiping the tpm2 keyslot of $dev."
-    sudo systemd-cryptenroll --wipe-slot=tpm2 "$dev"
-  fi
+	slots=$(sudo systemd-cryptenroll "$dev")
+	if awk '$2 == "tpm2" { found = 1 } END { exit !found }' <<<"$slots"; then
+		# Without another slot, the volume would be locked for good.
+		awk 'NR > 1 && $2 != "tpm2" { found = 1 } END { exit !found }' <<<"$slots" || {
+			echo "error: $dev has no keyslot besides tpm2; enroll a passphrase first" >&2
+			exit 1
+		}
+		echo "Wiping the tpm2 keyslot of $dev."
+		sudo systemd-cryptenroll --wipe-slot=tpm2 "$dev"
+	fi
 else
-  echo "No LUKS device behind /dev/mapper/$mapper; no keyslot to wipe."
+	echo "No LUKS device behind /dev/mapper/$mapper; no keyslot to wipe."
 fi
 
 # remove-policy exits non-zero when it cannot deallocate the NV index, but
 # deletes the policy files anyway; the clear below frees the index regardless.
 if sudo test -e "$policy"; then
-  echo "Removing the systemd-pcrlock policy."
-  sudo "$pcrlock" remove-policy || true
+	echo "Removing the systemd-pcrlock policy."
+	sudo "$pcrlock" remove-policy || true
 fi
 
 # The SRK is gone after the clear. systemd-tpm2-setup recreates it at boot, and
@@ -74,15 +74,15 @@ fi
 sudo rm -f /var/lib/systemd/tpm2-srk-public-key.{pem,tpm2b_public}
 
 if nix-shell -p tpm2-tools --run "sudo tpm2_clear"; then
-  echo "TPM cleared. Reboot, then run 'just tpm-enroll' to restore TPM unlock."
-  exit 0
+	echo "TPM cleared. Reboot, then run 'just tpm-enroll' to restore TPM unlock."
+	exit 0
 fi
 
 # Operation 5 is TPM2_Clear in the TCG Physical Presence Interface.
 echo "tpm2_clear failed; asking the firmware to clear the TPM instead."
 [[ -e $ppi/request ]] || {
-  echo "error: no Physical Presence Interface at $ppi; clear the TPM from the firmware setup" >&2
-  exit 1
+	echo "error: no Physical Presence Interface at $ppi; clear the TPM from the firmware setup" >&2
+	exit 1
 }
 echo 5 | sudo tee "$ppi/request" >/dev/null
 echo "Reboot and confirm the TPM clear in the firmware prompt,"

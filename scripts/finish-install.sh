@@ -19,8 +19,8 @@ just agecrypt-init
 # The installer clones over HTTPS because no SSH key is readable yet. By now
 # sops has decrypted one, so push can work.
 if git remote get-url origin | grep -q '^https://github.com/'; then
-  git remote set-url origin git@github.com:ohaukeboe/dot-emacs.git
-  echo "origin switched to SSH"
+	git remote set-url origin git@github.com:ohaukeboe/dot-emacs.git
+	echo "origin switched to SSH"
 fi
 
 echo
@@ -45,13 +45,13 @@ echo "==> Seeding the attic cache with this machine's closure"
 # missing and skips everything signed by an upstream cache key, so a machine
 # that substituted its closure uploads nothing.
 if [[ $(nix eval --json ".#nixosConfigurations.\"$host\".config.modules.attic.push.enable") == true ]]; then
-  cache=$(nix eval --raw ".#nixosConfigurations.\"$host\".config.modules.attic.cacheName")
-  # As root: the token lives in /root/.config/attic/config.toml, which is where
-  # the attic client looks and nowhere else.
-  sudo attic push "$cache" /run/current-system ||
-    echo "warning: the push failed; the machine is fine, the cache just missed this closure"
+	cache=$(nix eval --raw ".#nixosConfigurations.\"$host\".config.modules.attic.cacheName")
+	# As root: the token lives in /root/.config/attic/config.toml, which is where
+	# the attic client looks and nowhere else.
+	sudo attic push "$cache" /run/current-system ||
+		echo "warning: the push failed; the machine is fine, the cache just missed this closure"
 else
-  echo "pull-only machine (modules.attic.push.enable is off); nothing to push"
+	echo "pull-only machine (modules.attic.push.enable is off); nothing to push"
 fi
 
 echo
@@ -59,7 +59,7 @@ echo "==> TPM unlock"
 # After the rebuild on purpose: that is what regenerates the pcrlock policy on
 # this boot, with the Secure Boot keys lanzaboote enrolled on the first one.
 ./scripts/tpm-enroll.sh "$host" ||
-  echo "warning: TPM enrollment failed; the passphrase still unlocks the disk. Retry with: just tpm-enroll"
+	echo "warning: TPM enrollment failed; the passphrase still unlocks the disk. Retry with: just tpm-enroll"
 
 echo
 echo "==> Verification"
@@ -78,7 +78,7 @@ EOF
 # A machine scaffolded on the installer exists only in this checkout until it
 # is committed; another machine's rebuild or a fresh clone would not know it.
 if [[ -n $(git status --porcelain -- machines/) ]]; then
-  cat <<EOF
+	cat <<EOF
 
   Commit and push the machine registration, which is not in git history yet:
     git status -- machines/

@@ -14,10 +14,10 @@
 set -euo pipefail
 
 if command -v git-agecrypt >/dev/null 2>&1; then
-  exec git-agecrypt "$@"
+	exec git-agecrypt "$@"
 fi
 
 # age-plugin-yubikey comes along because a registered yubikey-*.txt identity
 # cannot be parsed without it.
 exec nix-shell -p git-agecrypt age-plugin-yubikey \
-  --run "git-agecrypt $(printf '%q ' "$@")"
+	--run "git-agecrypt $(printf '%q ' "$@")"

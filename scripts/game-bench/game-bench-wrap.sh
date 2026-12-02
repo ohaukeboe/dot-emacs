@@ -12,33 +12,33 @@ dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/game-bench"
 
 live=0
 if [ -r "$dir/lock" ] && [ -r "$dir/run.env" ]; then
-  pid=$(cat "$dir/lock")
-  if [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-    live=1
-  fi
+	pid=$(cat "$dir/lock")
+	if [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+		live=1
+	fi
 fi
 [ "$live" = 1 ] || exec "$@"
 
 prefix=()
 # Parsed line by line, never sourced: only these keys take effect.
 while IFS= read -r line || [ -n "$line" ]; do
-  key=${line%%=*}
-  value=${line#*=}
-  case "$key" in
-  GB_ENV)
-    name=${value%%=*}
-    if [[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then export "$name=${value#*=}"; fi
-    ;;
-  GB_CPUS)
-    if [[ $value =~ ^[0-9,-]+$ ]]; then prefix+=(taskset -c "$value"); fi
-    ;;
-  GB_GAMEMODE)
-    if [ "$value" = 1 ]; then prefix+=(gamemoderun); fi
-    ;;
-  GB_MANGOHUD)
-    export MANGOHUD=1 MANGOHUD_CONFIG="$value"
-    ;;
-  esac
+	key=${line%%=*}
+	value=${line#*=}
+	case "$key" in
+	GB_ENV)
+		name=${value%%=*}
+		if [[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then export "$name=${value#*=}"; fi
+		;;
+	GB_CPUS)
+		if [[ $value =~ ^[0-9,-]+$ ]]; then prefix+=(taskset -c "$value"); fi
+		;;
+	GB_GAMEMODE)
+		if [ "$value" = 1 ]; then prefix+=(gamemoderun); fi
+		;;
+	GB_MANGOHUD)
+		export MANGOHUD=1 MANGOHUD_CONFIG="$value"
+		;;
+	esac
 done <"$dir/run.env"
 
 exec "${prefix[@]}" "$@"

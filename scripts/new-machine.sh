@@ -10,9 +10,9 @@
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
-  echo "usage: $0 <hostname> <device>" >&2
-  echo "  e.g. $0 thinkpad /dev/nvme0n1" >&2
-  exit 1
+	echo "usage: $0 <hostname> <device>" >&2
+	echo "  e.g. $0 thinkpad /dev/nvme0n1" >&2
+	exit 1
 fi
 
 hostname=$1
@@ -22,15 +22,15 @@ cd "$(git rev-parse --show-toplevel)"
 dir="machines/$hostname"
 
 [[ -e $dir ]] && {
-  echo "error: $dir already exists" >&2
-  exit 1
+	echo "error: $dir already exists" >&2
+	exit 1
 }
 
 # A partition here would silently produce a layout that eats the wrong thing at
 # install time, so insist on a whole disk.
 [[ -b $device ]] || {
-  echo "error: $device is not a block device — see 'lsblk'" >&2
-  exit 1
+	echo "error: $device is not a block device — see 'lsblk'" >&2
+	exit 1
 }
 
 mkdir -p "$dir"
@@ -38,8 +38,8 @@ mkdir -p "$dir"
 # The `return 0` matters: bash takes the EXIT trap's last status as the script's
 # exit status, so a false test here would report failure after a clean run.
 cleanup() {
-  [[ -n ${scaffolded:-} ]] && rm -rf "$dir"
-  return 0
+	[[ -n ${scaffolded:-} ]] && rm -rf "$dir"
+	return 0
 }
 scaffolded=1
 trap cleanup EXIT
@@ -75,8 +75,8 @@ gen=(nixos-generate-config --show-hardware-config --no-filesystems)
 [[ $EUID -eq 0 ]] || gen=(sudo "${gen[@]}")
 "${gen[@]}" >"$dir/hardware-configuration.nix"
 [[ -s $dir/hardware-configuration.nix ]] || {
-  echo "error: nixos-generate-config produced nothing" >&2
-  exit 1
+	echo "error: nixos-generate-config produced nothing" >&2
+	exit 1
 }
 
 # stateVersion is the release this machine is installed with, so take it from
@@ -84,17 +84,17 @@ gen=(nixos-generate-config --show-hardware-config --no-filesystems)
 # Reading .inputs does not force the flake outputs, which keeps this cheap and
 # independent of private/hosts.json being decrypted.
 state_version=$(nix eval --raw --impure --expr \
-  '(builtins.getFlake (toString ./.)).inputs.nixpkgs.lib.trivial.release' 2>/dev/null || true)
+	'(builtins.getFlake (toString ./.)).inputs.nixpkgs.lib.trivial.release' 2>/dev/null || true)
 source="the flake's nixpkgs"
 # A flake that will not evaluate is worth falling back from rather than failing
 # on: the running system's release is close enough to start from.
 if [[ -z $state_version ]]; then
-  state_version=$(nixos-version 2>/dev/null | cut -d. -f1,2)
-  source="nixos-version — the flake would not evaluate"
+	state_version=$(nixos-version 2>/dev/null | cut -d. -f1,2)
+	source="nixos-version — the flake would not evaluate"
 fi
 [[ $state_version =~ ^[0-9]{2}\.[0-9]{2}$ ]] || {
-  echo "error: could not determine a nixpkgs release for stateVersion" >&2
-  exit 1
+	echo "error: could not determine a nixpkgs release for stateVersion" >&2
+	exit 1
 }
 echo "stateVersion: $state_version (from $source)"
 
@@ -105,15 +105,15 @@ echo "stateVersion: $state_version (from $source)"
 measured_boot=false
 pcrlock=$(command -v systemd-pcrlock 2>/dev/null || true)
 for p in /run/current-system/systemd/lib/systemd/systemd-pcrlock /run/current-system/sw/lib/systemd/systemd-pcrlock; do
-  if [[ -z $pcrlock && -x $p ]]; then pcrlock=$p; fi
+	if [[ -z $pcrlock && -x $p ]]; then pcrlock=$p; fi
 done
 supported=
 if [[ -n $pcrlock ]]; then supported=$("$pcrlock" is-supported 2>/dev/null || true); fi
 if [[ $supported == yes ]]; then
-  read -rp "Unlock the disk with the TPM at boot (no PIN, measured boot)? [y/N] " answer
-  if [[ $answer == [yY]* ]]; then measured_boot=true; fi
+	read -rp "Unlock the disk with the TPM at boot (no PIN, measured boot)? [y/N] " answer
+	if [[ $answer == [yY]* ]]; then measured_boot=true; fi
 else
-  echo "TPM unlock not offered: systemd-pcrlock is-supported says '${supported:-nothing}'"
+	echo "TPM unlock not offered: systemd-pcrlock is-supported says '${supported:-nothing}'"
 fi
 
 # A work machine must not push to the attic cache: the hook uploads everything
@@ -130,7 +130,7 @@ if [[ $answer == [yY]* ]]; then push=false; fi
 # nix-shell, the same way scripts/agecrypt-rekey.sh does.
 py=(python3 - "$hostname" "$state_version" "$measured_boot" "$push")
 if ! command -v python3 >/dev/null 2>&1; then
-  py=(nix-shell -p python3 --run "python3 - $(printf '%q ' "$hostname" "$state_version" "$measured_boot" "$push")")
+	py=(nix-shell -p python3 --run "python3 - $(printf '%q ' "$hostname" "$state_version" "$measured_boot" "$push")")
 fi
 
 "${py[@]}" <<'PY'
