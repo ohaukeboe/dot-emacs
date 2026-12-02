@@ -5,9 +5,11 @@
 [config]
 "private/aws.config" = [
   "age1yubikey1qwqkymath4fcdgfyx5vdy7z7z7n70xr7gekvtld9tfflzjgnk27ljm838l9",
-  "age16fr85m3cp4g92mpyrzl6p3lldqzqlfc5nnkxn9tv6qaszjhrj3dqusgece"
+  "age16fr85m3cp4g92mpyrzl6p3lldqzqlfc5nnkxn9tv6qaszjhrj3dqusgece",
+  "age1y8vzqpq7xjgnadrhdfcu7wyedxxt34lln65y9tkd8nczuylunves0t4x5r" # titan key
 ]
 "private/hosts.json" = [
   "age1yubikey1qwqkymath4fcdgfyx5vdy7z7z7n70xr7gekvtld9tfflzjgnk27ljm838l9",
-  "age16fr85m3cp4g92mpyrzl6p3lldqzqlfc5nnkxn9tv6qaszjhrj3dqusgece"
+  "age16fr85m3cp4g92mpyrzl6p3lldqzqlfc5nnkxn9tv6qaszjhrj3dqusgece",
+  "age1y8vzqpq7xjgnadrhdfcu7wyedxxt34lln65y9tkd8nczuylunves0t4x5r" # titan key
 ]

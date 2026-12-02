@@ -8,6 +8,7 @@ keys:
     # FIDO keys — the root of trust. Required to provision a new machine and to
     # recover if the shared host key ever has to be rotated.
     - &wallet_key age1yubikey1qwqkymath4fcdgfyx5vdy7z7z7n70xr7gekvtld9tfflzjgnk27ljm838l9
+    - &titan_key age1y8vzqpq7xjgnadrhdfcu7wyedxxt34lln65y9tkd8nczuylunves0t4x5r
 
 creation_rules:
     # Everything under sops/, including the bootstrap file holding the shared
@@ -19,3 +20,4 @@ creation_rules:
           - age:
                 - *wallet_key
                 - *host
+                - *titan_key
