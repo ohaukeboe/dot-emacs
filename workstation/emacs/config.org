@@ -2187,6 +2187,66 @@ I use =python-lsp-server= (pylsp) together with =ruff= and =ty= as the language 
                           :server-id 'just)))
 #+end_src
 
+[[https://github.com/psibi/justl.el][justl]] lists and runs the recipes of a justfile. =C-x p j= picks a recipe
+of the current project's justfile with completion and runs it in a compilation
+buffer; =C-x p J= opens the =justl= buffer listing every recipe. Both start from
+the project root, so they find the project's justfile from any subdirectory, and
+from a buffer outside a project they ask for one.
+
+With a prefix argument both use ghostel as the shell: =C-u C-x p j= runs the
+recipe in a new ghostel terminal, which stays open after the recipe ends, and
+=C-u C-x p J= opens a =justl= buffer whose shell commands (=e=, =E=) use
+ghostel.
+
+#+begin_src elisp
+  (use-package justl
+    :ensure t
+    :commands (justl justl-exec-recipe-in-dir)
+    :bind
+    (:map project-prefix-map
+          ("j" . my/project-just-recipe)
+          ("J" . my/project-justl))
+    :preface
+    (defun my/project-just-recipe (&optional in-ghostel)
+      "Pick and run a just recipe from the current project's justfile.
+  With prefix argument IN-GHOSTEL, run it in a ghostel terminal instead of a
+  compilation buffer."
+      (interactive "P")
+      (let ((default-directory (project-root (project-current t))))
+        (if in-ghostel
+            (my/just-recipe-in-ghostel)
+          (justl-exec-recipe-in-dir))))
+
+    (defun my/just-recipe-in-ghostel ()
+      "Pick a recipe of the justfile above `default-directory' and run it in ghostel."
+      (let* ((justfile (or (justl--find-justfile default-directory)
+                           (user-error "No justfile found")))
+             (recipes (justl--get-recipes justfile))
+             (name (completing-read "Recipe: "
+                                    (mapcar #'justl--recipe-name recipes) nil t))
+             (recipe (justl--find-recipes recipes name))
+             (args (mapcar #'justl--read-arg (justl--recipe-args recipe)))
+             (ghostel-buffer-name (format "justl - ghostel - %s" name))
+             (default-directory (file-name-directory justfile)))
+        (ghostel t)
+        (ghostel-send-string
+         (mapconcat #'shell-quote-argument
+                    (cons justl-executable (cons name args)) " "))
+        (ghostel-send-key "return")))
+
+    (defun my/project-justl (&optional in-ghostel)
+      "List the recipes of the current project's justfile.
+  With prefix argument IN-GHOSTEL, the buffer's shell commands use ghostel."
+      (interactive "P")
+      (let ((default-directory (project-root (project-current t))))
+        (justl)
+        ;; `justl-mode' resets local variables, so set the shell after it
+        ;; ran; `justl' leaves its buffer current.
+        (when (derived-mode-p 'justl-mode)
+          (setq-local justl-shell
+                      (if in-ghostel 'ghostel (default-value 'justl-shell)))))))
+#+end_src
+
 ** Elisp
 
 #+begin_src elisp
