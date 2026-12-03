@@ -842,6 +842,23 @@
         "type": "github"
       }
     },
+    "rex": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796272231,
+        "narHash": "sha256-01VKEtXs3VNi4szYFp/1DvDb48JZnLiK8AQFykMY9LI=",
+        "type": "tarball",
+        "url": "https://pkgs.superlogical.com/rex/nix/preview/1.0.0-preview.2.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://pkgs.superlogical.com/rex/nix/preview.tar.gz"
+      }
+    },
     "rm-push": {
       "flake": false,
       "locked": {
@@ -888,6 +905,7 @@
         "oslokommune-claude-marketplace": "oslokommune-claude-marketplace",
         "ponytail": "ponytail",
         "privacy-data-protection-skills": "privacy-data-protection-skills",
+        "rex": "rex",
         "rm-push": "rm-push",
         "rust-overlay": "rust-overlay",
         "sops-nix": "sops-nix",

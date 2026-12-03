@@ -60,3 +60,9 @@ src.cmd = "git ls-remote --tags --refs https://github.com/oslokommune/ok | grep 
 fetch.github = "emarsden/pgmacs"
 src.github_tag = "emarsden/pgmacs"
 src.exclude_regex = "^v0\\.42$"
+
+# rexel: Rex multiplexer client on ghostel. Tags only, no GitHub releases.
+# Not on MELPA yet; built in workstation/home.nix with its consult-rexel extension.
+[rexel]
+fetch.github = "dakra/rexel"
+src.github_tag = "dakra/rexel"

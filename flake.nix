@@ -177,6 +177,14 @@
       flake = false;
     };
 
+    # Rex terminal multiplexer: prebuilt, proprietary binary with a home-manager
+    # module (services.rex runs the personal server rexel attaches to). No stable
+    # channel yet; flake.lock pins the release's immutable URL.
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/preview.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Emacs packages previously installed via use-package :vc
     claude-code-ide-src = {
       url = "github:manzaltu/claude-code-ide.el";

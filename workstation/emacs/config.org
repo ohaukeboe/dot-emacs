@@ -2193,10 +2193,11 @@ buffer; =C-x p J= opens the =justl= buffer listing every recipe. Both start from
 the project root, so they find the project's justfile from any subdirectory, and
 from a buffer outside a project they ask for one.
 
-With a prefix argument both use ghostel as the shell: =C-u C-x p j= runs the
-recipe in a new ghostel terminal, which stays open after the recipe ends, and
-=C-u C-x p J= opens a =justl= buffer whose shell commands (=e=, =E=) use
-ghostel.
+With a prefix argument both use a Rex tab in the project's session as the
+shell: =C-u C-x p j= runs the recipe in a new tab, which stays open after the
+recipe ends, and =C-u C-x p J= opens a =justl= buffer whose shell commands
+(=e=, =E=) do.  justl's ghostel shell is redirected to rexel for that, and its
+=exec= dropped so the tab keeps the recipe's output.
 
 #+begin_src elisp
   (use-package justl
@@ -2207,18 +2208,21 @@ ghostel.
           ("j" . my/project-just-recipe)
           ("J" . my/project-justl))
     :preface
-    (defun my/project-just-recipe (&optional in-ghostel)
+    (defvar ghostel-buffer-name)
+
+    (defun my/project-just-recipe (&optional in-rex)
       "Pick and run a just recipe from the current project's justfile.
-  With prefix argument IN-GHOSTEL, run it in a ghostel terminal instead of a
+  With prefix argument IN-REX, run it in a new Rex tab instead of a
   compilation buffer."
       (interactive "P")
       (let ((default-directory (project-root (project-current t))))
-        (if in-ghostel
-            (my/just-recipe-in-ghostel)
+        (if in-rex
+            (my/just-recipe-in-rex)
           (justl-exec-recipe-in-dir))))
 
-    (defun my/just-recipe-in-ghostel ()
-      "Pick a recipe of the justfile above `default-directory' and run it in ghostel."
+    (defun my/just-recipe-in-rex ()
+      "Pick a recipe of the justfile above `default-directory' and run it in Rex.
+  It runs in a new tab of the project's Rex session, labelled after it."
       (let* ((justfile (or (justl--find-justfile default-directory)
                            (user-error "No justfile found")))
              (recipes (justl--get-recipes justfile))
@@ -2226,17 +2230,38 @@ ghostel.
                                     (mapcar #'justl--recipe-name recipes) nil t))
              (recipe (justl--find-recipes recipes name))
              (args (mapcar #'justl--read-arg (justl--recipe-args recipe)))
-             (ghostel-buffer-name (format "justl - ghostel - %s" name))
-             (default-directory (file-name-directory justfile)))
-        (ghostel t)
+             (default-directory (file-name-directory justfile))
+             (buffer (my/rexel-open-tab (my/rexel-session-label)
+                                        (format "just %s" name))))
+        (switch-to-buffer buffer)
         (ghostel-send-string
-         (mapconcat #'shell-quote-argument
+         (mapconcat #'my/rexel-shell-quote
                     (cons justl-executable (cons name args)) " "))
         (ghostel-send-key "return")))
 
-    (defun my/project-justl (&optional in-ghostel)
+    (defun my/justl-exec-in-rex (orig &rest args)
+      "Call ORIG, `justl-exec-ghostel', with ARGS in a new Rex tab.
+  The tab is in the project's Rex session, labelled after the recipe.
+  justl types \"exec just ...\"; the exec is dropped, so the tab and the
+  recipe's output stay after it ends."
+      (require 'ghostel)
+      (let ((send (symbol-function 'ghostel-send-string)))
+        (cl-letf (((symbol-function 'ghostel)
+                   (lambda (&rest _)
+                     (switch-to-buffer
+                      (my/rexel-open-tab
+                       (my/rexel-session-label)
+                       (concat "just "
+                               (string-remove-prefix "justl - ghostel - "
+                                                     ghostel-buffer-name))))))
+                  ((symbol-function 'ghostel-send-string)
+                   (lambda (string &rest rest)
+                     (apply send (string-remove-prefix "exec " string) rest))))
+          (apply orig args))))
+
+    (defun my/project-justl (&optional in-rex)
       "List the recipes of the current project's justfile.
-  With prefix argument IN-GHOSTEL, the buffer's shell commands use ghostel."
+  With prefix argument IN-REX, the buffer's shell commands use Rex tabs."
       (interactive "P")
       (let ((default-directory (project-root (project-current t))))
         (justl)
@@ -2244,7 +2269,9 @@ ghostel.
         ;; ran; `justl' leaves its buffer current.
         (when (derived-mode-p 'justl-mode)
           (setq-local justl-shell
-                      (if in-ghostel 'ghostel (default-value 'justl-shell)))))))
+                      (if in-rex 'ghostel (default-value 'justl-shell))))))
+    :config
+    (advice-add 'justl-exec-ghostel :around #'my/justl-exec-in-rex))
 #+end_src
 
 ** Elisp
@@ -3468,6 +3495,10 @@ A terminal emulator
 
 ** ghostel
 
+[[https://github.com/dakra/ghostel][ghostel]] is the terminal emulator.  Interactive terminals are [[*rexel][rexel]] blocks,
+which are ghostel buffers too, so these settings and bindings apply there.
+justl runs in Rex tabs as well; claude-code-ide keeps plain ghostel buffers.
+
 #+begin_src elisp
   (use-package ghostel
     :ensure t
@@ -3477,137 +3508,178 @@ A terminal emulator
     ;; current Emacs frame instead of falling back to the stale inherited vim.
     (ghostel-environment '("EDITOR=emacsclient" "VISUAL=emacsclient"))
     :bind
-    ("C-z" . toggle-ghostel)
-    ("M-z" . project-toggle-ghostel)
-    ("C-c z" . my/consult-ghostel)
     (:map ghostel-mode-map
-          ("C-z" . toggle-ghostel)
-          ("M-z" . project-toggle-ghostel))
+          ("C-z" . my/rexel-toggle)
+          ("M-z" . my/rexel-project-toggle))
     (:map ghostel-semi-char-mode-map
-          ("C-z" . toggle-ghostel)
-          ("M-z" . project-toggle-ghostel))
-    (:map project-prefix-map
-          ("t" . my/project-consult-ghostel))
+          ("C-z" . my/rexel-toggle)
+          ("M-z" . my/rexel-project-toggle))
 
     ;; :hook
     ;; (ghostel-mode . (lambda () (visual-line-mode t)))
 
+    :init
+    (add-to-list 'project-kill-buffer-conditions '(major-mode . ghostel-mode)))
+#+end_src
+
+** rexel
+
+[[https://github.com/dakra/rexel][rexel]] shows the terminals of [[https://www.superlogical.com/rex][Rex]] sessions as ghostel buffers.  Shells
+run on the personal Rex server (=services.rex= in =workstation/home.nix=) and
+survive Emacs restarts: =C-z= is back in the shells left behind.
+
+- =C-z= toggles the global session =emacs=, its shells started in =~=;
+  =M-z= toggles the session of the current project.  =C-u= opens a new tab,
+  a number shows that tab.
+- =C-c z= and =C-x p t= pick a block or session with consult.
+- =C-c C-r= prefixes the block and session commands (split, tab, detach, ...).
+- =C-x p k= kills the project's buffers and destroys its session.
+
+#+begin_src elisp
+  (use-package rexel
+    :bind
+    ("C-z" . my/rexel-toggle)
+    ("M-z" . my/rexel-project-toggle)
+    :bind-keymap ("C-c C-r" . rexel-prefix-map)
+    :custom
+    ;; Show a session's focused block instead of asking which one.
+    (rexel-attach-display 'focused)
+
     :preface
-    (defun ghostel-buffer-project-root (buffer)
-      "Return project root for BUFFER if it's a ghostel in a project, else nil."
-      (when (and (buffer-live-p buffer)
-                 (with-current-buffer buffer (derived-mode-p 'ghostel-mode))
-                 (not (string-prefix-p "*claude-code[" (buffer-name buffer))))
-        (when-let* ((dd (buffer-local-value 'default-directory buffer))
-                    (proj (project-current nil dd)))
-          (project-root proj))))
+    (defun my/rexel-shell-quote (arg)
+      "Quote ARG for the shell of a Rex block, fish or a POSIX shell.
+  Single quotes, with a quote inside written '\\'', read the same in both, unlike
+  \`shell-quote-argument', whose backslashes fish reads differently."
+      (if (string-match-p "\\`[-A-Za-z0-9_./=:,@%+]+\\'" arg)
+          arg
+        (concat "'" (string-replace "'" "'\\''" arg) "'")))
 
-    (defun ghostel-buffers-in-project (root)
-      "Return live ghostel buffers whose project root equals ROOT."
-      (let ((root (file-name-as-directory root)))
-        (seq-filter (lambda (b)
-                      (when-let* ((b-root (ghostel-buffer-project-root b)))
-                        (equal (file-name-as-directory b-root) root)))
-                    (buffer-list))))
+    (defun my/rexel-session-label ()
+      "Return the label of the Rex session for \`default-directory'.
+  It is the project's session, or \`rexel-default-session' outside a project."
+      (require 'rexel-project)
+      (or (rexel-project-session-label) rexel-default-session))
 
-    (defun ghostel-buffers-global ()
-      "Return live ghostel buffers not associated with any project."
-      (seq-filter (lambda (b)
-                    (and (with-current-buffer b (derived-mode-p 'ghostel-mode))
-                         (not (string-prefix-p "*claude-code[" (buffer-name b)))
-                         (not (ghostel-buffer-project-root b))))
-                  (buffer-list)))
+    (defun my/rexel-open-tab (label &optional tab-label timeout)
+      "Open a tab in the Rex session LABEL and return its block buffer.
+  The tab's shell starts in \`default-directory'; the session is created
+  when missing.  The tab is labelled TAB-LABEL.  Rexel opens it
+  asynchronously, so this waits up to TIMEOUT seconds (default 10) for its
+  buffer, and leaves the window configuration as it was."
+      (require 'rexel)
+      (let* ((timeout (or timeout 10))
+             (deadline (+ (float-time) timeout))
+             (created nil)
+             (found nil)
+             (claim (lambda () (push (current-buffer) created))))
+        (add-hook 'rexel-block-mode-hook claim)
+        (unwind-protect
+            (save-window-excursion
+              (rexel--open-session label '(4) tab-label)
+              ;; Rexel shows the new tab in the selected window.  Attaching
+              ;; a session also makes buffers for its other blocks, so the
+              ;; tab is the new buffer that window shows.
+              (while (and (not found) (< (float-time) deadline))
+                (accept-process-output nil 0.05)
+                (let ((shown (window-buffer (selected-window))))
+                  (when (memq shown created)
+                    (setq found shown)))))
+          (remove-hook 'rexel-block-mode-hook claim))
+        (or found
+            (error "rexel: no new tab in session %s after %ss" label timeout))))
 
-    (defun project-toggle-ghostel (&optional n)
-      "Toggle a project-scoped ghostel terminal.
-  A non-numeric prefix arg (e.g. \\[universal-argument]) spawns a fresh
-  one; a numeric prefix switches to that numbered project buffer."
+    (defun my/rexel-leave ()
+      "Switch to the most recent buffer that shows no Rex block."
+      (switch-to-buffer
+       (or (seq-find (lambda (b)
+                       (not (or (rexel-block-p b)
+                                (string-prefix-p " " (buffer-name b)))))
+                     (buffer-list))
+           (other-buffer))))
+
+    (defun my/rexel-toggle (&optional arg)
+      "Toggle a terminal of the global `rexel' session.
+  In a block of that session, switch away; elsewhere show the session, with
+  new shells in the home directory.  ARG is as for `rexel': a non-numeric
+  prefix opens a new tab, a numeric one shows that tab."
       (interactive "P")
-      (let* ((project (project-current t))
-             (root (project-root project))
-             (project-ghostels (ghostel-buffers-in-project root))
-             (default-directory root))
-        (cond ((numberp n) (ghostel-project n))
-              ((or (consp n) (null project-ghostels)) (ghostel-project '(4)))
-              ((memq (current-buffer) project-ghostels)
-               (switch-to-buffer (car (seq-difference (buffer-list) project-ghostels))))
-              (t (switch-to-buffer (car (seq-intersection (buffer-list) project-ghostels)))))))
+      (require 'rexel)
+      (if (and (null arg)
+               (rexel-block-p)
+               (equal (rexel-session-label) rexel-default-session))
+          (my/rexel-leave)
+        (let ((default-directory (expand-file-name "~/")))
+          (rexel arg))))
 
-    (defun toggle-ghostel (&optional n)
-      "Toggle a global (non-project) ghostel terminal.
-  A non-numeric prefix arg (e.g. \\[universal-argument]) spawns a fresh
-  one; a numeric prefix switches to that numbered buffer."
+    (defun my/rexel-project-toggle (&optional arg)
+      "Toggle a terminal of the current project's Rex session.
+  In a block of that session, switch away; elsewhere show it.  ARG is as
+  for `rexel-project'."
       (interactive "P")
-      (let* ((default-directory (expand-file-name "~"))
-             (global-ghostels (ghostel-buffers-global)))
-        (cond ((numberp n) (ghostel n))
-              ((or (consp n) (null global-ghostels)) (ghostel '(4)))
-              ((memq (current-buffer) global-ghostels)
-               (switch-to-buffer (car (seq-difference (buffer-list) global-ghostels))))
-              (t (switch-to-buffer (car (seq-intersection (buffer-list) global-ghostels)))))))
+      (require 'rexel-project)
+      (if (and (null arg)
+               (rexel-block-p)
+               (equal (rexel-session-label) (rexel-project-session-label)))
+          (my/rexel-leave)
+        (rexel-project arg)))
 
-    (defun my/project-consult-ghostel ()
-      (interactive)
-      (require 'consult)
-      (let* ((project (project-current))
-             (root (when project (project-root project)))
-             (ghostel-bufs (and root (ghostel-buffers-in-project root)))
-             (source `(:name "Ghostel Buffers"
-                             :narrow ?g
-                             :category buffer
-                             :action ,#'switch-to-buffer
-                             :items ,(mapcar #'buffer-name ghostel-bufs)
-                             :state ,#'consult--buffer-state)))
-        (if ghostel-bufs
-            (consult-buffer (list source))
-          (user-error "No ghostel buffers for this project"))))
+    ;; The window manager's terminal key (modules/wm/common.nix) runs this in
+    ;; a fresh emacsclient frame, which then lives and dies with the block's
+    ;; buffer: exiting the shell closes the block and kills the buffer, which
+    ;; deletes the window's dedicated frame; closing the frame kills the
+    ;; buffer, which closes the block and its shell.
+    (defun my/rexel-frame ()
+      "Open a new tab of the global `rexel' session that owns the selected frame.
+  The tab is created asynchronously, so its buffer is claimed from
+  `rexel-block-mode-hook' once it exists."
+      (require 'rexel)
+      (let ((frame (selected-frame))
+            (default-directory (expand-file-name "~/"))
+            claim)
+        (setq claim
+              (lambda ()
+                (remove-hook 'rexel-block-mode-hook claim)
+                (let ((buf (current-buffer)))
+                  (when (frame-live-p frame)
+                    (let ((window (frame-root-window frame)))
+                      (when (window-live-p window)
+                        (set-window-buffer window buf)
+                        ;; Weakly dedicated, so C-z can still switch buffers in it.
+                        (set-window-dedicated-p window 'weak)))
+                    (set-frame-parameter frame 'my/rexel-buffer buf))
+                  ;; Untag first when the buffer dies, so the frame it then
+                  ;; deletes does not try to kill the buffer a second time.
+                  (add-hook 'kill-buffer-hook
+                            (lambda ()
+                              (when (frame-live-p frame)
+                                (set-frame-parameter frame 'my/rexel-buffer nil)))
+                            nil t))))
+        (add-hook 'rexel-block-mode-hook claim)
+        (rexel '(4))))
 
-    (defun my/consult-ghostel ()
-      "Consult-style picker for global (non-project) ghostel buffers."
-      (interactive)
-      (require 'consult)
-      (let* ((ghostel-bufs (ghostel-buffers-global))
-             (source `(:name "Global Ghostel Buffers"
-                             :narrow ?g
-                             :category buffer
-                             :action ,#'switch-to-buffer
-                             :items ,(mapcar #'buffer-name ghostel-bufs)
-                             :state ,#'consult--buffer-state)))
-        (if ghostel-bufs
-            (consult-buffer (list source))
-          (user-error "No global ghostel buffers"))))
-
-    ;; The window manager's terminal key (modules/wm/mango/compositor.nix) runs
-    ;; this in a fresh emacsclient frame, which then lives and dies with the
-    ;; buffer: exiting the shell kills the buffer, which deletes the window's
-    ;; dedicated frame; closing the frame kills the buffer and its shell.
-    (defun my/ghostel-frame ()
-      "Open a new ghostel buffer that owns the selected frame."
-      (let ((buf (ghostel '(4)))
-            (frame (selected-frame)))
-        ;; Weakly dedicated, so C-z can still switch buffers in it.
-        (set-window-dedicated-p nil 'weak)
-        (set-frame-parameter frame 'my/ghostel-buffer buf)
-        ;; Untag first when the buffer dies, so the frame it then deletes
-        ;; does not try to kill the buffer a second time.
-        (with-current-buffer buf
-          (add-hook 'kill-buffer-hook
-                    (lambda ()
-                      (when (frame-live-p frame)
-                        (set-frame-parameter frame 'my/ghostel-buffer nil)))
-                    nil t))))
-
-    (defun my/ghostel-frame-kill-buffer (frame)
-      "Kill the ghostel buffer FRAME was opened for, without asking."
-      (when-let* ((buf (frame-parameter frame 'my/ghostel-buffer))
+    (defun my/rexel-frame-kill-buffer (frame)
+      "Kill the rexel buffer FRAME was opened for, closing its block, without asking."
+      (when-let* ((buf (frame-parameter frame 'my/rexel-buffer))
                   ((buffer-live-p buf)))
         (let ((kill-buffer-query-functions nil))
           (kill-buffer buf))))
 
     :init
-    (add-hook 'delete-frame-functions #'my/ghostel-frame-kill-buffer)
-    (add-to-list 'project-switch-commands '(project-toggle-ghostel "Ghostel" "t") t)
-    (add-to-list 'project-kill-buffer-conditions '(major-mode . ghostel-mode)))
+    (add-hook 'delete-frame-functions #'my/rexel-frame-kill-buffer))
+
+  (use-package rexel-project
+    :after project
+    :bind
+    (:map project-prefix-map
+          ("k" . rexel-project-kill))
+    :init
+    (add-to-list 'project-switch-commands '(my/rexel-project-toggle "Rexel" "t") t))
+
+  (use-package consult-rexel
+    :bind
+    ("C-c z" . consult-rexel)
+    (:map project-prefix-map
+          ("t" . consult-rexel-project)))
 #+end_src
 
 ** Direnv

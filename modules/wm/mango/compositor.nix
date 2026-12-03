@@ -26,7 +26,7 @@ let
     swapMonitors
     osd
     playerctl
-    ghostelFrame
+    rexelFrame
     onePassword
     ;
 
@@ -122,7 +122,7 @@ let
     "bind=SUPER,r,spawn,${getExe reload}"
     "bind=SUPER+SHIFT,Escape,spawn,${getExe powerMenu}"
     "bind=CTRL,Print,spawn,${getExe screenshot} annotate"
-    "bind=SUPER,Return,spawn,${ghostelFrame}"
+    "bind=SUPER,Return,spawn,${rexelFrame}"
     "bind=SUPER+CTRL,Return,spawn,${terminal}"
     # Swaps the focused window with the master; new windows open in the stack.
     "bind=SUPER+SHIFT,Return,zoom,"

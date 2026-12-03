@@ -51,12 +51,12 @@ rec {
   quickshellIpc = "${getExe pkgs.quickshell} -c rail ipc call";
   osd = "${quickshellIpc} osd";
   playerctl = getExe pkgs.playerctl;
-  # A script so spawn needs no shell quoting. my/ghostel-frame (config.org)
-  # opens a new ghostel buffer that closes together with the frame.
-  ghostelFrame = pkgs.writeShellScript "ghostel-frame" ''
+  # A script so spawn needs no shell quoting. my/rexel-frame (config.org)
+  # opens a new rexel tab whose buffer closes together with the frame.
+  rexelFrame = pkgs.writeShellScript "rexel-frame" ''
     exec ${
       config.home-manager.users.${config.user.username}.programs.emacs.finalPackage
-    }/bin/emacsclient -c -a "" -e "(my/ghostel-frame)"
+    }/bin/emacsclient -c -a "" -e "(my/rexel-frame)"
   '';
   onePassword = "${getExe' config.programs._1password-gui.package "1password"} --quick-access";
 

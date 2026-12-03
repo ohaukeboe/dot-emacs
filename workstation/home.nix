@@ -11,11 +11,19 @@ let
   isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
   system = pkgs.stdenv.hostPlatform.system;
 
+  # The ghostel the Emacs below is built with; its shell scripts are sourced
+  # in Rex terminals.
+  ghostelPkg = (pkgs.emacsPackagesFor pkgs.emacs-unstable-pgtk).ghostel;
+
   # $EDITOR wrapper: reuse the current Emacs frame when launched from a
-  # terminal living inside Emacs (vterm or ghostel); otherwise pop a fresh
-  # frame. INSIDE_EMACS is "<version>,vterm" for vterm and "ghostel" for
-  # ghostel.
+  # terminal living inside Emacs (vterm, ghostel or a rexel block); otherwise
+  # pop a fresh frame. INSIDE_EMACS is "<version>,vterm" for vterm and
+  # "ghostel" for ghostel. The Rex server starts the shells of rexel blocks,
+  # so they have no INSIDE_EMACS, only TERM_PROGRAM=rex.
   emacsEditor = pkgs.writeShellScript "emacs-editor" ''
+    if [ "$TERM_PROGRAM" = rex ]; then
+      exec ${config.programs.emacs.finalPackage}/bin/emacsclient "$@"
+    fi
     case "$INSIDE_EMACS" in
       *vterm*|*ghostel*)
         exec ${config.programs.emacs.finalPackage}/bin/emacsclient "$@" ;;
@@ -33,7 +41,12 @@ in
     ./rm-push.nix
     ./worktree-include.nix
     inputs.zen-browser.homeModules.beta
+    inputs.rex.homeManagerModules.default
   ];
+
+  # Personal Rex server as a systemd user service, for rexel (config.org).
+  # It also installs rex, its xterm-rex terminfo and the ssh guard.
+  services.rex.enable = isLinux;
 
   # Home Manager needs a bit of information about you and the paths it should
   # manage.
@@ -80,6 +93,18 @@ in
               ''
               + p.buildPhase;
             });
+            # Not on MELPA yet. The package lives under lisp/ and its consult
+            # extension under extensions/consult-rexel/.
+            rexelPkg = epkgs.trivialBuild {
+              pname = "rexel";
+              version = pkgs.nvSources.rexel.version;
+              src = pkgs.nvSources.rexel.src;
+              postUnpack = ''sourceRoot="$sourceRoot/lisp"'';
+              packageRequires = [
+                ghostel
+                websocket
+              ];
+            };
           in
           [
             (treesit-grammars.with-grammars (
@@ -152,7 +177,7 @@ in
             # Packages previously installed via use-package :vc, now built from
             # source. The branch-HEAD ones (claude-code-ide, gptel-quick,
             # consult-mu) are flake inputs advancing on `nix flake update`; the
-            # version-pinned ones (pgmacs, lsp-ltex-plus) come from nvfetcher
+            # version-pinned ones (pgmacs, lsp-ltex-plus, rexel) come from nvfetcher
             # (pkgs.nvSources) and move on `just update-sources`.
             (epkgs.trivialBuild {
               pname = "claude-code-ide";
@@ -194,6 +219,17 @@ in
               version = pkgs.nvSources.lsp-ltex-plus.version;
               src = pkgs.nvSources.lsp-ltex-plus.src;
               packageRequires = [ lspModePlist ];
+            })
+            rexelPkg
+            (epkgs.trivialBuild {
+              pname = "consult-rexel";
+              inherit (rexelPkg) version src;
+              postUnpack = ''sourceRoot="$sourceRoot/extensions/consult-rexel"'';
+              packageRequires = [
+                consult
+                ghostel
+                rexelPkg
+              ];
             })
           ];
       }
@@ -464,6 +500,12 @@ in
       enable = true;
       interactiveShellInit = ''
         set fish_greeting # Disable greeting
+
+        # The Rex server starts the shells of rexel blocks, so ghostel cannot
+        # inject its integration there (OSC 7 directory, prompt marks).
+        if test "$TERM_PROGRAM" = rex
+          source ${ghostelPkg}/share/emacs/site-lisp/elpa/ghostel-${ghostelPkg.version}/etc/shell/ghostel.fish
+        end
       '';
 
       functions = {
@@ -530,7 +572,7 @@ in
         end
 
         # Set EDITOR here, not via home.sessionVariables: a shell spawned inside
-        # an already-running Emacs (vterm/ghostel buffer) inherits the exported
+        # an already-running Emacs (vterm/ghostel/rexel buffer) inherits the exported
         # __HM_SESS_VARS_SOURCED guard, so hm-session-vars.fish short-circuits
         # and never re-exports EDITOR. This runs unconditionally, every shell.
         set -gx EDITOR ${emacsEditor}

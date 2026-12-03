@@ -169,5 +169,26 @@
             "type": "github"
         },
         "version": "v0.31"
+    },
+    "rexel": {
+        "cargoLock": null,
+        "date": null,
+        "extract": null,
+        "name": "rexel",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "dakra",
+            "repo": "rexel",
+            "rev": "v0.7.0",
+            "sha256": "sha256-U1D4BI4YwpwpcyER8AgIQdRsbjZcJyXRaVGkeCmuLXg=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "v0.7.0"
     }
 }

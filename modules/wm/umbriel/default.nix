@@ -24,7 +24,7 @@ let
     clipPick
     osd
     playerctl
-    ghostelFrame
+    rexelFrame
     onePassword
     lidSync
     railSharePick
@@ -62,7 +62,7 @@ let
     # A tap of Mod alone; a chord with Mod cancels it.
     "Mod" = "spawn ${quickshellIpc} launcher toggle";
     "Mod+D" = once "spawn ${quickshellIpc} launcher toggle";
-    "Mod+Return" = once "spawn ${ghostelFrame}";
+    "Mod+Return" = once "spawn ${rexelFrame}";
     "Mod+Ctrl+Return" = once "spawn ${terminal}";
     "Mod+Shift+P" = once "spawn ${quickshellIpc} displays toggle";
     "Mod+A" = once "spawn ${quickshellIpc} pass toggle";

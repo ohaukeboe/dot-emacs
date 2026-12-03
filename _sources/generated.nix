@@ -96,4 +96,15 @@
       sha256 = "sha256-Z7MJ6Gx7aHy92GwVDlaLh0aPC5paf4tgcLWcSC1yYk0=";
     };
   };
+  rexel = {
+    pname = "rexel";
+    version = "v0.7.0";
+    src = fetchFromGitHub {
+      owner = "dakra";
+      repo = "rexel";
+      rev = "v0.7.0";
+      fetchSubmodules = false;
+      sha256 = "sha256-U1D4BI4YwpwpcyER8AgIQdRsbjZcJyXRaVGkeCmuLXg=";
+    };
+  };
 }
