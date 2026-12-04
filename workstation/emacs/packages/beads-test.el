@@ -38,11 +38,13 @@
     file))
 
 (cl-defun beads-test--issue (id priority title &optional assignee
-                                &key parent dependencies dependents (status "open"))
+                                &key parent dependencies dependents (status "open")
+                                type defer)
   "Return the JSON of one issue, as bd prints it.
 PARENT is the id of the issue's parent, DEPENDENCIES the number of
 dependency edges it has and DEPENDENTS the number of issues depending on
-it -- the three fields the relation marks are built from."
+it -- the three fields the relations are built from.  TYPE is its
+`issue_type\=' and DEFER the timestamp it is deferred until."
   (json-serialize
    (append `((id . ,id)
              (title . ,title)
@@ -53,14 +55,36 @@ filled over more than one line when it is inserted." id))
              (assignee . ,(or assignee :null))
              (dependency_count . ,(or dependencies 0))
              (dependent_count . ,(or dependents 0)))
-           (and parent `((parent . ,parent))))))
+           (and parent `((parent . ,parent)))
+           (and type `((issue_type . ,type)))
+           (and defer `((defer_until . ,defer))))))
 
-(defun beads-test--set-issues (in-progress ready)
-  "Make the fake bd print IN-PROGRESS and READY, each a list of issue JSON."
-  (beads-test--write "fake-bd/in_progress.json"
-                     (concat "[" (string-join in-progress ",") "]"))
+(defun beads-test--set-issues (in-progress ready &optional others)
+  "Make the fake bd list IN-PROGRESS, READY and OTHERS, each a list of issue JSON.
+`bd list\=' prints all three, the first with the status of a claimed
+issue; `bd ready\=' prints READY alone.  OTHERS are the open issues that
+are neither: the blocked and the deferred ones."
+  (let ((claimed (mapcar (lambda (json)
+                           (string-replace "\"status\":\"open\""
+                                           "\"status\":\"in_progress\"" json))
+                         in-progress)))
+    (beads-test--write "fake-bd/open.json"
+                       (concat "["
+                               (string-join (append claimed ready others) ",")
+                               "]")))
   (beads-test--write "fake-bd/ready.json"
                      (concat "[" (string-join ready ",") "]")))
+
+(defun beads-test--set-memories (&optional memories)
+  "Make the fake bd print MEMORIES, an alist of key to text.
+As `bd memories --json\=' does: one object, the keys beside its
+`schema_version\='."
+  (beads-test--write
+   "fake-bd/memories.json"
+   (json-serialize
+    (append (mapcar (lambda (memory) (cons (intern (car memory)) (cdr memory)))
+                    memories)
+            '((schema_version . 1))))))
 
 (defun beads-test--set-relations (&optional blocked targets)
   "Make the fake bd answer the relation calls.
@@ -88,7 +112,7 @@ BLOCKED is an alist of issue id to a list of blocker ids, as
                      (concat "[" (string-join issues ",") "]")))
 
 (defun beads-test--fail (command)
-  "Make the fake bd fail COMMAND, one of `blocked\=' or `resolve\='."
+  "Make the fake bd fail COMMAND: `blocked\=', `resolve\=' or `memories\='."
   (beads-test--write (format "fake-bd/fail-%s" command) ""))
 
 (defun beads-test--calls ()
@@ -128,7 +152,7 @@ BLOCKED is an alist of issue id to a list of blocker ids, as
                (insert "#!/bin/sh\n"
                        "echo \"$@\" >> " fake "calls\n"
                        "echo 'warning: beads.role not configured' >&2\n"
-                       ;; `list' answers two different questions: the claimed
+                       ;; `list' answers two different questions: the open
                        ;; issues, and the records of the ids a relation names.
                        "if [ \"$1\" = list ]; then\n"
                        "  for a in \"$@\"; do\n"
@@ -141,18 +165,23 @@ BLOCKED is an alist of issue id to a list of blocker ids, as
                        "  done\n"
                        "fi\n"
                        "case \"$1\" in\n"
-                       "  list)  cat " fake "in_progress.json ;;\n"
+                       "  list)  cat " fake "open.json ;;\n"
                        "  ready) cat " fake "ready.json ;;\n"
                        "  blocked)\n"
                        "    [ -f " fake "fail-blocked ] &&"
                        " { echo 'Error: bd blocked failed' >&2; exit 1; }\n"
                        "    cat " fake "blocked.json ;;\n"
+                       "  memories)\n"
+                       "    [ -f " fake "fail-memories ] &&"
+                       " { echo 'Error: bd memories failed' >&2; exit 1; }\n"
+                       "    cat " fake "memories.json ;;\n"
                        "  show)  cat " fake "show.json ;;\n"
                        "  *)     echo '[]' ;;\n"
                        "esac\n"))
              (set-file-modes bd #o755))
            (beads-test--set-issues nil nil)
            (beads-test--set-relations nil nil)
+           (beads-test--set-memories nil)
            (beads-test--set-show nil)
            (beads-test--forget-calls)
            (beads-test--run "git" "init" "--quiet" ".")
@@ -247,10 +276,12 @@ something else breaks exactly these."
            (beads-test--issue "t-3" 0 "Another ready issue")))
     (magit-refresh-buffer)
     (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-      (should (string-search "Beads issues (3)" text))
-      (should (string-search "In progress (1)" text))
-      (should (string-search "Ready (2)" text))
-      (should (string-search "t-1" text)))))
+      (should (string-search "Beads (3 issues)" text))
+      (should (string-search "Issues (3)" text))
+      ;; What is claimed comes first, then what is ready, by priority.
+      (should (< (string-search "  ● t-1  P1  " text)
+                 (string-search "  ○ t-3  P0  " text)
+                 (string-search "  ○ t-2  P2  " text))))))
 
 (ert-deftest beads-test-tree-stays-consistent-across-refreshes ()
   "Repeated refreshes leave every section's markers enclosing its content.
@@ -269,10 +300,10 @@ rotated, with sections whose end preceded their start."
       (should (equal (beads-test--section-problems) nil))
       (should (member "beads-issues-section" (beads-test--headings))))))
 
-(ert-deftest beads-test-tree-consistent-past-the-ready-limit ()
+(ert-deftest beads-test-tree-consistent-past-the-issue-limit ()
   "The capped listing and its \"and N more\" line keep the tree consistent."
   (beads-test--with-status
-    (let ((beads-ready-limit 3))
+    (let ((beads-issue-limit 3))
       (beads-test--set-issues
        nil
        (cl-loop for n from 1 to 9
@@ -281,7 +312,7 @@ rotated, with sections whose end preceded their start."
       (magit-refresh-buffer)
       (should (equal (beads-test--section-problems) nil))
       (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-        (should (string-search "Ready (9)" text))
+        (should (string-search "Issues (9)" text))
         (should (string-search "…and 6 more" text))))))
 
 (ert-deftest beads-test-refresh-in-an-unselected-window ()
@@ -311,7 +342,7 @@ never when the user pressed `g\' in that window."
         (with-current-buffer status
           (magit-refresh-buffer)
           (should (equal (beads-test--section-problems) nil))
-          (should (string-search "Ready (4)"
+          (should (string-search "Issues (5)"
                                  (buffer-substring-no-properties
                                   (point-min) (point-max)))))))))
 
@@ -335,8 +366,8 @@ that and the checker must notice; otherwise the tests above prove nothing."
     (magit-refresh-buffer)
     (should (equal (beads-test--section-problems) nil))))
 
-(ert-deftest beads-test-marks-name-the-relations ()
-  "Parent, blockers and dependents are marked, and named in the body."
+(ert-deftest beads-test-the-body-names-the-relations ()
+  "The parent and the blockers of an issue are named in its body."
   (beads-test--with-status
     (beads-test--set-issues
      (list (beads-test--issue "t-1" 1 "A claimed issue" "Test"
@@ -350,10 +381,8 @@ that and the checker must notice; otherwise the tests above prove nothing."
     (magit-refresh-buffer)
     (magit-section-show-children magit-root-section)
     (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-      ;; The heading marks, visible without unfolding anything.
-      (should (string-match-p "t-1  P1  ↑ ⊘2  A claimed issue" text))
-      (should (string-match-p "t-2  P2  ↳3  A ready issue" text))
-      ;; The body names the issues the marks stand for.
+      (should (string-match-p "^  ● t-1  P1  A claimed issue$" text))
+      (should (string-match-p "^  ○ t-2  P2  A ready issue$" text))
       (should (string-search "Parent:     t-epic  The epic" text))
       (should (string-search "Blocked by: t-b1  (open)  First blocker" text))
       (should (string-search "t-b2  (in_progress)  Second blocker" text)))))
@@ -372,18 +401,17 @@ which is the property worth pinning down."
     (magit-refresh-buffer)
     (let ((text (buffer-substring-no-properties (point-min) (point-max))))
       (should (string-search "t-1" text))
-      (should-not (string-search "⊘" text))
+      (should (string-match-p "^  ● t-1  P1  " text))
       (should-not (string-search "Blocked by:" text)))))
 
-(ert-deftest beads-test-a-relation-free-issue-is-untouched ()
-  "An issue that takes part in nothing looks exactly as it did before.
-Not `roughly as it did\=': the marks must add no separator, no column and
-no line to an issue that has no relations."
+(ert-deftest beads-test-a-relation-free-issue-is-one-plain-line ()
+  "An issue that takes part in nothing is its state, id, priority and title.
+No branch, no note and no trailing space."
   (beads-test--with-status
     (beads-test--set-issues nil (list (beads-test--issue "r-1" 2 "A ready issue")))
     (magit-refresh-buffer)
     (goto-char (point-min))
-    (should (re-search-forward "^  r-1  P2  A ready issue$" nil t))))
+    (should (re-search-forward "^  ○ r-1  P2  A ready issue$" nil t))))
 
 (ert-deftest beads-test-an-unresolved-relation-says-so ()
   "A relation whose issue bd does not return is marked unknown, not dropped."
@@ -397,12 +425,11 @@ no line to an issue that has no relations."
     (magit-refresh-buffer)
     (magit-section-show-children magit-root-section)
     (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-      (should (string-match-p "t-1  P1  ↑ ⊘1" text))
       (should (string-search "Parent:     t-gone  (unknown)" text))
       (should (string-search "Blocked by: t-vanished  (unknown)" text)))))
 
 (ert-deftest beads-test-blockers-past-the-relation-limit-are-summarized ()
-  "A long list of blockers is capped in the body and counted on the heading."
+  "A long list of blockers is capped in the body."
   (beads-test--with-status
     (let ((beads-relation-limit 2))
       (beads-test--set-issues
@@ -416,14 +443,13 @@ no line to an issue that has no relations."
       (magit-refresh-buffer)
       (magit-section-show-children magit-root-section)
       (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-        (should (string-search "⊘5" text))
         (should (string-search "Blocker 1" text))
         (should (string-search "Blocker 2" text))
         (should-not (string-search "Blocker 3" text))
         (should (string-search "…and 3 more" text))))))
 
-(ert-deftest beads-test-tree-stays-consistent-with-marks ()
-  "The marks add text to exactly the headings dot-emacs-l3y mangled.
+(ert-deftest beads-test-tree-stays-consistent-with-relations ()
+  "Relations move issues about in exactly the listing dot-emacs-l3y mangled.
 So the structural invariant has to be re-asserted with them in place,
 across refreshes whose relations change."
   (beads-test--with-status
@@ -445,8 +471,8 @@ across refreshes whose relations change."
 
 (ert-deftest beads-test-no-relations-means-no-extra-bd-call ()
   "A tracker whose listed issues have no relations pays nothing for them.
-The two calls the section has always made, and not one more: no
-`blocked\=', no `list --id=\='."
+The open issues and the ready ones, and not one more: no `blocked\=', no
+`list --id=\='."
   (beads-test--with-status
     (beads-test--set-issues
      (list (beads-test--issue "t-1" 1 "A claimed issue" "Test"))
@@ -454,8 +480,9 @@ The two calls the section has always made, and not one more: no
     (beads-test--forget-calls)
     (magit-refresh-buffer)
     (let ((calls (beads-test--calls)))
-      (should (equal calls '("list --status=in_progress --json -n 0"
-                             "ready --json -n 0"))))))
+      (should (equal calls '("list --json -n 0"
+                             "ready --json -n 0"
+                             "memories --json"))))))
 
 (ert-deftest beads-test-relations-cost-two-calls-however-many-issues ()
   "With relations the section makes two extra calls, and only two.
@@ -475,9 +502,9 @@ relation names is resolved in a single `list --id=\='."
     (beads-test--forget-calls)
     (magit-refresh-buffer)
     (let ((calls (beads-test--calls)))
-      (should (equal (length calls) 4))
-      (should (equal (nth 2 calls) "blocked --json"))
-      (should (string-prefix-p "list --id=" (nth 3 calls))))))
+      (should (equal (length calls) 5))
+      (should (equal (nth 3 calls) "blocked --json"))
+      (should (string-prefix-p "list --id=" (nth 4 calls))))))
 
 (defun beads-test--goto (id)
   "Put point on the section listing the issue ID, erroring when there is none."
@@ -611,9 +638,9 @@ asks that question rather than the mark\='s."
     (magit-section-show-children magit-root-section)
     (let ((text (buffer-substring-no-properties (point-min) (point-max))))
       ;; Each issue names the other once, and neither names itself.
-      (should (equal 1 (cl-count "Blocked by: t-b  (open)  Issue B" (split-string text "\n")
+      (should (equal 1 (cl-count "Blocked by: t-b  (in_progress)  Issue B" (split-string text "\n")
                                  :test (lambda (a b) (string-search a b)))))
-      (should (equal 1 (cl-count "Blocked by: t-a  (open)  Issue A" (split-string text "\n")
+      (should (equal 1 (cl-count "Blocked by: t-a  (in_progress)  Issue A" (split-string text "\n")
                                  :test (lambda (a b) (string-search a b))))))
     (beads-test--goto "t-a")
     (beads-goto-blocker)
@@ -708,11 +735,124 @@ be able to go missing without taking the listing with it."
     (beads-test--fail "blocked")
     (magit-refresh-buffer)
     (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-      (should (string-search "Beads issues (2)" text))
-      (should (string-search "t-1" text))
-      (should (string-search "t-2" text))
-      (should (string-search "Relations unavailable" text))
-      (should-not (string-search "⊘" text)))
+      (should (string-search "Beads (2 issues)" text))
+      (should (string-match-p "^  ● t-1  P1  " text))
+      (should (string-match-p "^  ○ t-2  P2  " text))
+      (should (string-search "Relations unavailable" text)))
+    (should (equal (beads-test--section-problems) nil))))
+
+;;;; The tree
+
+(defun beads-test--text ()
+  "Return the text of the status buffer, without its properties."
+  (buffer-substring-no-properties (point-min) (point-max)))
+
+(ert-deftest beads-test-a-blocked-bead-sits-under-its-blocker ()
+  "A bead that is neither claimed nor ready is listed, under what it waits on."
+  (beads-test--with-status
+    (beads-test--set-issues
+     nil
+     (list (beads-test--issue "t-key" 1 "Rotate the key" nil :dependents 1))
+     (list (beads-test--issue "t-move" 2 "Move the secrets" nil :dependencies 1)))
+    (beads-test--set-relations '(("t-move" "t-key")) nil)
+    (magit-refresh-buffer)
+    (let ((text (beads-test--text)))
+      (should (string-search "Issues (2)" text))
+      (should (string-match-p "^  ○ t-key +P1  Rotate the key$" text))
+      (should (string-match-p "^  └─⊘ t-move +P2  Move the secrets$" text)))
+    (should (equal (beads-test--section-problems) nil))))
+
+(ert-deftest beads-test-a-child-sits-under-its-parent ()
+  "A bead nothing is holding up is drawn under the bead it belongs to."
+  (beads-test--with-status
+    (beads-test--set-issues
+     nil
+     (list (beads-test--issue "t-epic" 1 "The epic" nil :type "epic")
+           (beads-test--issue "t-task" 2 "A task" nil :parent "t-epic")))
+    (magit-refresh-buffer)
+    (let ((text (beads-test--text)))
+      (should (string-match-p "^  ○ t-epic +P1  The epic +epic · 1 open$" text))
+      (should (string-match-p "^  └─○ t-task +P2  A task$" text)))
+    (should (equal (beads-test--section-problems) nil))))
+
+(ert-deftest beads-test-a-second-blocker-gets-a-pointer ()
+  "A bead waiting on two is drawn once, and pointed at from the other."
+  (beads-test--with-status
+    (beads-test--set-issues
+     nil
+     (list (beads-test--issue "t-a" 1 "First blocker" nil :dependents 1)
+           (beads-test--issue "t-b" 2 "Second blocker" nil :dependents 1))
+     (list (beads-test--issue "t-c" 2 "Waits on both" nil :dependencies 2)))
+    (beads-test--set-relations '(("t-c" "t-a" "t-b")) nil)
+    (magit-refresh-buffer)
+    (let ((text (beads-test--text)))
+      (should (string-match-p
+               "^  └─⊘ t-c +P2  Waits on both +also waits on b$" text))
+      (should (string-match-p "^  └─↪ t-c  shown under a$" text))
+      ;; Once as an issue: the pointer is not a second listing of it.
+      (should (equal 1 (cl-count-if (lambda (line) (string-search "⊘ t-c" line))
+                                    (split-string text "\n")))))
+    (should (equal (beads-test--section-problems) nil))
+    ;; And the pointer leads to the issue it stands for.
+    (goto-char (point-min))
+    (search-forward "↪ t-c")
+    (beads-goto-pointed)
+    (should (equal (beads--issue-at-point) "t-c"))))
+
+(ert-deftest beads-test-a-deferred-bead-says-until-when ()
+  "A bead put off is listed, with the date it comes back."
+  (beads-test--with-status
+    (beads-test--set-issues
+     nil nil
+     (list (beads-test--issue "t-later" 4 "Put off" nil :status "deferred"
+                              :defer "2027-01-15T00:00:00Z")))
+    (magit-refresh-buffer)
+    (should (string-match-p "^  ◌ t-later +P4  Put off +until 2027-01-15$"
+                            (beads-test--text)))))
+
+;;;; Memories
+
+(ert-deftest beads-test-memories-are-listed ()
+  "The notes stored with `bd remember\=' are listed by key, under the issues."
+  (beads-test--with-status
+    (beads-test--set-issues nil (list (beads-test--issue "r-1" 2 "A ready issue")))
+    (beads-test--set-memories '(("b-note" . "Second note.")
+                                ("a-note" . "First note, with\na second line.")))
+    (magit-refresh-buffer)
+    (let ((text (beads-test--text)))
+      (should (string-search "Beads (1 issue, 2 memories)" text))
+      (should (string-match-p "^  a-note  First note, with a second line\\.$" text))
+      (should (< (string-search "Issues (1)" text)
+                 (string-search "Memories (2)" text)
+                 (string-search "  a-note" text)
+                 (string-search "  b-note" text))))
+    ;; The heading reads as the other subsection's does.
+    (goto-char (point-min))
+    (search-forward "Memories (2)")
+    (should (eq (get-text-property (match-beginning 0) 'font-lock-face)
+                'magit-section-secondary-heading))
+    (should (equal (beads-test--section-problems) nil))))
+
+(ert-deftest beads-test-memories-alone-make-a-section ()
+  "A tracker with notes and no open bead still shows its notes."
+  (beads-test--with-status
+    (beads-test--set-memories '(("a-note" . "The only thing here.")))
+    (magit-refresh-buffer)
+    (let ((text (beads-test--text)))
+      (should (string-search "Beads (1 memory)" text))
+      (should-not (string-search "Issues (" text)))
+    (should (equal (beads-test--section-problems) nil))))
+
+(ert-deftest beads-test-memory-failure-keeps-the-listing ()
+  "A memory call that fails costs the notes, not the issues."
+  (beads-test--with-status
+    (beads-test--set-issues nil (list (beads-test--issue "r-1" 2 "A ready issue")))
+    (beads-test--fail "memories")
+    (magit-refresh-buffer)
+    (let ((text (beads-test--text)))
+      (should (string-search "Beads (1 issue)" text))
+      (should (string-match-p "^  ○ r-1  P2  " text))
+      (should (string-search "Memories unavailable: Error: bd memories failed" text)))
     (should (equal (beads-test--section-problems) nil))))
 
 (defun beads-test--jump-to-top (&rest _)

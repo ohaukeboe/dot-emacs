@@ -387,11 +387,30 @@ progress, in one act rather than two. Claiming a bead somebody else holds
 is a takeover, and asks first.
 
 **Beads section**:
-The Magit status section listing the in-progress and ready beads of the
+The Magit status section showing the open beads and the memories of the
 repository at `magit-toplevel`. Absent when the repository has no `.beads/`,
-and when both lists are empty. What it lists does not change with the
-relations below: a blocked bead that is neither claimed nor ready still
-appears nowhere, and is reached by following a relation to it.
+and when it has neither an open bead nor a memory.
+
+**Issue tree**:
+The `Issues` part of the Beads section: every open bead once, drawn under the
+first open bead it waits on, or else under its parent, or else at the top. A
+bead with further blockers is pointed at from under each of them rather than
+repeated.
+_Avoid_: dependency graph; a bead with two blockers still has one place in the
+tree.
+
+**Blocked**:
+Open and not claimable, because bd names an open blocker for it. The tree also
+draws as blocked an open bead that bd calls neither ready nor deferred: that it
+cannot be started is the one thing known about it.
+
+**Deferred**:
+Put off until a date with `bd defer`, and out of the ready set until then.
+
+**Memory**:
+A note stored with `bd remember`, identified by a key bd derives from its
+first words. Lives in the tracker beside the beads, not in a file.
+_Avoid_: memory file, MEMORY.md
 
 **Parent**:
 The larger bead a bead belongs to — an epic over its tasks, a task over its
@@ -406,20 +425,13 @@ rule as **Ready**, and for the same reason. A dependency on a closed bead is
 not a blocker, which falls out of asking bd rather than being decided here.
 
 **Dependent**:
-A bead that depends on this one. Counted rather than listed in the section: the
-count comes free with the listing, and the identities cost a call bd warns is
-slow on a bead many others hang off.
+A bead that depends on this one. In the issue tree it is a bead drawn
+underneath; the identities beyond that cost a call bd warns is slow on a bead
+many others hang off, so they are read only when asked for.
 _Caveat_: `bd list` and `bd ready` count only the beads joined by a `blocks`
 edge, while `bd show` also counts children — an epic of seven tasks is reported
-as having no dependents by the first two and seven by the third. The mark shows
-the listing's number; moving to a dependent asks `bd show`, so an epic's
-children stay reachable from a bead that carries no mark.
-
-**Relation mark**:
-The compact sign on a bead's heading line saying which relations it takes part
-in — `↑` for a parent, `⊘N` for N blockers, `↳N` for N dependents. The heading
-says a relation exists; unfolding the bead names the issue it points at. A bead
-with no relations carries no mark and no separator.
+as having no dependents by the first two and seven by the third. Moving to a
+dependent asks `bd show`, so an epic's children stay reachable.
 
 **Jump history**:
 Where the relation jumps of this Emacs session started, most recent first, so

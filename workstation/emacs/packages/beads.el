@@ -3,14 +3,17 @@
 
 ;;; Commentary:
 
-;; Lists the issues of the beads tracker in the Magit status buffer of the
-;; repository they belong to: what is claimed, and what is ready to claim.
-;; The database lives in .beads/ next to the worktree, so a repository
-;; without one gets no section and pays nothing for this file.
+;; Lists the open issues and the memories of the beads tracker in the Magit
+;; status buffer of the repository they belong to.  The issues are drawn as
+;; a tree -- each under the issue it waits on, or else under its parent --
+;; with a glyph for whether an issue is claimed, ready, blocked or deferred.
+;; The memories are the notes stored with `bd remember'.  The database
+;; lives in .beads/ next to the worktree, so a repository without one gets
+;; no section and pays nothing for this file.
 ;;
-;; Both lists come from `bd' itself -- `bd list --status=in_progress' and
-;; `bd ready' -- never from reading .beads/issues.jsonl.  "Ready" means
-;; open and unblocked, and resolving blockers is bd's job; a second
+;; Everything comes from `bd' itself -- `bd list', `bd ready', `bd blocked'
+;; and `bd memories' -- never from reading .beads/issues.jsonl.  "Ready"
+;; means open and unblocked, and resolving blockers is bd's job; a second
 ;; implementation here would drift from it.
 ;;
 ;; TAB unfolds an issue's description in place and RET opens the full
@@ -40,8 +43,8 @@
   "Beads issues in Magit buffers."
   :group 'magit-extensions)
 
-(defcustom beads-ready-limit 10
-  "Number of ready issues to list before summarizing the rest.
+(defcustom beads-issue-limit 40
+  "Number of rows of the issue tree to list before summarizing the rest.
 The heading always reports the full count; only the listing is capped.
 Activating the summary line lifts the cap for that buffer."
   :type 'natnum
@@ -49,8 +52,7 @@ Activating the summary line lifts the cap for that buffer."
 
 (defcustom beads-relation-limit 5
   "Number of blockers to list in an issue's body before summarizing the rest.
-The mark on the heading always reports the full count; only the listing
-is capped, as `beads-ready-limit' caps the ready listing."
+Only the listing is capped, as `beads-issue-limit' caps the tree."
   :type 'natnum
   :group 'beads)
 
@@ -67,11 +69,27 @@ is capped, as `beads-ready-limit' caps the ready listing."
   :group 'beads)
 
 (defface beads-relation '((t :inherit magit-dimmed))
-  "Face for the mark naming a parent, and for the count of dependents."
+  "Face for the note at the right edge of an issue's line."
+  :group 'beads)
+
+(defface beads-in-progress '((t :inherit success))
+  "Face for the glyph of an issue somebody has claimed."
+  :group 'beads)
+
+(defface beads-ready '((t))
+  "Face for the glyph of an issue that can be claimed now."
   :group 'beads)
 
 (defface beads-blocked '((t :inherit warning))
-  "Face for the mark of an issue something open is holding up."
+  "Face for the glyph of an issue something open is holding up."
+  :group 'beads)
+
+(defface beads-deferred '((t :inherit magit-dimmed))
+  "Face for the glyph of an issue put off until later."
+  :group 'beads)
+
+(defface beads-tree '((t :inherit magit-dimmed))
+  "Face for the branches of the issue tree."
   :group 'beads)
 
 ;;; Talking to bd
@@ -125,6 +143,27 @@ its warnings on stderr, so parsing failures are real failures."
                              :array-type 'list
                              :null-object nil
                              :false-object nil)
+        (error "bd printed unparsable JSON")))))
+
+(defun beads--memories ()
+  "Return the notes stored with `bd remember\=', as an alist of key to text.
+Ordered by key.  Return a string describing the failure instead when bd
+exits non-zero or prints something that is not the object it documents.
+bd prints one object holding the notes beside its own bookkeeping, and
+only the notes are strings."
+  (pcase-let ((`(,status ,out ,err) (beads--run "memories" "--json")))
+    (if (not (eq status 0))
+        (or (beads--failure-line err) (format "bd exited with status %s" status))
+      (condition-case nil
+          (sort (seq-keep (lambda (entry)
+                            (and (stringp (cdr entry))
+                                 (cons (symbol-name (car entry)) (cdr entry))))
+                          (json-parse-string out
+                                             :object-type 'alist
+                                             :array-type 'list
+                                             :null-object nil
+                                             :false-object nil))
+                (lambda (a b) (string< (car a) (car b))))
         (error "bd printed unparsable JSON")))))
 
 (defun beads--sort (issues)
@@ -199,43 +238,193 @@ exactly as it did before this file knew about relations."
         (blockers . ,(mapcar (lambda (id) (beads--relation-target id targets)) blockers))
         (dependent-count . ,dependents)))))
 
-(defun beads--relations (in-progress ready)
-  "Return (TABLE . FAILURE) for the issues IN-PROGRESS and READY list.
+(defun beads--relations (issues blocked)
+  "Return (TABLE . FAILURE) for ISSUES, the open issues of the tracker.
 TABLE is a hash of issue id to relation set holding only the issues that
 have relations; FAILURE is bd\='s own message when a relation call did not
-answer, and then TABLE is nil and nothing is marked.
+answer, and then TABLE is nil.  BLOCKED is the hash `beads--blocked-map\='
+returns, or nil when it was not asked for.
 
-Every call here is conditional, so a tracker whose listed issues have no
-relations asks bd for nothing beyond the two lists it already asked for.
-Ready beads are unblocked by construction, so only the claimed ones can
-need the blocked set at all."
-  (let ((listed (append in-progress ready))
-        (blocked nil)
-        (failure nil))
-    (when (seq-some (lambda (issue)
-                      (> (or (alist-get 'dependency_count issue) 0) 0))
-                    in-progress)
-      (let ((map (beads--blocked-map)))
-        (if (stringp map) (setq failure map) (setq blocked map))))
-    (if failure
-        (cons nil failure)
-      (let ((ids (seq-uniq
-                  (delq nil
-                        (append
-                         (mapcar (lambda (issue) (alist-get 'parent issue)) listed)
-                         (mapcan (lambda (issue)
-                                   (copy-sequence
-                                    (and blocked
-                                         (gethash (alist-get 'id issue) blocked))))
-                                 listed))))))
-        (let ((targets (and ids (beads--resolve-targets ids))))
-          (if (stringp targets)
-              (cons nil targets)
-            (let ((table (make-hash-table :test #'equal)))
-              (dolist (issue listed)
-                (when-let* ((set (beads--relation-set issue blocked targets)))
-                  (puthash (alist-get 'id issue) set table)))
-              (cons table nil))))))))
+Nearly every id a relation names is one of ISSUES, which already carry
+what a relation target needs.  Only an id the listing does not hold --
+the closed parent of an open child -- costs a call, and all of those
+cost one between them."
+  (let ((targets (make-hash-table :test #'equal)))
+    (dolist (issue issues)
+      (puthash (alist-get 'id issue) (beads--relation-target-of issue) targets))
+    (let* ((named (seq-uniq
+                   (delq nil
+                         (append
+                          (mapcar (lambda (issue) (alist-get 'parent issue)) issues)
+                          (mapcan (lambda (issue)
+                                    (copy-sequence
+                                     (and blocked
+                                          (gethash (alist-get 'id issue) blocked))))
+                                  issues)))))
+           (missing (seq-remove (lambda (id) (gethash id targets)) named))
+           (resolved (and missing (beads--resolve-targets missing))))
+      (if (stringp resolved)
+          (cons nil resolved)
+        (when resolved
+          (maphash (lambda (id target) (puthash id target targets)) resolved))
+        (let ((table (make-hash-table :test #'equal)))
+          (dolist (issue issues)
+            (when-let* ((set (beads--relation-set issue blocked targets)))
+              (puthash (alist-get 'id issue) set table)))
+          (cons table nil))))))
+
+;;; The tree
+
+(defconst beads--states
+  '((in-progress "●" beads-in-progress "in progress")
+    (ready "○" beads-ready "ready")
+    (blocked "⊘" beads-blocked "blocked")
+    (deferred "◌" beads-deferred "deferred"))
+  "The states an open issue is drawn in: glyph, face and name of each.
+In the order the tree lists them, so what is being worked on comes first
+and what can be started comes next.")
+
+(defun beads--state (issue ready blocked)
+  "Return the state ISSUE is drawn in, a key of `beads--states\='.
+READY is a hash of the ids `bd ready\=' printed and BLOCKED the hash
+`beads--blocked-map\=' returns, or nil.  Both are bd\='s answers: this
+function only reads them off.  An open issue that bd calls neither ready
+nor deferred is drawn as blocked even when no blocker is known, because
+\"cannot be started\" is the one thing certain about it."
+  (let ((id (alist-get 'id issue))
+        (status (alist-get 'status issue)))
+    (cond ((equal status "in_progress") 'in-progress)
+          ((gethash id ready) 'ready)
+          ((and blocked (gethash id blocked)) 'blocked)
+          ((or (equal status "deferred") (alist-get 'defer_until issue)) 'deferred)
+          (t 'blocked))))
+
+(defun beads--sort-by-state (issues states)
+  "Return ISSUES ordered by their state in STATES, then as `beads--sort\='."
+  (let ((rank (lambda (issue)
+                (seq-position (mapcar #'car beads--states)
+                              (gethash (alist-get 'id issue) states)))))
+    ;; `sort\=' is stable, so the priority order survives within a state.
+    (sort (beads--sort issues)
+          (lambda (a b) (< (funcall rank a) (funcall rank b))))))
+
+(defun beads--short-id (id)
+  "Return ID without the tracker\='s prefix, for where the full one is noise."
+  (replace-regexp-in-string "\\`.*-" "" id))
+
+(defun beads--row-note (issue extra children)
+  "Return what the right edge of ISSUE\='s line says, or nil.
+EXTRA is the ids of the blockers the tree does not draw ISSUE under and
+CHILDREN the number of open issues naming it as their parent."
+  (let ((parts nil))
+    (when (equal (alist-get 'issue_type issue) "epic")
+      (push (propertize (if (> children 0) (format "epic · %d open" children) "epic")
+                        'font-lock-face 'beads-relation)
+            parts))
+    (when-let* ((until (alist-get 'defer_until issue)))
+      (push (propertize (format "until %s"
+                                (substring until 0 (min 10 (length until))))
+                        'font-lock-face 'beads-relation)
+            parts))
+    (when extra
+      (push (propertize (format "also waits on %s"
+                                (mapconcat #'beads--short-id extra " "))
+                        'font-lock-face 'beads-blocked)
+            parts))
+    (and parts
+         (mapconcat #'identity (nreverse parts)
+                    (propertize " · " 'font-lock-face 'beads-relation)))))
+
+(defun beads--tree (issues states blocked)
+  "Return the rows of the tree drawing ISSUES, in the order they are listed.
+STATES is a hash of issue id to state and BLOCKED the hash
+`beads--blocked-map\=' returns, or nil.
+
+An issue is drawn under the first open issue it waits on, or else under
+its parent, or else at the top: what holds it up says more about when it
+can be started than what it belongs to.  It is drawn once.  Under every
+further blocker a pointer row names it, so that a blocker shows everything
+waiting on it without the issue appearing twice.
+
+A row is a plist.  An issue row holds :issue, :state, :prefix -- the
+branch drawn in front of it -- and :note; a pointer row holds :pointer,
+the issue it stands for, :under, the id that issue is drawn under, and
+:prefix."
+  (let ((listed (make-hash-table :test #'equal))
+        (under (make-hash-table :test #'equal))
+        (extra (make-hash-table :test #'equal))
+        (children (make-hash-table :test #'equal))
+        (pointers (make-hash-table :test #'equal))
+        (parented (make-hash-table :test #'equal))
+        (ordered (beads--sort-by-state issues states))
+        (rows nil))
+    (dolist (issue issues)
+      (puthash (alist-get 'id issue) issue listed))
+    (dolist (issue ordered)
+      (let* ((id (alist-get 'id issue))
+             (parent (alist-get 'parent issue))
+             (blockers (seq-filter (lambda (blocker)
+                                     (and (gethash blocker listed)
+                                          (not (equal blocker id))))
+                                   (and blocked (gethash id blocked)))))
+        (when parent
+          (puthash parent (1+ (gethash parent parented 0)) parented))
+        (cond (blockers
+               (puthash id (car blockers) under)
+               (puthash id (cdr blockers) extra))
+              ((and parent (gethash parent listed) (not (equal parent id)))
+               (puthash id parent under)))))
+    ;; bd refuses a dependency cycle, but a parent that waits on its own
+    ;; child is not one to it.  An issue that is its own ancestor here goes
+    ;; back to the top, where it can be drawn.
+    (dolist (issue ordered)
+      (let* ((id (alist-get 'id issue))
+             (at (gethash id under))
+             (seen nil))
+        (while (and at (not (equal at id)) (not (member at seen)))
+          (push at seen)
+          (setq at (gethash at under)))
+        (when (equal at id)
+          (remhash id under)
+          (remhash id extra))))
+    (dolist (issue ordered)
+      (let ((id (alist-get 'id issue)))
+        (when-let* ((place (gethash id under)))
+          (puthash place (append (gethash place children) (list issue)) children)
+          (dolist (other (gethash id extra))
+            (puthash other (append (gethash other pointers) (list issue))
+                     pointers)))))
+    (cl-labels
+        ((row (issue prefix)
+           (let ((id (alist-get 'id issue)))
+             (list :issue issue
+                   :state (gethash id states)
+                   :prefix prefix
+                   :note (beads--row-note issue (gethash id extra)
+                                          (gethash id parented 0)))))
+         (walk (id stem)
+           (let* ((below (append
+                          (mapcar (lambda (issue) (cons 'issue issue))
+                                  (gethash id children))
+                          (mapcar (lambda (issue) (cons 'pointer issue))
+                                  (gethash id pointers))))
+                  (left (length below)))
+             (pcase-dolist (`(,kind . ,issue) below)
+               (setq left (1- left))
+               (let ((prefix (concat stem (if (= left 0) "└─" "├─")))
+                     (child (alist-get 'id issue)))
+                 (if (eq kind 'pointer)
+                     (push (list :pointer issue
+                                 :under (gethash child under)
+                                 :prefix prefix)
+                           rows)
+                   (push (row issue prefix) rows)
+                   (walk child (concat stem (if (= left 0) "  " "│ ")))))))))
+      (dolist (issue ordered)
+        (unless (gethash (alist-get 'id issue) under)
+          (push (row issue "") rows)
+          (walk (alist-get 'id issue) ""))))
+    (nreverse rows)))
 
 ;;; Formatting
 
@@ -259,51 +448,66 @@ the buffer."
     (1 'beads-high)
     ((or 3 4) 'beads-low)))
 
-(defun beads--relation-marks (relations)
-  "Return the marks summarizing RELATIONS, or the empty string.
-The empty string is the point of this function: an issue that takes part
-in nothing must come out of `beads--format-issue' exactly as it did
-before the file knew about relations, separator included."
-  (let ((parts nil))
-    (when (alist-get 'parent relations)
-      (push (propertize "↑" 'font-lock-face 'beads-relation) parts))
-    (when-let* ((blockers (alist-get 'blockers relations)))
-      (push (propertize (format "⊘%d" (length blockers))
-                        'font-lock-face 'beads-blocked)
-            parts))
-    ;; The count bd puts in the listing, which is the issues that depend on
-    ;; this one through a `blocks' edge.  Its children are not in it: only
-    ;; `bd show' counts those, and one call per issue is not a refresh.
-    (let ((dependents (or (alist-get 'dependent-count relations) 0)))
-      (when (> dependents 0)
-        (push (propertize (format "↳%d" dependents)
-                          'font-lock-face 'beads-relation)
-              parts)))
-    (if parts (concat (string-join (nreverse parts) " ") "  ") "")))
+(defun beads--row-head (row)
+  "Return the start of ROW\='s line: its branch, its state and its id."
+  (pcase-let ((`(,glyph ,face ,_) (alist-get (plist-get row :state) beads--states)))
+    (concat "  "
+            (propertize (plist-get row :prefix) 'font-lock-face 'beads-tree)
+            (propertize glyph 'font-lock-face face)
+            " "
+            (propertize (alist-get 'id (plist-get row :issue))
+                        'font-lock-face 'magit-hash))))
 
-(defun beads--format-issue (issue indent &optional relations)
-  "Return the one-line listing of ISSUE, prefixed by INDENT spaces.
-RELATIONS, when the issue has any, is marked between its priority and
-its title and is counted against the width the title is truncated to."
-  (let* ((id (alist-get 'id issue))
+(defun beads--format-issue (row column)
+  "Return the one-line listing of the issue ROW draws.
+COLUMN is where the priority starts, the same for every row so that the
+priorities and titles line up however deep a row sits in the tree.  The
+note, when the row has one, is set against the right edge and is counted
+against the width the title is truncated to."
+  (let* ((issue (plist-get row :issue))
          (priority (alist-get 'priority issue))
-         (marks (beads--relation-marks relations))
-         (prefix (format "%s%s  %s  %s"
-                         (make-string indent ?\s)
-                         id
-                         (if priority (format "P%d" priority) "P?")
-                         marks))
-         (title (or (alist-get 'title issue) "")))
-    (concat (make-string indent ?\s)
-            (propertize id 'font-lock-face 'magit-hash)
-            "  "
-            (propertize (if priority (format "P%d" priority) "P?")
-                        'font-lock-face (beads--priority-face priority))
-            "  "
-            marks
-            (truncate-string-to-width title (max 20 (- (beads--width)
-                                                       (string-width prefix)))
-                                      nil nil t))))
+         (note (plist-get row :note))
+         (head (beads--row-head row))
+         (room (- (beads--width) column 4
+                  (if note (+ 2 (string-width note)) 0)))
+         (line (concat head
+                       (make-string (max 2 (- column (string-width head))) ?\s)
+                       (propertize (if priority (format "P%d" priority) "P?")
+                                   'font-lock-face (beads--priority-face priority))
+                       "  "
+                       (truncate-string-to-width (or (alist-get 'title issue) "")
+                                                 (max 20 room) nil nil t))))
+    (if note
+        (concat line
+                (make-string (max 2 (- (beads--width)
+                                       (string-width line)
+                                       (string-width note)))
+                             ?\s)
+                note)
+      line)))
+
+(defun beads--format-pointer (row)
+  "Return the line of the pointer ROW: the issue it stands for, and where it is."
+  (concat "  "
+          (propertize (plist-get row :prefix) 'font-lock-face 'beads-tree)
+          (propertize (format "↪ %s  shown under %s"
+                              (alist-get 'id (plist-get row :pointer))
+                              (beads--short-id (plist-get row :under)))
+                      'font-lock-face 'magit-dimmed)))
+
+(defun beads--legend ()
+  "Return the line saying what the glyphs and the nesting of the tree mean."
+  (truncate-string-to-width
+   (concat "  "
+           (mapconcat (pcase-lambda (`(,_ ,glyph ,face ,name))
+                        (concat (propertize glyph 'font-lock-face face)
+                                (propertize (concat " " name)
+                                            'font-lock-face 'magit-dimmed)))
+                      beads--states
+                      "   ")
+           (propertize "        nested = waits on the issue above"
+                       'font-lock-face 'magit-dimmed))
+   (beads--width) nil nil t))
 
 (defun beads--format-relation-target (target &optional with-status)
   "Return TARGET as a line naming the issue it points at.
@@ -343,6 +547,11 @@ relation is real, and hiding it would say the issue has none."
 (defclass beads-issue-section (magit-section)
   ((keymap :initform 'beads-issue-section-map)))
 
+(defclass beads-pointer-section (magit-section)
+  ((keymap :initform 'beads-pointer-section-map)))
+
+(defclass beads-memory-section (magit-section) ())
+
 (defclass beads-more-section (magit-section)
   ((keymap :initform 'beads-more-section-map)))
 
@@ -350,12 +559,16 @@ relation is real, and hiding it would say the issue has none."
   :doc "Keymap for the section of a single beads issue."
   "<remap> <magit-visit-thing>" #'beads-show-at-point)
 
-(defvar-keymap beads-more-section-map
-  :doc "Keymap for the line summarizing the ready issues that are not listed."
-  "<remap> <magit-visit-thing>" #'beads-list-all-ready)
+(defvar-keymap beads-pointer-section-map
+  :doc "Keymap for the row pointing at an issue drawn elsewhere in the tree."
+  "<remap> <magit-visit-thing>" #'beads-goto-pointed)
 
-(defvar-local beads--ready-limit-lifted nil
-  "Whether this buffer lists every ready issue, ignoring `beads-ready-limit'.")
+(defvar-keymap beads-more-section-map
+  :doc "Keymap for the line summarizing the issues that are not listed."
+  "<remap> <magit-visit-thing>" #'beads-list-all-issues)
+
+(defvar-local beads--limit-lifted nil
+  "Whether this buffer lists every issue, ignoring `beads-issue-limit\='.")
 
 (defvar-local beads--relation-table nil
   "Hash of issue id to relation set for the issues this buffer lists.
@@ -398,82 +611,166 @@ them.  Nothing is inserted for a relation the issue does not have."
                   (propertize (format "…and %d more\n" hidden)
                               'font-lock-face 'magit-dimmed)))))))
 
-(defun beads--insert-issue (issue)
-  "Insert ISSUE as a foldable section, its description in the body."
-  (let ((relations (beads--relations-at (alist-get 'id issue))))
+(defun beads--insert-issue (row column)
+  "Insert the issue ROW draws as a foldable section, its description in the body.
+COLUMN is passed on to `beads--format-issue\='.  The sections of the tree
+are siblings however deep their rows sit: an issue starts folded, and a
+child inside a folded parent would be hidden with its description."
+  (let* ((issue (plist-get row :issue))
+         (relations (beads--relations-at (alist-get 'id issue)))
+         (indent (+ 4 (string-width (plist-get row :prefix)))))
     (magit-insert-section (beads-issue-section (alist-get 'id issue) t)
-      (magit-insert-heading (beads--format-issue issue 2 relations))
+      (magit-insert-heading (beads--format-issue row column))
       (let ((assignee (alist-get 'assignee issue)))
         (unless (beads--self-p assignee)
-          (insert (propertize (format "    Assignee: %s\n" (or assignee "nobody"))
+          (insert (make-string indent ?\s)
+                  (propertize (format "Assignee: %s\n" (or assignee "nobody"))
                               'font-lock-face 'magit-dimmed))))
-      (beads--insert-relations relations 4)
+      (beads--insert-relations relations indent)
       (insert (beads--fill (or (alist-get 'description issue) "No description.")
-                           4)))))
+                           indent)))))
 
-(defun beads--insert-group (ident heading issues limit)
-  "Insert ISSUES under HEADING as a subsection identified by IDENT.
-List at most LIMIT of them, or all of them when LIMIT is nil, and
-summarize the rest on a line of its own.  Insert nothing when ISSUES is
+(defun beads--insert-tree (rows limit)
+  "Insert ROWS, the tree of the open issues, as the `Issues\=' subsection.
+List at most LIMIT rows, or all of them when LIMIT is nil, and summarize
+the issues left out on a line of its own.  Insert nothing when ROWS is
 empty: an empty heading is permanent furniture for a passing fact."
-  (when issues
-    (let* ((shown (if (and limit (> (length issues) limit))
-                      (take limit issues)
-                    issues))
-           (hidden (- (length issues) (length shown))))
-      (magit-insert-section (beads-group-section ident)
+  (when rows
+    (let* ((issue-row-p (lambda (row) (plist-get row :issue)))
+           (shown (if (and limit (> (length rows) limit)) (take limit rows) rows))
+           (hidden (- (seq-count issue-row-p rows) (seq-count issue-row-p shown)))
+           (column (+ 2 (apply #'max
+                               (mapcar (lambda (row)
+                                         (string-width (beads--row-head row)))
+                                       (seq-filter issue-row-p rows))))))
+      (magit-insert-section (beads-group-section 'issues)
         (magit-insert-heading
-          (propertize (format "%s (%d)" heading (length issues))
+          (propertize (format "Issues (%d)" (seq-count issue-row-p rows))
                       'font-lock-face 'magit-section-secondary-heading))
-        (mapc #'beads--insert-issue shown)
+        (insert (beads--legend) "\n")
+        (dolist (row shown)
+          (if (plist-get row :issue)
+              (beads--insert-issue row column)
+            (magit-insert-section (beads-pointer-section
+                                   (alist-get 'id (plist-get row :pointer)))
+              (insert (beads--format-pointer row) "\n"))))
         (when (> hidden 0)
           (magit-insert-section (beads-more-section hidden)
             (insert (propertize (format "  …and %d more\n" hidden)
                                 'font-lock-face 'magit-dimmed))))))))
 
+(defconst beads--memory-key-width 34
+  "Widest a memory\='s key is listed before it is cut short.
+bd derives the key from the first words of the note, so an uncut key
+would leave no room for the note itself.")
+
+(defun beads--insert-memories (memories)
+  "Insert MEMORIES, an alist of key to text, as the `Memories\=' subsection.
+Each is a foldable section: its key and the start of its text on the
+heading, the whole text in the body.  Insert nothing when MEMORIES is
+empty."
+  (when memories
+    (let ((width (min beads--memory-key-width
+                      (apply #'max (mapcar (lambda (memory)
+                                             (string-width (car memory)))
+                                           memories)))))
+      (magit-insert-section (beads-group-section 'memories)
+        (magit-insert-heading
+          (propertize (format "Memories (%d)" (length memories))
+                      'font-lock-face 'magit-section-secondary-heading))
+        (pcase-dolist (`(,key . ,text) memories)
+          (magit-insert-section (beads-memory-section key t)
+            (magit-insert-heading
+              (concat "  "
+                      (propertize (truncate-string-to-width key width nil ?\s t)
+                                  'font-lock-face 'magit-hash)
+                      "  "
+                      (truncate-string-to-width
+                       (string-join (split-string text) " ")
+                       (max 20 (- (beads--width) width 4)) nil nil t)))
+            (insert (beads--fill text 4))))))))
+
+(defun beads--count (number singular plural)
+  "Return NUMBER with SINGULAR or PLURAL after it, as fits."
+  (format "%d %s" number (if (= number 1) singular plural)))
+
 ;;;###autoload
 (defun beads-insert-issues ()
-  "Insert a section listing the beads issues of the current repository.
-Meant for `magit-status-sections-hook'.  A repository whose tracker is
-empty of claimed and ready work gets no section at all."
+  "Insert a section listing the beads issues and memories of the repository.
+Meant for `magit-status-sections-hook\='.  A repository whose tracker
+holds neither an open issue nor a memory gets no section at all."
   (when-let* ((default-directory (beads-toplevel)))
-    (let ((in-progress (beads--issues "list" "--status=in_progress" "--json"
-                                      "-n" "0"))
-          (ready (beads--issues "ready" "--json" "-n" "0")))
+    (let ((issues (beads--issues "list" "--json" "-n" "0"))
+          (ready (beads--issues "ready" "--json" "-n" "0"))
+          (memories (beads--memories)))
       (cond
-       ((or (stringp in-progress) (stringp ready))
+       ((or (stringp issues) (stringp ready))
         ;; bd ran and failed.  Say so, rather than looking like zero issues.
         (magit-insert-section (beads-issues-section 'beads)
           (insert (propertize
-                   (format "Beads issues: %s\n\n"
-                           (if (stringp in-progress) in-progress ready))
+                   (format "Beads: %s\n\n" (if (stringp issues) issues ready))
                    'font-lock-face 'error))))
-       ((or in-progress ready)
-        ;; A relation call that fails costs the marks, never the listing: the
-        ;; issues are what the section is for, and their relations are a
+       ((or issues (consp memories))
+        ;; A relation call that fails costs the nesting, never the listing:
+        ;; the issues are what the section is for, and where they hang is a
         ;; garnish that has to be able to go missing.
-        (pcase-let ((`(,table . ,failure) (beads--relations in-progress ready)))
-          (setq beads--relation-table table)
-          (magit-insert-section (beads-issues-section 'beads t)
-            (magit-insert-heading
-              (format "Beads issues (%d)"
-                      (+ (length in-progress) (length ready))))
-            (when failure
-              (insert (propertize (format "  Relations unavailable: %s\n" failure)
-                                  'font-lock-face 'magit-dimmed)))
-            (beads--insert-group 'in-progress "In progress"
-                                 (beads--sort in-progress) nil)
-            (beads--insert-group 'ready "Ready"
-                                 (beads--sort ready)
-                                 (and (not beads--ready-limit-lifted)
-                                      beads-ready-limit))
-            (insert "\n"))))))))
+        (let* ((ready-ids (make-hash-table :test #'equal))
+               (blocked (and (seq-some (lambda (issue)
+                                         (> (or (alist-get 'dependency_count issue) 0)
+                                            0))
+                                       issues)
+                             (beads--blocked-map)))
+               (failure (and (stringp blocked) blocked))
+               (blocked (and (not failure) blocked))
+               (states (make-hash-table :test #'equal)))
+          (dolist (issue ready)
+            (puthash (alist-get 'id issue) t ready-ids))
+          (dolist (issue issues)
+            (puthash (alist-get 'id issue)
+                     (beads--state issue ready-ids blocked)
+                     states))
+          (pcase-let ((`(,table . ,unresolved)
+                       (if failure (list nil) (beads--relations issues blocked))))
+            (setq beads--relation-table table)
+            (magit-insert-section (beads-issues-section 'beads t)
+              (magit-insert-heading
+                (format "Beads (%s)"
+                        (string-join
+                         (delq nil
+                               (list (and issues
+                                          (beads--count (length issues)
+                                                        "issue" "issues"))
+                                     (and (consp memories)
+                                          (beads--count (length memories)
+                                                        "memory" "memories"))))
+                         ", ")))
+              (when-let* ((failure (or failure unresolved)))
+                (insert (propertize (format "  Relations unavailable: %s\n" failure)
+                                    'font-lock-face 'magit-dimmed)))
+              (beads--insert-tree (beads--tree issues states blocked)
+                                  (and (not beads--limit-lifted)
+                                       beads-issue-limit))
+              ;; The same bargain as for the relations: notes that cannot be
+              ;; read are reported, and take nothing else with them.
+              (if (stringp memories)
+                  (insert (propertize (format "  Memories unavailable: %s\n" memories)
+                                      'font-lock-face 'magit-dimmed))
+                (beads--insert-memories memories))
+              (insert "\n")))))))))
 
-(defun beads-list-all-ready ()
-  "List every ready issue in this buffer, ignoring `beads-ready-limit'."
+(defun beads-list-all-issues ()
+  "List every issue in this buffer, ignoring `beads-issue-limit\='."
   (interactive)
-  (setq beads--ready-limit-lifted t)
+  (setq beads--limit-lifted t)
   (magit-refresh-buffer))
+
+(defun beads-goto-pointed ()
+  "Move to the issue the pointer row at point stands for."
+  (interactive)
+  (let ((section (magit-current-section)))
+    (unless (cl-typep section 'beads-pointer-section)
+      (user-error "No pointer row at point"))
+    (beads--goto `((id . ,(oref section value))))))
 
 ;;; Showing one issue
 

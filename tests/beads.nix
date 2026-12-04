@@ -5,8 +5,9 @@
 # Run it after any change to beads.el or beads-test.el.  The suite guards two
 # things Nix evaluation cannot see: the structural invariant of the Magit
 # section tree (dot-emacs-l3y, a refresh whose insertion point was moved came
-# back with sections whose end preceded their start), and the relation marks
-# and navigation added for dot-emacs-9ym.
+# back with sections whose end preceded their start), the relations and the
+# navigation along them added for dot-emacs-9ym, and the issue tree and the
+# memories of dot-emacs-wq7.
 #
 # The tests supply their own `bd' -- a shell script on PATH that cats fixture
 # files -- so the build needs neither the real tracker nor a database.  They do

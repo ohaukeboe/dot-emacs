@@ -1577,14 +1577,17 @@ HTML.  Paragraphs elsewhere keep their spacing.
 
 ** Beads
 
-Lists the issues of the [[https://github.com/steveyegge/beads][beads]] tracker in the Magit status buffer of the
-repository they belong to: an =In progress= subsection (every assignee,
-uncapped -- an issue an agent is working on is exactly what should be
-visible) and a =Ready= subsection, capped at =beads-ready-limit=.  =TAB=
-unfolds an issue's description in place, =RET= opens the full =bd show=
-output.  Both lists come from =bd= itself, because /ready/ means open and
-unblocked, and resolving blockers is the tracker's job rather than this
-config's.
+Lists the open issues and the memories of the [[https://github.com/steveyegge/beads][beads]] tracker in the Magit
+status buffer of the repository they belong to.  =Issues= draws every open
+issue as a tree: an issue sits under the first open issue it waits on, or
+else under its parent, so a chain of blockers and the tasks of an epic read
+as shape rather than as ids to match up.  A glyph before the id gives the
+state -- =●= in progress, =○= ready, =⊘= blocked, =◌= deferred -- and the
+tree is capped at =beads-issue-limit= rows.  =Memories= lists the notes
+stored with =bd remember= by key.  =TAB= unfolds an issue's description or
+a memory's text in place, =RET= opens the full =bd show= output.  Which
+issues are ready and which are blocked by what come from =bd= itself,
+because resolving blockers is the tracker's job rather than this config's.
 
 =#= opens a transient acting on the issue at point -- claim, close with a
 reason, comment, assign, set priority -- or on every issue the region
@@ -1593,16 +1596,18 @@ captures a new issue.  Prose is written in a buffer with =C-c C-c= to send
 and =C-c C-k= to abort, rather than in the minibuffer: close reasons here
 run to a couple of sentences.
 
-Each issue's heading also says what it takes part in: =↑= for a parent,
-=⊘N= for the N open issues blocking it, =↳N= for the N issues depending on
-it.  Unfolding the issue names them.  The same transient moves along those
-relations -- =p= to the parent, =b= to a blocker, =d= to a dependent, =B=
-back the way you came -- and greys out the ones the issue at point has no
-relation for rather than hiding them.  Nothing is bound outside the
-transient, because =p= and =b= are Magit's.  An issue with no relations
-looks exactly as it did before, and costs no extra =bd= call: the section
-asks =bd blocked= only when a claimed issue has dependencies at all, and
-resolves every id a relation names in a single =bd list --id=...=.
+An issue that waits on several is drawn once, under the first of them.
+The right edge of its line names the others, and under each of those a =↪=
+row points at it; =RET= there moves to it.  The right edge also says how
+many open children an epic has and until when a deferred issue is put off.
+Unfolding an issue names its parent and its blockers.  The same transient
+moves along those relations -- =p= to the parent, =b= to a blocker, =d= to
+a dependent, =B= back the way you came -- and greys out the ones the issue
+at point has no relation for rather than hiding them.  Nothing is bound
+outside the transient, because =p= and =b= are Magit's.  A refresh costs
+three =bd= calls -- the open issues, the ready ones and the memories --
+plus =bd blocked= only when some issue has a dependency at all, and one
+=bd list --id=...= only when a relation names an issue that is not open.
 
 The transient also hands an issue to the project's Claude Code session.
 =i= pastes =Beads issue <id>: = into the session's input without submitting
