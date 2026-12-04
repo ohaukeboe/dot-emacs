@@ -406,6 +406,8 @@ cannot be started is the one thing known about it.
 
 **Deferred**:
 Put off until a date with `bd defer`, and out of the ready set until then.
+Read off bd's own `deferred` status or `defer_until` field, never worked out
+from the date.
 
 **Memory**:
 A note stored with `bd remember`, identified by a key bd derives from its

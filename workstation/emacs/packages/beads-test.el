@@ -388,7 +388,7 @@ that and the checker must notice; otherwise the tests above prove nothing."
       (should (string-search "t-b2  (in_progress)  Second blocker" text)))))
 
 (ert-deftest beads-test-a-closed-dependency-is-not-a-blocker ()
-  "An issue whose dependencies are all closed carries no blocked mark.
+  "An issue whose dependencies are all closed is not drawn as blocked.
 bd leaves such an issue out of `bd blocked\=', and this file asks bd
 rather than deciding for itself, so there is nothing here to get wrong --
 which is the property worth pinning down."
@@ -596,9 +596,9 @@ blocker; the epic and the blocker are ready and each has one dependent."
 (ert-deftest beads-test-goto-dependent-reaches-uncounted-children ()
   "An epic\='s children are reachable even though the listing counts none.
 `bd list\=' and `bd ready\=' count only `blocks\=' dependents, so an epic of
-seven tasks arrives with `dependent_count\=' zero and carries no mark.
+seven tasks arrives with `dependent_count\=' zero.
 `bd show --include-dependents\=' counts the children too, and the command
-asks that question rather than the mark\='s."
+asks that question rather than the listing\='s."
   (beads-test--with-related
     (beads-test--set-show
      (list (json-serialize
@@ -609,14 +609,12 @@ asks that question rather than the mark\='s."
                               (title . "The child")
                               (status . "in_progress")
                               (dependency_type . "parent-child"))])))))
-    ;; The epic is listed with nothing depending on it, so it has no mark.
+    ;; The epic is listed with nothing depending on it.
     (beads-test--set-issues
      (list (beads-test--issue "t-child" 2 "The child" "Test" :parent "t-epic"))
      (list (beads-test--issue "t-epic" 1 "The epic")))
     (beads-test--set-relations nil (list (beads-test--issue "t-epic" 1 "The epic")))
     (magit-refresh-buffer)
-    (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-      (should-not (string-search "↳" text)))
     (beads-test--goto "t-epic")
     (should-not (beads--has-dependents-p))
     ;; And the child is still reachable.
@@ -725,7 +723,7 @@ make the menu a different shape for every issue."
                     (flatten-tree (transient-get-suffix 'beads-dispatch key)))))))
 
 (ert-deftest beads-test-relation-failure-keeps-the-listing ()
-  "A relation call that fails costs the marks, not the issues.
+  "A relation call that fails costs the nesting, not the issues.
 The section is for the issues; their relations are a garnish that has to
 be able to go missing without taking the listing with it."
   (beads-test--with-status
@@ -841,6 +839,25 @@ be able to go missing without taking the listing with it."
     (let ((text (beads-test--text)))
       (should (string-search "Beads (1 memory)" text))
       (should-not (string-search "Issues (" text)))
+    (should (equal (beads-test--section-problems) nil))))
+
+(ert-deftest beads-test-a-memory-keeps-its-lines ()
+  "Unfolded, a note reads as it was written: its line breaks are its own."
+  (beads-test--with-status
+    (beads-test--set-memories
+     '(("a-note" . "Steps to update:\n- run the first command\n- run the second")))
+    (magit-refresh-buffer)
+    (should (string-search
+             "    Steps to update:\n    - run the first command\n    - run the second\n"
+             (beads-test--text)))))
+
+(ert-deftest beads-test-memory-failure-alone-says-so ()
+  "With no open bead, notes that cannot be read are still reported."
+  (beads-test--with-status
+    (beads-test--fail "memories")
+    (magit-refresh-buffer)
+    (should (string-search "Memories unavailable: Error: bd memories failed"
+                           (beads-test--text)))
     (should (equal (beads-test--section-problems) nil))))
 
 (ert-deftest beads-test-memory-failure-keeps-the-listing ()

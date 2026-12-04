@@ -392,8 +392,14 @@ the issue it stands for, :under, the id that issue is drawn under, and
         (when-let* ((place (gethash id under)))
           (puthash place (append (gethash place children) (list issue)) children)
           (dolist (other (gethash id extra))
-            (puthash other (append (gethash other pointers) (list issue))
-                     pointers)))))
+            ;; A blocker drawn below the issue itself would point at it from
+            ;; inside its own subtree, which says nothing.
+            (unless (let ((at other))
+                      (while (and at (not (equal at id)))
+                        (setq at (gethash at under)))
+                      at)
+              (puthash other (append (gethash other pointers) (list issue))
+                       pointers))))))
     (cl-labels
         ((row (issue prefix)
            (let ((id (alist-get 'id issue)))
@@ -573,8 +579,8 @@ relation is real, and hiding it would say the issue has none."
 (defvar-local beads--relation-table nil
   "Hash of issue id to relation set for the issues this buffer lists.
 Rebuilt from scratch on every refresh rather than merged, so an issue
-whose last blocker was closed loses its mark instead of keeping a stale
-one.  Held here rather than in the section object because the section's
+whose last blocker was closed loses the relation instead of keeping a
+stale one.  Held here rather than in the section object because the section's
 value is the issue id, and every command in this file reads it as one.")
 
 (defun beads--relations-at (id)
@@ -586,9 +592,8 @@ value is the issue id, and every command in this file reads it as one.")
 
 (defun beads--insert-relations (relations indent)
   "Insert the relation lines of RELATIONS, indented by INDENT spaces.
-The marks on the heading say that a relation exists; these lines say
-which issue it points at, in the shape of the `Assignee:' line above
-them.  Nothing is inserted for a relation the issue does not have."
+The tree shows where an issue hangs; these lines name every issue it is
+related to, in the shape of the `Assignee:' line above them.  Nothing is inserted for a relation the issue does not have."
   (let ((pad (make-string indent ?\s))
         (gap (make-string beads--relation-label-width ?\s)))
     (when-let* ((parent (alist-get 'parent relations)))
@@ -667,8 +672,9 @@ would leave no room for the note itself.")
 (defun beads--insert-memories (memories)
   "Insert MEMORIES, an alist of key to text, as the `Memories\=' subsection.
 Each is a foldable section: its key and the start of its text on the
-heading, the whole text in the body.  Insert nothing when MEMORIES is
-empty."
+heading, the whole text in the body.  The body is filled a line at a
+time, so a note keeps the line breaks and the lists it was written with.
+Insert nothing when MEMORIES is empty."
   (when memories
     (let ((width (min beads--memory-key-width
                       (apply #'max (mapcar (lambda (memory)
@@ -688,7 +694,8 @@ empty."
                       (truncate-string-to-width
                        (string-join (split-string text) " ")
                        (max 20 (- (beads--width) width 4)) nil nil t)))
-            (insert (beads--fill text 4))))))))
+            (dolist (line (split-string text "\n"))
+              (insert (if (string-blank-p line) "\n" (beads--fill line 4))))))))))
 
 (defun beads--count (number singular plural)
   "Return NUMBER with SINGULAR or PLURAL after it, as fits."
@@ -710,7 +717,7 @@ holds neither an open issue nor a memory gets no section at all."
           (insert (propertize
                    (format "Beads: %s\n\n" (if (stringp issues) issues ready))
                    'font-lock-face 'error))))
-       ((or issues (consp memories))
+       ((or issues memories)
         ;; A relation call that fails costs the nesting, never the listing:
         ;; the issues are what the section is for, and where they hang is a
         ;; garnish that has to be able to go missing.
@@ -734,16 +741,16 @@ holds neither an open issue nor a memory gets no section at all."
             (setq beads--relation-table table)
             (magit-insert-section (beads-issues-section 'beads t)
               (magit-insert-heading
-                (format "Beads (%s)"
-                        (string-join
-                         (delq nil
-                               (list (and issues
-                                          (beads--count (length issues)
-                                                        "issue" "issues"))
-                                     (and (consp memories)
-                                          (beads--count (length memories)
-                                                        "memory" "memories"))))
-                         ", ")))
+                (let ((counts (delq nil
+                                    (list (and issues
+                                               (beads--count (length issues)
+                                                             "issue" "issues"))
+                                          (and (consp memories)
+                                               (beads--count (length memories)
+                                                             "memory" "memories"))))))
+                  (if counts
+                      (format "Beads (%s)" (string-join counts ", "))
+                    "Beads")))
               (when-let* ((failure (or failure unresolved)))
                 (insert (propertize (format "  Relations unavailable: %s\n" failure)
                                     'font-lock-face 'magit-dimmed)))
@@ -1202,8 +1209,8 @@ the history alone along with everything else."
 (defun beads--dependents-of (id)
   "Return the issues depending on ID, as relation targets.
 Read on demand rather than during a refresh: bd warns that this is the
-slow question to ask of an issue many others hang off, and the count that
-the mark needs is already in the listing."
+slow question to ask of an issue many others hang off, and the count the
+transient needs is already in the listing."
   (let ((issues (beads--issues "show" id "--json" "--include-dependents")))
     (when (stringp issues)
       (user-error "bd show %s: %s" id issues))
@@ -1244,11 +1251,11 @@ the mark needs is already in the listing."
 ;;;###autoload
 (defun beads-goto-dependent ()
   "Move to one of the issues depending on the issue at point.
-Deliberately not gated on the count the mark shows.  `bd list' and `bd
+Deliberately not gated on the count the listing gives.  `bd list' and `bd
 ready' count only the issues that depend on one through a `blocks' edge,
 while `bd show' also counts its children -- an epic of seven tasks is
 reported as having no dependents by the first two and seven by the third.
-The mark can only say what the listing knows; this command asks the
+That count can only say what the listing knows; this command asks the
 question that knows more, so an epic's children stay reachable."
   (interactive)
   (let ((id (beads--issue-at-point-or-error)))
