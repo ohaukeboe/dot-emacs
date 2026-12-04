@@ -353,6 +353,9 @@ I keep most of my things in Nextcloud, and this config relies a lot on me having
     ;; buffers, see the magit section) still reads on it.
     (diff-refine-added ((t (:inverse-video nil :background "#3f4d24"))))
     (diff-refine-removed ((t (:inverse-video nil :background "#7a3535"))))
+    ;; Description list terms ("term :: text") in bold body text rather
+    ;; than the theme's blue, which reads as a link.
+    (org-list-dt ((t (:inherit bold :foreground unspecified))))
     :config
     (load-theme 'doom-tomorrow-night t)
 
@@ -3073,8 +3076,9 @@ rather than files.  These modes usually use read-only buffers.
     (org-confirm-babel-evaluate nil)
     (org-export-with-smart-quotes t)
     (org-hide-emphasis-markers t)		; Hide markup characters
-    (org-startup-indented t)
-    (org-indent-indentation-per-level 0)
+    ;; Off: with org-indent on, org-modern disables star hiding and block
+    ;; fringes, which the document look relies on.
+    (org-startup-indented nil)
     (org-pretty-entities t)
     (org-use-sub-superscripts "{}")
     (org-hide-emphasis-markers t)
@@ -3083,7 +3087,7 @@ rather than files.  These modes usually use read-only buffers.
     (org-image-align 'center)
     (org-auto-align-tags nil)
     (org-fold-catch-invisible-edits 'show)
-    (org-startup-folded 'content)
+    (org-startup-folded 'nofold)
     (org-ellipsis "​") ; That is a zero width space ;)
     (org-default-notes-file (my/nextcloud-dir-expand "org_notes/agenda/notes.org"))
     (org-agenda-files (if org-default-notes-file
@@ -3221,22 +3225,24 @@ rather than files.  These modes usually use read-only buffers.
 
 
     :custom-face
-    (org-level-1 ((t (:inherit outline-1 :height 1.4))))
-    (org-level-2 ((t (:inherit outline-2 :height 1.4))))
-    (org-level-3 ((t (:inherit outline-3 :height 1.4))))
-    (org-level-4 ((t (:inherit outline-4 :height 1.4))))
-    (org-level-5 ((t (:inherit outline-5 :height 1.4))))
-    (org-level-6 ((t (:inherit outline-6 :height 1.4))))
-    (org-level-7 ((t (:inherit outline-7 :height 1.4))))
-    (org-level-8 ((t (:inherit outline-8 :height 1.4))))
+    (org-level-1 ((t (:inherit bold :height 1.4))))
+    (org-level-2 ((t (:inherit bold :height 1.15))))
+    (org-level-3 ((t (:inherit bold :height 1.0))))
+    (org-level-4 ((t (:inherit bold :height 1.0))))
+    (org-level-5 ((t (:inherit bold :height 1.0))))
+    (org-level-6 ((t (:inherit bold :height 1.0))))
+    (org-level-7 ((t (:inherit bold :height 1.0))))
+    (org-level-8 ((t (:inherit bold :height 1.0))))
 
     (org-block ((t (:background "#252525"))))
+    (org-meta-line ((t (:height 0.85))))
+    (org-document-info-keyword ((t (:height 0.85))))
     ;; (org-code ((t (:inherit (shadow fixed-pitch)))))
 
     ;; (org-drawer ((t (:height 0.8))))
     ;; (org-document-info-keyword ((t (:height 0.9))))
     ;; (org-meta-line ((t (:height 0.9))))
-    (org-document-title ((t (:height 1.5)))))
+    (org-document-title ((t (:height 1.8)))))
 
     ;; (org-table ((t (:inherit fixed-pitch)))))
 #+end_src
@@ -3350,23 +3356,40 @@ keeps the name =dvisvgm=: Org picks the per-page SVG pipeline by that name, one 
 #+end_src
 
 *** Org-modern
-Provides a clean look for org-mode. I ended up overriding two of its functions since I want to have the block-fringes even though I also use =org-indend-mode=, which is a combination that org-modern specifically does *not* support. It works fine to have these two things enabled at the same time as long as =org-indent-indentation-per-level= is set to 0.
+Provides a clean look for org-mode. =org-indent-mode= is off (see the Org section), so org-modern's star hiding works. It is switched on and off by the document look below, not by its own hook.
+
+Source blocks are marked by the =org-block= background alone, with no bracket in the fringe, open or folded.
+
+Headings lose their stars to the document look, which numbers them instead (see there), =#+title:= disappears behind the title itself, and other keywords lose their =#+=. Block begin and end lines are left as Org writes them. TODO keywords become labels; open keywords take the theme's =warning= colour. Tags and link targets are left to the document look. Priorities and timestamps stay with svg-tag-mode.
 
 #+begin_src elisp
   (use-package org-modern
     :ensure t
-    :hook (org-mode . org-modern-mode)
+    :commands org-modern-mode
     :custom
+    (org-modern-block-fringe nil)
     (org-modern-priority nil)
-    (org-modern-block-name nil)
-    (org-modern-tag nil)
-    (org-modern-todo nil)
-    (org-modern-table nil)
     (org-modern-timestamp nil)
-    (org-modern-list
-     '((?- . "•")
-       ;;(?* . "•")
-       (?+ . "‣")))
+    (org-modern-star nil)
+    ;; The document look hides the stars itself; see there for why.
+    (org-modern-hide-stars nil)
+    (org-modern-keyword '(("title" . "") (t . t)))
+    ;; Block begin and end lines stay plain Org text.
+    (org-modern-block-name nil)
+    (org-modern-table t)
+    ;; Horizontal rules are a 1px overline, which Emacs cannot thicken, so
+    ;; vertical bars match them at 1px instead of the default 3px.
+    (org-modern-table-vertical 1)
+    ;; Tags and link targets are drawn by the document look (see there).
+    (org-modern-tag nil)
+    (org-modern-internal-target nil)
+    (org-modern-todo t)
+    (org-modern-todo-faces
+     '(("TODO" :inherit (warning org-modern-label) :inverse-video t)
+       ("WAIT" :inherit (warning org-modern-label) :inverse-video t)))
+    ;; Bullets are compositions drawn by the document look, so that
+    ;; visual-wrap can pad them (see Document look).
+    (org-modern-list nil)
     (org-modern-checkbox
      '((?X . "")
        (?- . "󰛲")
@@ -3378,8 +3401,7 @@ Provides a clean look for org-mode. I ended up overriding two of its functions s
 #+begin_src elisp
   (use-package svg-tag-mode
     :ensure t
-    :hook
-    (org-mode . svg-tag-mode)
+    :commands svg-tag-mode
     :config
     (defconst date-re "[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}")
     (defconst time-re "[0-9]\\{2\\}:[0-9]\\{2\\}")
@@ -3444,6 +3466,374 @@ Provides a clean look for org-mode. I ended up overriding two of its functions s
   						    :crop-left t :margin 0 :face 'org-date)))))))
 #+end_src
 
+*** Document look
+Org buffers read as a document: numbered sections instead of starred, coloured headings, prose in a proportional sans face while tables, blocks and inline code stay monospace, TODO keywords as labels, tags as quiet text. Drawers stay folded the way Org folds them on startup, one dim line each, opened with =TAB=. =C-c t v= switches a buffer back to plain Org text; the other buffers keep the look. See =specs/025-org-document-look= and =specs/026-org-detail-polish=.
+
+Section numbers come from Org's own =org-num-mode=, which skips exactly the headings export does not number (=:UNNUMBERED:=, =COMMENT=, footnotes).
+
+#+begin_src elisp
+  (defun my/org-num-format (numbering)
+    "Format NUMBERING as Org does, in the heading's face over `default'.
+  The number is drawn right before a TODO label, and Emacs fills in what
+  an overlay string's face leaves unspecified from the text after it.
+  `default' specifies every attribute, so nothing leaks in from the label."
+    (let ((level (length numbering)))
+      (propertize (concat (mapconcat #'number-to-string numbering ".") " ")
+                  'face (list (nth (1- (min level org-n-level-faces))
+                                   org-level-faces)
+                              'default))))
+
+  (use-package org-num
+    :defer t
+    :custom
+    (org-num-format-function #'my/org-num-format)
+    (org-num-skip-unnumbered t)
+    (org-num-skip-commented t)
+    (org-num-skip-footnotes t)
+    (org-num-max-level nil)
+    ;; nil: org-num would otherwise replace the face my/org-num-format sets.
+    (org-num-face nil))
+#+end_src
+
+Prose in the =variable-pitch= face, everything that has to line up in the fixed one. mixed-pitch already keeps tables, blocks, code and keyword lines fixed; the labels, numbers and drawer lines are added here. So is =org-ellipsis=: the ellipsis is a zero-width space, which the sans font has no glyph for and would draw as a box.
+
+#+begin_src elisp
+  (use-package mixed-pitch
+    :ensure t
+    :commands mixed-pitch-mode
+    :custom
+    (mixed-pitch-set-height nil)
+    :config
+    (dolist (face '(org-drawer org-special-keyword org-property-value org-date
+                    org-modern-label org-modern-tag org-tag
+                    org-modern-todo org-modern-done
+                    org-modern-date-active org-modern-date-inactive
+                    org-ellipsis))
+      (add-to-list 'mixed-pitch-fixed-pitch-faces face)))
+
+  (defvar my/variable-pitch-fonts '("Oslo Sans" "Noto Sans")
+    "Families for the `variable-pitch' face, first installed one wins.")
+
+  (defun my/set-variable-pitch-font (&optional frame)
+    "Give `variable-pitch' the first installed family of `my/variable-pitch-fonts'.
+  Fonts can only be listed on a graphical FRAME, so a daemon waits for one."
+    (when (display-graphic-p frame)
+      (with-selected-frame (or frame (selected-frame))
+        (when-let* ((family (seq-find #'font-exists-p my/variable-pitch-fonts)))
+          (set-face-attribute 'variable-pitch nil :family family)))
+      (remove-hook 'after-make-frame-functions #'my/set-variable-pitch-font)))
+
+  (if (display-graphic-p)
+      (my/set-variable-pitch-font)
+    (add-hook 'after-make-frame-functions #'my/set-variable-pitch-font))
+#+end_src
+
+The switch itself. Each part is a buffer-local minor mode that cleans up after itself, so turning the look off is turning all of them off.
+
+Two more things belong to the look and are undone with it:
+
+- *Text size.* The sans face looks much smaller than RobotoMono at the same size, so prose is scaled by =my/org-document-look-text-height=. Everything mixed-pitch keeps monospace is scaled back, so tables and code keep their size. Font-lock faces are left out: in a source block they sit on top of =org-block=, and the two relative heights would multiply, shrinking keywords, strings and comments below the rest of the code. olivetti widens its body by the same factor, as it does for =text-scale-mode=, so the look divides =olivetti-body-width= by it to keep the column's width.
+- *List items.* Org gives the continuation lines of an item a prefix of plain spaces, and =visual-wrap-prefix-mode= uses it as it is; in a proportional face that is narrower than the =• = on the first line. visual-wrap also takes heading stars, =#+= keywords and table bars for a prefix and pads them, which indents headings and shifts table columns. So in the document look visual-wrap leaves Org buffers alone, and the look lays out list items itself: indentation and bullet take whole columns, and continuation lines are indented by the same columns. Bullets are compositions rather than org-modern display strings (=org-modern-list= is nil), so they are real text the layout can measure. The space after a bullet stretches to the item's text column with =:align-to=. (Padding the bullet with a minimum width instead drew the padding in the face of the text after it, so an item that starts with a link was underlined from the bullet on.)
+- *Links* have the prose's weight; the theme makes them bold.
+- *Colon blocks* (Org's fixed-width lines, =: text=) show a grey bar in place of the colon, unbroken from line to line, and their text in the default colour. They and inline code (=~code~=) share the =org-code= face, which loses its background and grows to =my/org-document-look-code-height=; source blocks keep theirs, which comes from =org-block=.
+- *Tags* are quiet lower-case text joined by " · "; the ones Org sets itself (=my/org-document-look-tag-icons=) become icons.
+- *Heading stars* are hidden behind an empty =display= string. org-modern's own hiding (=org-modern-hide-stars= t) makes them =invisible=, and Org 9.8's =org-back-to-heading= treats a heading that starts invisible as no heading at all, so =TAB= on a level-1 heading failed with "Before first headline".
+- *Source block ends.* The =#+end_src= line is hidden behind an empty =display= string, together with the newline before it rather than its own, so a folded block, whose fold stops before that newline, keeps the line after it. The block's background already shows where it ends. Edit the block with =C-c '= to change that line.
+- *Link targets* (=<<name>>=) fold to a grey =↪= with the name as tooltip, and unfold while the cursor is on them, so they can be edited. org-appear does not cover targets.
+
+#+begin_src elisp
+  (defvar my/org-document-look-modes
+    '(org-modern-mode org-num-mode mixed-pitch-mode svg-tag-mode)
+    "Buffer-local minor modes that together make up the Org document look.")
+
+  (defvar my/org-document-look-text-height 1.2
+    "Scale of prose in the Org document look, relative to the default face.")
+
+  (defvar-local my/org-document-look--remaps nil
+    "Face remapping cookies the document look added in this buffer.")
+
+  (defvar my/org-document-look-code-height 1.1
+    "Height of inline code and colon blocks in the Org document look.
+  Relative to the monospace size of tables and source blocks.")
+
+  (defvar my/org-document-look-tag-icons
+    '(("ATTACH" . "nf-md-paperclip")
+      ("ARCHIVE" . "nf-md-archive"))
+    "Tags the Org document look shows as an icon, with their icon's name.
+  The names are nerd-icons Material Design icons.  Org sets these tags
+  itself; add more as you like.  Other tags show as lower-case text.")
+
+  (defface my/org-document-look-bar '((t :inherit shadow :inverse-video t))
+    "Bar the Org document look draws in place of a colon block's colon.")
+
+  (defface my/org-document-look-fixed-width '((t))
+    "Text of a colon block in the Org document look.
+  The look remaps its foreground to the default one, so colon blocks are
+  not drawn in `org-code' orange.")
+
+  (defvar-local my/org-document-look--open-target nil
+    "Bounds (BEG . END) of the link target the cursor is on, shown unfolded.")
+
+  (defun my/org-document-look--style-item ()
+    "Lay out the list item whose bullet the last font-lock match found.
+  Match group 1 is the indentation, 2 the bullet, 3 the space after it.
+  The indentation and the bullet take whole columns, measured in the
+  buffer's own (proportional) font, and continuation lines are indented
+  by the same columns, so they start exactly under the item's text."
+    (let ((indent (- (match-end 1) (match-beginning 1)))
+          (bullet (- (match-end 3) (match-beginning 2)))
+          (char (match-string 2)))
+      (when (member char '("-" "+"))
+        (compose-region (match-beginning 2) (match-end 2)
+                        (aref (if (equal char "-") "•" "‣") 0)))
+      (when (> indent 0)
+        (put-text-property (match-beginning 1) (match-end 1)
+                           'display `(space :width (,indent . width))))
+      ;; A stretch keeps the face of the spaces it replaces; padding the
+      ;; bullet instead would take the face of the text after it.
+      (put-text-property (match-beginning 3) (match-end 3)
+                         'display `(space :align-to (,(+ indent bullet) . width)))
+      (put-text-property (match-beginning 0) (pos-eol)
+                         'wrap-prefix
+                         `(space :width (,(+ indent bullet) . width)))))
+
+  (defun my/org-document-look--style-fixed-width ()
+    "Draw the colon of the colon block line the last match found as a bar.
+  Match group 1 is the indentation, 2 the colon, 3 the space after it
+  (empty at the end of the line).  Wrapped rows repeat the bar."
+    (let ((indent (- (match-end 1) (match-beginning 1))))
+      (put-text-property (match-beginning 2) (match-end 2)
+                         'display '(space :width (3)))
+      (put-text-property (match-beginning 2) (match-end 2)
+                         'face 'my/org-document-look-bar)
+      (when (< (match-beginning 3) (match-end 3))
+        (put-text-property (match-beginning 3) (match-end 3)
+                           'display '(space :width (9))))
+      (font-lock-prepend-text-property (match-end 2) (pos-eol)
+                                       'face 'my/org-document-look-fixed-width)
+      (put-text-property (match-beginning 0) (pos-eol) 'wrap-prefix
+                         (concat (propertize " " 'display
+                                             `(space :width (,indent . width)))
+                                 (propertize " " 'display '(space :width (3))
+                                             'face 'my/org-document-look-bar)
+                                 (propertize " " 'display '(space :width (9)))))))
+
+  (defun my/org-document-look--match-tags (limit)
+    "Find the next heading with tags before LIMIT, for font-lock."
+    (re-search-forward org-tag-line-re limit t))
+
+  (defun my/org-document-look--tag-string (tags)
+    "Return how the document look shows TAGS, a heading's tags joined by colons.
+  A tag in `my/org-document-look-tag-icons' becomes its icon where the frame
+  can show it; every other tag becomes lower-case text.  The parts are
+  joined by \" · \"."
+    (mapconcat
+     (lambda (tag)
+       (let* ((name (cdr (assoc tag my/org-document-look-tag-icons)))
+              (icon (and name (display-graphic-p)
+                         (require 'nerd-icons nil t)
+                         (ignore-errors (nerd-icons-mdicon name :face 'org-tag)))))
+         (if (and (stringp icon) (> (length icon) 0)
+                  (char-displayable-p (aref icon 0)))
+             icon
+           (propertize (downcase tag) 'face 'org-tag))))
+     (split-string tags ":" t)
+     (propertize " · " 'face 'org-tag)))
+
+  (defun my/org-document-look--target-bounds (pos)
+    "Return (BEG . END) of the link target <<name>> that holds POS, or nil.
+  Radio targets (<<<name>>>) are not link targets here."
+    (save-excursion
+      (goto-char (pos-bol))
+      (let (bounds)
+        (while (and (not bounds)
+                    (re-search-forward "<<\\([^<>\n]+\\)>>" (pos-eol) t))
+          (when (and (<= (match-beginning 0) pos) (< pos (match-end 0))
+                     (not (eq (char-before (match-beginning 0)) 60))) ; "<"
+            (setq bounds (cons (match-beginning 0) (match-end 0)))))
+        bounds)))
+
+  (defun my/org-document-look--style-target ()
+    "Fold the link target the last font-lock match found to a grey arrow.
+  The target the cursor is on (`my/org-document-look--open-target') stays
+  unfolded, so it can be read and edited."
+    (let ((beg (match-beginning 0))
+          (end (match-end 0)))
+      (unless (or (eq (char-before beg) 60) ; "<": a radio target
+                  (equal (car my/org-document-look--open-target) beg))
+        (add-text-properties
+         beg end
+         ;; The string takes attributes it leaves open from the text it
+         ;; covers, which org underlines.
+         (list 'display (propertize "↪" 'face '(:inherit shadow :underline nil))
+               'help-echo (match-string-no-properties 1)
+               'my/org-target t)))))
+
+  (defun my/org-document-look--reveal-target ()
+    "Unfold the link target the cursor is on, and fold the one it left.
+  Buffer-local `post-command-hook' of the document look."
+    (let ((bounds (my/org-document-look--target-bounds (point)))
+          (old my/org-document-look--open-target))
+      (unless (equal bounds old)
+        (setq my/org-document-look--open-target bounds)
+        (when old (font-lock-flush (car old) (cdr old)))
+        (when bounds (font-lock-flush (car bounds) (cdr bounds))))))
+
+  (defconst my/org-document-look--keywords
+    '(("^\\([ \t]*\\)\\([-+]\\|[0-9]+[.)]\\|[A-Za-z][.)]\\)\\([ \t]+\\)"
+       (0 (progn
+            (when (save-excursion
+                    (goto-char (match-beginning 2))
+                    (save-match-data (org-at-item-p)))
+              (my/org-document-look--style-item))
+            nil)))
+      ;; Heading stars, hidden by display rather than `invisible', which
+      ;; `org-back-to-heading' would take to mean there is no heading.
+      ("^\\*+ "
+       (0 (progn (put-text-property (match-beginning 0) (match-end 0)
+                                    'display "")
+                 nil)))
+      ;; A source block's end line, with the newline before it: a folded
+      ;; block's fold ends before the line's own newline, which must stay.
+      ;; `font-lock-multiline' refontifies both lines together.
+      ("^[ \t]*#\\+[Ee][Nn][Dd]_[Ss][Rr][Cc][ \t]*$"
+       (0 (let ((beg (if (eq (char-before (match-beginning 0)) ?\n)
+                         (1- (match-beginning 0))
+                       (match-beginning 0))))
+            (add-text-properties beg (match-end 0)
+                                 '(display "" font-lock-multiline t))
+            nil)))
+      ;; org-modern hides "#+title:" but not the space after it.
+      ("^#\\+title: "
+       (0 (progn (put-text-property (match-beginning 0) (match-end 0)
+                                    'display "")
+                 nil)))
+      ("^\\([ \t]*\\)\\(:\\)\\( \\|$\\)"
+       (0 (progn
+            (when (save-excursion
+                    (goto-char (match-beginning 2))
+                    (save-match-data
+                      (eq (org-element-type (org-element-at-point))
+                          'fixed-width)))
+              (my/org-document-look--style-fixed-width))
+            nil)))
+      (my/org-document-look--match-tags
+       (1 (progn
+            ;; Org pads tags out to a column; keep them next to the heading.
+            (let ((gap (save-excursion
+                         (goto-char (match-beginning 1))
+                         (skip-chars-backward " \t")
+                         (point))))
+              (when (< gap (match-beginning 1))
+                (put-text-property gap (match-beginning 1) 'display
+                                   '(space :width (1 . width)))))
+            (put-text-property (match-beginning 1) (match-end 1) 'display
+                               (my/org-document-look--tag-string
+                                (match-string 2)))
+            nil)))
+      ("<<\\([^<>\n]+\\)>>"
+       (0 (progn (my/org-document-look--style-target) nil))))
+    "Font-lock keywords of the document look: heading stars, list items, the
+  title, source block ends, colon blocks, tags and link targets.")
+
+  (defun my/org-document-look--scale-text (on)
+    "Scale prose by `my/org-document-look-text-height' when ON, else undo it."
+    (mapc #'face-remap-remove-relative my/org-document-look--remaps)
+    (setq my/org-document-look--remaps nil)
+    (kill-local-variable 'olivetti-body-width)
+    (when (and on (boundp 'mixed-pitch-fixed-pitch-faces))
+      (let ((scale my/org-document-look-text-height))
+        (push (face-remap-add-relative 'default :height scale)
+              my/org-document-look--remaps)
+        ;; Font-lock faces sit on top of `org-block' in source blocks, and
+        ;; relative heights multiply, so scaling both would shrink keywords
+        ;; and strings twice; `org-block' alone scales the block back.
+        (dolist (face mixed-pitch-fixed-pitch-faces)
+          (unless (or (eq face 'org-code)
+                      (string-prefix-p "font-lock-" (symbol-name face)))
+            (push (face-remap-add-relative face :height (/ 1.0 scale))
+                  my/org-document-look--remaps)))
+        ;; Inline code and colon blocks: a little larger, no background.
+        ;; Source blocks keep theirs, which comes from org-block.
+        (push (face-remap-add-relative
+               'org-code
+               :height (/ my/org-document-look-code-height scale)
+               :background (face-background 'default nil t))
+              my/org-document-look--remaps)
+        (push (face-remap-add-relative
+               'my/org-document-look-fixed-width
+               :foreground (face-foreground 'default nil t))
+              my/org-document-look--remaps)
+        ;; The theme's link face is bold.
+        (push (face-remap-add-relative 'org-link :weight 'normal)
+              my/org-document-look--remaps)
+        ;; olivetti treats a :height on `default' like `text-scale-mode'
+        ;; and widens its body by it; keep the column as wide as before.
+        (when (and (require 'olivetti nil t)
+                   (integerp (default-value 'olivetti-body-width)))
+          (setq-local olivetti-body-width
+                      (round (/ (default-value 'olivetti-body-width) scale))))))
+    (when (fboundp 'olivetti-set-buffer-windows)
+      (olivetti-set-buffer-windows)))
+
+  (defun my/org-document-look--keywords (on)
+    "Add the document look's font-lock keywords when ON, else remove them."
+    (setq-local font-lock-extra-managed-props
+                (cl-union '(composition wrap-prefix display help-echo
+                                        my/org-target)
+                          font-lock-extra-managed-props))
+    (setq my/org-document-look--open-target nil)
+    (if on
+        (add-hook 'post-command-hook #'my/org-document-look--reveal-target
+                  nil t)
+      (remove-hook 'post-command-hook #'my/org-document-look--reveal-target
+                   t))
+    (if on
+        (font-lock-add-keywords nil my/org-document-look--keywords 'append)
+      (font-lock-remove-keywords nil my/org-document-look--keywords))
+    (font-lock-flush))
+
+  (defun my/org-document-look--no-visual-wrap (orig &rest args)
+    "Call ORIG with ARGS, unless the document look is on in this buffer.
+  Around advice on `visual-wrap-prefix-function', visual-wrap's
+  font-lock function.  The look lays out list items itself, and
+  visual-wrap would strip that layout.  It would also take heading stars,
+  `#+' keywords and table bars for a prefix (`adaptive-fill-regexp') and
+  pad them with `min-width', even where they are hidden or drawn
+  narrower: that indents headings and titles and shifts table columns."
+    (unless (bound-and-true-p my/org-document-look-mode)
+      (apply orig args)))
+
+  (advice-add 'visual-wrap-prefix-function
+              :around #'my/org-document-look--no-visual-wrap)
+
+  (define-minor-mode my/org-document-look-mode
+    "Show this Org buffer as a document.
+  Turns on, or off, every mode in `my/org-document-look-modes', the prose
+  scale and the list layout.  Other Org buffers are not affected."
+    :lighter nil
+    (let ((arg (if my/org-document-look-mode 1 -1)))
+      (dolist (mode my/org-document-look-modes)
+        ;; svg-tag draws images, and fontifying with it signals on a
+        ;; terminal frame.
+        (when (and (fboundp mode)
+                   (or (< arg 0)
+                       (not (eq mode 'svg-tag-mode))
+                       (display-graphic-p)))
+          (funcall mode arg)))
+      ;; Clear visual-wrap's properties, or put them back when the look
+      ;; goes off.
+      (when (bound-and-true-p visual-wrap-prefix-mode)
+        (visual-wrap-prefix-mode -1)
+        (visual-wrap-prefix-mode 1))
+      (my/org-document-look--scale-text my/org-document-look-mode)
+      (my/org-document-look--keywords my/org-document-look-mode)))
+
+  (add-hook 'org-mode-hook #'my/org-document-look-mode)
+
+  (with-eval-after-load 'org
+    (keymap-set org-mode-map "C-c t v" #'my/org-document-look-mode))
+#+end_src
 *** src-block completion
 
 #+begin_src elisp

@@ -67,6 +67,115 @@
         (my/diff-hl-update-if-enabled)
         (should (equal calls 1))))))
 
+;;;; Org document look (specs/025-org-document-look)
+
+(defun config-test--org-section (heading)
+  "Return the text of the level-3 Org HEADING in config.org, up to the next heading."
+  (let ((text (config-test--contents)))
+    (unless (string-match (format "^\\*\\*\\* %s\n" (regexp-quote heading)) text)
+      (error "config.org has no heading %s" heading))
+    (let ((beg (match-end 0)))
+      (substring text beg (and (string-match "^\\*\\{1,3\\} " text beg)
+                               (match-beginning 0))))))
+
+(ert-deftest config-test-org-document-look-hook ()
+  "Every Org buffer opens in the document look, through one minor mode."
+  (let ((text (config-test--contents)))
+    (should (string-match-p "(define-minor-mode my/org-document-look-mode" text))
+    (should (string-match-p "(add-hook 'org-mode-hook #'my/org-document-look-mode)" text))
+    ;; The sub-modes are switched by the document look, not by their own hooks.
+    (should-not (string-match-p "(org-mode \\. org-modern-mode)" text))
+    (should-not (string-match-p "(org-mode \\. svg-tag-mode)" text))))
+
+(ert-deftest config-test-org-no-indent ()
+  "org-indent stays off: while it is on, org-modern disables star hiding."
+  (let ((text (config-test--contents)))
+    (should (string-match-p "(org-startup-indented nil)" text))
+    (should-not (string-match-p "org-indent-indentation-per-level" text))))
+
+(ert-deftest config-test-org-level-faces ()
+  "Headings differ by size and weight only, in the default colour."
+  (let ((text (config-test--contents))
+        (heights '((1 . "1.4") (2 . "1.15") (3 . "1.0") (8 . "1.0"))))
+    (should-not (string-match-p "(org-level-[1-8] ((t (:inherit outline" text))
+    (dolist (h heights)
+      (should (string-match-p
+               (format "(org-level-%d ((t (:inherit bold :height %s))))"
+                       (car h) (regexp-quote (cdr h)))
+               text)))))
+
+(ert-deftest config-test-org-document-look-no-literal-colours ()
+  "The document look takes every colour from the theme (FR-016)."
+  (should-not (string-match-p "#[0-9a-fA-F]\\{6\\}"
+                              (config-test--org-section "Document look"))))
+
+(ert-deftest config-test-mixed-pitch-keeps-org-mono ()
+  "Tables, blocks and inline code stay monospace: the configuration only
+adds to mixed-pitch's fixed-pitch faces, never replaces or trims them."
+  (let ((section (config-test--org-section "Document look")))
+    (should (string-match-p "mixed-pitch-fixed-pitch-faces" section))
+    (should-not (string-match-p "(setq mixed-pitch-fixed-pitch-faces" section))
+    (should-not (string-match-p "(mixed-pitch-fixed-pitch-faces " section))
+    (should-not (string-match-p
+                 "(\\(delete\\|delq\\|remove\\|remq\\) '?org-\\(table\\|block\\|code\\|verbatim\\)"
+                 section))))
+
+(ert-deftest config-test-visual-wrap-prefix-function-pinned ()
+  "The document look advises `visual-wrap-prefix-function'.
+Fail when Emacs renames it or changes its arguments, instead of headings,
+tables and list items silently misaligning again."
+  (require 'visual-wrap)
+  (should (fboundp 'visual-wrap-prefix-function))
+  (should (equal (help-function-arglist 'visual-wrap-prefix-function t)
+                 '(beg end)))
+  (should (string-match-p
+           "(advice-add 'visual-wrap-prefix-function"
+           (config-test--org-section "Document look"))))
+
+;;;; Org detail polish (specs/026-org-detail-polish)
+
+(ert-deftest config-test-document-look-no-min-width ()
+  "List items are padded with `:align-to', not `min-width'.
+`min-width' padding takes the face of the text after it, so a list item
+that starts with a link was underlined from the bullet on."
+  (should-not (string-match-p "(min-width" (config-test--org-section "Document look"))))
+
+(ert-deftest config-test-org-fixed-width-syntax-pinned ()
+  "Colon blocks are Org `fixed-width' elements, with or without text after
+the colon.  The document look draws their colon as a bar only there."
+  (require 'org)
+  (require 'org-element)
+  (with-temp-buffer
+    (let ((org-mode-hook nil))
+      (org-mode))
+    (insert ": 01 0761234567890\n:\n")
+    (goto-char (point-min))
+    (should (eq (org-element-type (org-element-at-point)) 'fixed-width))
+    (forward-line 1)
+    (should (eq (org-element-type (org-element-at-point)) 'fixed-width))))
+
+(ert-deftest config-test-org-modern-tag-off ()
+  "The document look draws tags itself, as text and icons, not as boxes."
+  (should (string-match-p "(org-modern-tag nil)" (config-test--org-section "Org-modern")))
+  (let ((section (config-test--org-section "Document look")))
+    (should (string-match-p "(defvar my/org-document-look-tag-icons" section))
+    (should (string-match-p "\"ATTACH\"" section))
+    (should (string-match-p "\"ARCHIVE\"" section))))
+
+(ert-deftest config-test-org-tag-line-re-pinned ()
+  "`org-tag-line-re' keeps the tag group in groups 1 and 2, which the
+document look replaces with its own display."
+  (require 'org)
+  (let ((line "* Head :a:b:"))
+    (should (string-match org-tag-line-re line))
+    (should (equal (match-string 1 line) ":a:b:"))
+    (should (equal (match-string 2 line) "a:b"))))
+
+(ert-deftest config-test-org-modern-internal-target-off ()
+  "The document look folds link targets itself, so org-modern must not box them."
+  (should (string-match-p "(org-modern-internal-target nil)"
+                          (config-test--org-section "Org-modern"))))
+
 (provide 'config-test)
 
 ;;; config-test.el ends here

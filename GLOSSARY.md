@@ -481,6 +481,29 @@ at startup, and it is where new and cloned projects are placed. Any path can
 be chosen at the prompt, but only the configured ones are scanned.
 _Avoid_: workspace, projects root
 
+### Emacs / Org
+
+**Document look**:
+How an Org buffer is shown by default: numbered sections instead of
+starred, coloured headings, prose in a proportional sans face with
+tables, blocks and inline code kept monospace, TODO keywords as labels,
+tags as quiet text, and drawers folded to one dim line. It is a per-buffer display state,
+switched with `C-c t v` (`my/org-document-look-mode`); turning it off shows
+the plain Org text. It never changes the file or export
+(`specs/025-org-document-look`, `specs/026-org-detail-polish`).
+_Avoid_: theme, org-modern (one of its parts)
+
+**Colon block**:
+Consecutive Org lines starting with `:` and a space, Org's fixed-width
+example text. The document look draws a grey bar in place of the colons.
+_Avoid_: blockquote, fixed-width block
+
+**Org's own tag**:
+A tag Org adds itself, such as ATTACH when a file is attached or ARCHIVE when
+a subtree is archived, as opposed to a tag the user types. The document look
+shows these as icons.
+_Avoid_: system tag, special tag
+
 ### Binary cache
 
 **attic cache**:
