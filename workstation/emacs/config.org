@@ -906,6 +906,104 @@ lands in the main checkout's =.worktrees/=, never nested in the worktree.
          (and commit (string-replace "/" "-" commit))))))
 #+end_src
 
+Magit's ignore menu (=i=) gets one more entry, =i i=, that lists a path in the
+[[file:../worktree-include.nix][worktree include list]] (=.worktreeinclude= in
+the main checkout), so every new worktree gets it. The hook skips globs and
+needs each listed path ignored, so the command refuses globs and tracked files,
+and adds the path to =.git/info/exclude= when no rule ignores it yet. The list
+itself is local-only too and gets the same treatment.
+
+#+begin_src elisp
+  (use-package magit
+    :defer t
+    :preface
+    (defun my/magit--main-checkout ()
+      "The main checkout of the current repository, as a directory name."
+      (file-name-as-directory
+       (concat (file-remote-p default-directory)
+               (car (car (magit-list-worktrees))))))
+
+    (defun my/magit--worktree-include-candidates ()
+      "Untracked and ignored paths, untracked-only directories collapsed."
+      (magit-with-toplevel
+        (sort (delete-dups
+               (mapcar #'directory-file-name
+                       (append
+                        (magit-git-items "ls-files" "-z" "--others"
+                                         "--directory" "--exclude-standard")
+                        (magit-git-items "ls-files" "-z" "--others"
+                                         "--directory" "--exclude-standard"
+                                         "--ignored"))))
+              #'string<)))
+
+    (defun my/magit--append-line (line file)
+      "Append LINE to FILE, creating FILE and its directory if needed."
+      (make-directory (file-name-directory file) t)
+      (with-temp-buffer
+        (when (file-exists-p file)
+          (insert-file-contents file))
+        (goto-char (point-max))
+        (unless (bolp)
+          (insert "\n"))
+        (insert line "\n")
+        (write-region nil nil file nil 'silent)))
+
+    (defun my/magit--exclude-unless-ignored (path main)
+      "Add PATH to the common `info/exclude' unless MAIN already ignores it."
+      (let ((default-directory main)
+            ;; check-ignore refuses --literal-pathspecs (exit 128).
+            (magit-git-global-arguments
+             (remove "--literal-pathspecs" magit-git-global-arguments)))
+        (unless (magit-git-success "check-ignore" "-q" "--no-index" "--" path)
+          (my/magit--append-line
+           (concat "/" path)
+           (expand-file-name
+            "info/exclude"
+            (concat (file-remote-p default-directory)
+                    (magit-git-string "rev-parse" "--path-format=absolute"
+                                      "--git-common-dir")))))))
+
+    (defun my/magit-worktree-include (path)
+      "List PATH in the main checkout's `.worktreeinclude'.
+  PATH is relative to the top of the working tree.  New linked worktrees
+  then get it from the main checkout: a symlink, or a copy under
+  `.claude/'.  Also make sure PATH and the list itself are ignored."
+      (interactive
+       (list (magit-completing-read
+              "Include in new worktrees"
+              (my/magit--worktree-include-candidates)
+              nil 'any nil nil (magit-current-file))))
+      (let* ((path (directory-file-name (string-remove-prefix "/" path)))
+             (main (my/magit--main-checkout))
+             (list-file (expand-file-name ".worktreeinclude" main)))
+        (when (string-match-p "[*?[]" path)
+          (user-error "Only literal paths: the hook skips globs"))
+        (when (magit-with-toplevel
+                (magit-git-string "ls-files" "--" path))
+          (user-error "%s is tracked: worktrees already get it" path))
+        (unless (file-exists-p (expand-file-name path main))
+          (user-error "%s is not in the main checkout %s" path main))
+        (my/magit--exclude-unless-ignored path main)
+        (my/magit--exclude-unless-ignored ".worktreeinclude" main)
+        (if (and (file-exists-p list-file)
+                 (member path
+                         (with-temp-buffer
+                           (insert-file-contents list-file)
+                           (mapcar (lambda (l) (string-remove-suffix "/" l))
+                                   (split-string (buffer-string) "\n")))))
+            (message "%s is already in %s" path list-file)
+          (my/magit--append-line path list-file)
+          (message "New worktrees get %s" path))
+        (magit-refresh)))
+    :config
+    ;; `magit-gitignore' is autoloaded, so it may not exist yet here.
+    (with-eval-after-load 'magit-gitignore
+      (transient-append-suffix 'magit-gitignore '(0)
+        ["Worktree include"
+         ("i" "in new worktrees (.worktreeinclude)"
+          my/magit-worktree-include)])))
+#+end_src
+
 Magit only refreshes its buffers after Emacs itself changes something, so edits
 made outside Emacs (e.g. by an LLM agent) are not shown until =g= is pressed.
 This mode polls visible status and diff buffers and refreshes them when the
