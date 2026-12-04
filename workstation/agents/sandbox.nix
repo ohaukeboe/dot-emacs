@@ -384,6 +384,12 @@ in
         "git worktree prune *"
         "rtk git worktree remove *"
         "rtk git worktree prune *"
+        # beads syncs issues to a Dolt remote on the project's git origin over
+        # ssh, which needs the user's ssh-agent and keys; neither is visible in
+        # the sandbox. With dolt.auto-push every bd write pushes, not only
+        # `bd dolt push`, so the whole tool runs outside. bd is a fixed program
+        # that runs no agent-written code. See docs/adr/0004.
+        "bd *"
       ];
       description = ''
         Command patterns run outside the sandbox in every project, with the

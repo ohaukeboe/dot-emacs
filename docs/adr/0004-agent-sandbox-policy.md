@@ -86,6 +86,15 @@ already stop commands outliving their session.
   `.claude/worktrees/`. Each pattern is also listed with an `rtk ` prefix,
   because the rtk hook rewrites the command before the sandbox and the
   permission rules match it.
+- `bd` (beads) is excluded in every project (`agents.sandbox.excludedCommands`).
+  It syncs issues to a Dolt remote on the project's git origin over ssh, and
+  with `dolt.auto-push` every bd write pushes, so excluding only
+  `bd dolt push`/`pull` would leave auto-push failing. It is the one bare tool
+  name in the list: bd is a fixed program that runs no agent-written code,
+  and the agent can push issue data, not code, through it. Once
+  `agents.sandbox.signing` is on, `SSH_AUTH_SOCK` names the signing agent for
+  every command Claude Code starts, so bd will need the main agent's socket
+  passed to it again.
 - If prompt injection enters the threat model, this ADR is superseded by a
   whole-process boundary.
 - Supersedes the "Keep the Claude Code sandbox off" comment in
