@@ -2,6 +2,7 @@
   "sandbox": {
     "filesystem": {
       "allowWrite": [
+        "~/.cache/tectonic",
         "~/.local/share/nvfetcher",
         "~/.npm/_cacache",
         "~/.cache/treefmt",

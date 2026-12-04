@@ -81,6 +81,18 @@ in
         config = ./emacs/config.org;
         alwaysEnsure = false;
         alwaysTangle = true;
+        # Org from its main branch (org-src) in place of the ELPA release, for
+        # org-latex-preview. Replaced in the package set, so packages that
+        # require org (org-roam, org-modern, ...) get this one and not a second
+        # Org. Once nixpkgs' ELPA Org reaches 10.0 the override drops itself
+        # and every build warns: then delete it, org-main.nix and org-src.
+        override = final: prev: {
+          org = pkgs.expiringOverride {
+            pkg = prev.org;
+            fixedIn = "10.0";
+            reason = "org-latex-preview ships in Org 10.0; also delete workstation/emacs/org-main.nix and the org-src input";
+          } (_: final.callPackage ./emacs/org-main.nix { src = inputs.org-src; });
+        };
         extraEmacsPackages =
           epkgs:
           with epkgs;
@@ -131,6 +143,7 @@ in
                 }
               )
             ))
+            org # the overridden one above, from Org main
             edit-indirect # Edit codeblocks in markdown
             copilot
             jinx

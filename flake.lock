@@ -771,6 +771,24 @@
         "type": "github"
       }
     },
+    "org-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796404927,
+        "narHash": "sha256-ntHBpxO+inMJGu0YGYxftQbvXS/FdsVByMhSrobw0Ps=",
+        "ref": "main",
+        "rev": "34203cdf907b967b33b450258a9e9f1cadb4a8c2",
+        "shallow": true,
+        "type": "git",
+        "url": "https://git.savannah.gnu.org/git/emacs/org-mode.git"
+      },
+      "original": {
+        "ref": "main",
+        "shallow": true,
+        "type": "git",
+        "url": "https://git.savannah.gnu.org/git/emacs/org-mode.git"
+      }
+    },
     "oslokommune-claude-marketplace": {
       "flake": false,
       "locked": {
@@ -902,6 +920,7 @@
         "nixgl": "nixgl",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs_6",
+        "org-src": "org-src",
         "oslokommune-claude-marketplace": "oslokommune-claude-marketplace",
         "ponytail": "ponytail",
         "privacy-data-protection-skills": "privacy-data-protection-skills",

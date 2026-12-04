@@ -201,6 +201,15 @@
       flake = false;
     };
 
+    # Org's main branch, for the new LaTeX preview system (org-latex-preview)
+    # that ships in Org 10.0. Built by workstation/emacs/org-main.nix; an
+    # expiring override in workstation/home.nix warns once nixpkgs has Org 10.0,
+    # and then this input goes too.
+    org-src = {
+      url = "git+https://git.savannah.gnu.org/git/emacs/org-mode.git?ref=main&shallow=1";
+      flake = false;
+    };
+
     # kotlin-ts-mode queries nodes that only exist on the grammar's master;
     # the last release (0.3.8, shipped by nixpkgs) predates them.
     tree-sitter-kotlin-src = {
