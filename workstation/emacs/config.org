@@ -412,6 +412,41 @@ And to treemacs (pulled in by =lsp-treemacs= and =dap-mode=):
     (treemacs-load-theme "nerd-icons"))
 #+end_src
 
+Treemacs' follow mode only follows buffers that visit a file, so a Magit
+diff never moves it.  In Magit diff and status buffers -- and walkthroughs,
+which derive from =magit-diff-mode= -- move treemacs to the file of the
+section at point, shortly after point stops moving.
+
+#+begin_src elisp
+  (defvar my/treemacs-diff-follow--timer nil)
+
+  (defun my/treemacs-diff-follow (buffer)
+    "Move treemacs point to the file of the diff section at point in BUFFER."
+    (setq my/treemacs-diff-follow--timer nil)
+    (when (and (buffer-live-p buffer) (fboundp 'treemacs-get-local-window))
+      (with-current-buffer buffer
+        (when-let* ((window (treemacs-get-local-window))
+                    (file (magit-file-at-point t))
+                    ((file-exists-p file))
+                    (project (treemacs--find-project-for-buffer file)))
+          (treemacs-without-following
+           (with-selected-window window
+             (when (treemacs-goto-file-node file project)
+               (when (bound-and-true-p hl-line-mode) (hl-line-highlight)))))))))
+
+  (defun my/treemacs-diff-follow-schedule ()
+    (unless my/treemacs-diff-follow--timer
+      (setq my/treemacs-diff-follow--timer
+            (run-with-idle-timer 0.15 nil #'my/treemacs-diff-follow (current-buffer)))))
+
+  (defun my/treemacs-diff-follow-setup ()
+    (add-hook 'post-command-hook #'my/treemacs-diff-follow-schedule nil t))
+
+  (with-eval-after-load 'magit
+    (add-hook 'magit-diff-mode-hook #'my/treemacs-diff-follow-setup)
+    (add-hook 'magit-status-mode-hook #'my/treemacs-diff-follow-setup))
+#+end_src
+
 ** Doom modeline
 
 #+begin_src elisp
