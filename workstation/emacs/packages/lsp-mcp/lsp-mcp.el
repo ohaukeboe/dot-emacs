@@ -2,7 +2,7 @@
 
 ;; Author: Oskar Haukebøe
 ;; Version: 0.1.0
-;; Package-Requires: ((emacs "30.1") (lsp-mode "9.0") (mcp-server-lib "0.1"))
+;; Package-Requires: ((emacs "30.1") (lsp-mode "9.0") (mcp-server-lib "0.3.0"))
 ;; Emacs 30.1 for `derived-mode-all-parents', which `lsp-mcp-enabled-mode-p'
 ;; walks to find the mode whose hook starts a server.
 
@@ -34,6 +34,9 @@
 (require 'mcp-server-lib)
 
 (defconst lsp-mcp--server-id "lsp-mcp")
+
+(defconst lsp-mcp--version "0.1.0"
+  "Version reported to MCP clients as `serverInfo.version'.")
 
 (defgroup lsp-mcp nil
   "Language servers for LLM agents, through MCP."
@@ -210,7 +213,7 @@ worktree would attach to the main checkout's servers."
 
 (defun lsp-mcp--workspaces-ready-p ()
   "Return non-nil when all workspaces for current buffer are initialized."
-  (when-let ((workspaces (and (bound-and-true-p lsp-mode) (lsp-workspaces))))
+  (when-let* ((workspaces (and (bound-and-true-p lsp-mode) (lsp-workspaces))))
     (cl-every (lambda (ws) (eq (lsp--workspace-status ws) 'initialized))
               workspaces)))
 
@@ -1154,104 +1157,74 @@ MCP Parameters:
 (defun lsp-mcp-enable ()
   "Register LSP MCP tools with mcp-server-lib."
   (interactive)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--find-definitions
-   :id "lsp-find-definitions"
-   :server-id lsp-mcp--server-id
-   :description "Find definitions of the symbol at file:line:column via LSP. Returns JSON array of {file, line, column}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--find-references
-   :id "lsp-find-references"
-   :server-id lsp-mcp--server-id
-   :description "Find all references to the symbol at file:line:column via LSP. Returns JSON array of {file, line, column}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--hover
-   :id "lsp-hover"
-   :server-id lsp-mcp--server-id
-   :description "Get hover documentation for the symbol at file:line:column via LSP. Returns markdown or plain text."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--get-diagnostics
-   :id "lsp-get-diagnostics"
-   :server-id lsp-mcp--server-id
-   :description "Get LSP diagnostics (errors, warnings) for a file. Returns JSON array of {severity, line, column, message, code?}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--workspace-symbols
-   :id "lsp-workspace-symbols"
-   :server-id lsp-mcp--server-id
-   :description "Search symbols across the entire LSP workspace by query string. Returns JSON array of {name, kind, file, line, column}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--document-symbols
-   :id "lsp-document-symbols"
-   :server-id lsp-mcp--server-id
-   :description "Get all symbols defined in a file via LSP. Returns JSON array of {name, kind, line, column, detail?}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--find-implementations
-   :id "lsp-find-implementations"
-   :server-id lsp-mcp--server-id
-   :description "Find concrete implementations of an interface or abstract method at file:line:column. Returns JSON array of {file, line, column}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--find-type-definition
-   :id "lsp-find-type-definition"
-   :server-id lsp-mcp--server-id
-   :description "Find the type definition of the symbol at file:line:column (e.g. the struct a function returns). Returns JSON array of {file, line, column}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--call-hierarchy
-   :id "lsp-call-hierarchy"
-   :server-id lsp-mcp--server-id
-   :description "Get callers or callees of the function at file:line:column. direction=\"incoming\" for callers, \"outgoing\" for callees. Returns JSON array of {name, kind, file, line, column, call-sites?}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--signature-help
-   :id "lsp-signature-help"
-   :server-id lsp-mcp--server-id
-   :description "Get function signature(s) at a call site at file:line:column. Returns JSON array of {label, documentation?, parameters?, active, activeParameter?}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--inlay-hints
-   :id "lsp-inlay-hints"
-   :server-id lsp-mcp--server-id
-   :description "Get inlay hints (inferred types, parameter names) for a file. Returns JSON array of {line, column, kind, label}."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--document-highlight
-   :id "lsp-document-highlight"
-   :server-id lsp-mcp--server-id
-   :description "Get read/write highlights for the symbol at file:line:column within the same file. Returns JSON array of {kind, line, column, end-line, end-column}. kind is \"read\", \"write\", or \"text\"."
-   :read-only t)
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--format-buffer
-   :id "lsp-format-buffer"
-   :server-id lsp-mcp--server-id
-   :description "Format an entire file using the LSP server and save it. Returns \"formatted\".")
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--format-region
-   :id "lsp-format-region"
-   :server-id lsp-mcp--server-id
-   :description "Format a region of a file using the LSP server and save it. start-line/end-line are 1-indexed, start-column/end-column are 0-indexed. Returns \"formatted\".")
-  (mcp-server-lib-register-tool
-   #'lsp-mcp--restart-workspace
-   :id "lsp-restart-workspace"
-   :server-id lsp-mcp--server-id
-   :description "Restart the language servers (lsp-mode or eglot) for the project containing file. Call it yourself, without asking the user, after changing dependencies (once they are installed), build configuration or generated code, so diagnostics and navigation are not stale. Returns at once without waiting for the servers to come back: \"Restarted: <server names>\", \"<server names> still starting; retry in a few seconds.\" or \"no server running\"."))
+  (mcp-server-lib-register-server
+   :id lsp-mcp--server-id
+   :version lsp-mcp--version
+   :tools
+   (list
+    (list #'lsp-mcp--find-definitions
+          :id "lsp-find-definitions"
+          :description "Find definitions of the symbol at file:line:column via LSP. Returns JSON array of {file, line, column}."
+          :read-only t)
+    (list #'lsp-mcp--find-references
+          :id "lsp-find-references"
+          :description "Find all references to the symbol at file:line:column via LSP. Returns JSON array of {file, line, column}."
+          :read-only t)
+    (list #'lsp-mcp--hover
+          :id "lsp-hover"
+          :description "Get hover documentation for the symbol at file:line:column via LSP. Returns markdown or plain text."
+          :read-only t)
+    (list #'lsp-mcp--get-diagnostics
+          :id "lsp-get-diagnostics"
+          :description "Get LSP diagnostics (errors, warnings) for a file. Returns JSON array of {severity, line, column, message, code?}."
+          :read-only t)
+    (list #'lsp-mcp--workspace-symbols
+          :id "lsp-workspace-symbols"
+          :description "Search symbols across the entire LSP workspace by query string. Returns JSON array of {name, kind, file, line, column}."
+          :read-only t)
+    (list #'lsp-mcp--document-symbols
+          :id "lsp-document-symbols"
+          :description "Get all symbols defined in a file via LSP. Returns JSON array of {name, kind, line, column, detail?}."
+          :read-only t)
+    (list #'lsp-mcp--find-implementations
+          :id "lsp-find-implementations"
+          :description "Find concrete implementations of an interface or abstract method at file:line:column. Returns JSON array of {file, line, column}."
+          :read-only t)
+    (list #'lsp-mcp--find-type-definition
+          :id "lsp-find-type-definition"
+          :description "Find the type definition of the symbol at file:line:column (e.g. the struct a function returns). Returns JSON array of {file, line, column}."
+          :read-only t)
+    (list #'lsp-mcp--call-hierarchy
+          :id "lsp-call-hierarchy"
+          :description "Get callers or callees of the function at file:line:column. direction=\"incoming\" for callers, \"outgoing\" for callees. Returns JSON array of {name, kind, file, line, column, call-sites?}."
+          :read-only t)
+    (list #'lsp-mcp--signature-help
+          :id "lsp-signature-help"
+          :description "Get function signature(s) at a call site at file:line:column. Returns JSON array of {label, documentation?, parameters?, active, activeParameter?}."
+          :read-only t)
+    (list #'lsp-mcp--inlay-hints
+          :id "lsp-inlay-hints"
+          :description "Get inlay hints (inferred types, parameter names) for a file. Returns JSON array of {line, column, kind, label}."
+          :read-only t)
+    (list #'lsp-mcp--document-highlight
+          :id "lsp-document-highlight"
+          :description "Get read/write highlights for the symbol at file:line:column within the same file. Returns JSON array of {kind, line, column, end-line, end-column}. kind is \"read\", \"write\", or \"text\"."
+          :read-only t)
+    (list #'lsp-mcp--format-buffer
+          :id "lsp-format-buffer"
+          :description "Format an entire file using the LSP server and save it. Returns \"formatted\".")
+    (list #'lsp-mcp--format-region
+          :id "lsp-format-region"
+          :description "Format a region of a file using the LSP server and save it. start-line/end-line are 1-indexed, start-column/end-column are 0-indexed. Returns \"formatted\".")
+    (list #'lsp-mcp--restart-workspace
+          :id "lsp-restart-workspace"
+          :description "Restart the language servers (lsp-mode or eglot) for the project containing file. Call it yourself, without asking the user, after changing dependencies (once they are installed), build configuration or generated code, so diagnostics and navigation are not stale. Returns at once without waiting for the servers to come back: \"Restarted: <server names>\", \"<server names> still starting; retry in a few seconds.\" or \"no server running\"."))))
 
 ;;;###autoload
 (defun lsp-mcp-disable ()
   "Unregister LSP MCP tools from mcp-server-lib."
   (interactive)
-  (dolist (id '("lsp-find-definitions" "lsp-find-references" "lsp-hover"
-                "lsp-get-diagnostics" "lsp-workspace-symbols" "lsp-document-symbols"
-                "lsp-find-implementations" "lsp-find-type-definition" "lsp-call-hierarchy"
-                "lsp-signature-help" "lsp-inlay-hints" "lsp-document-highlight"
-                "lsp-format-buffer" "lsp-format-region" "lsp-restart-workspace"))
-    (mcp-server-lib-unregister-tool id lsp-mcp--server-id)))
+  (mcp-server-lib-unregister-server lsp-mcp--server-id))
 
 (defun lsp-mcp-unload-function ()
   "Undo what loading lsp-mcp installed; for `unload-feature'."

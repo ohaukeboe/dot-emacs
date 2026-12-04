@@ -189,13 +189,21 @@
     "lsp-format-region"
     "lsp-restart-workspace"))
 
+(defun lsp-mcp-test--registered-p (&optional id)
+  "Non-nil when the lsp-mcp server record, or its tool ID, is registered."
+  (if id
+      (when-let* ((tools (gethash "lsp-mcp" mcp-server-lib--tools)))
+        (gethash id tools))
+    (gethash "lsp-mcp" mcp-server-lib--servers)))
+
 (defun lsp-mcp-test--drain-registrations ()
   "Fully remove any lingering lsp-mcp registrations.
 The running Emacs may have called `lsp-mcp-enable' at startup; ref-counted
-registration means a single `lsp-mcp-disable' would not remove the tool."
-  (dolist (id lsp-mcp-test--expected-tool-ids)
-    (cl-loop repeat 20
-             while (mcp-server-lib-unregister-tool id "lsp-mcp"))))
+registration means a single `lsp-mcp-disable' would not remove the server."
+  (cl-loop repeat 20
+           while (or (lsp-mcp-test--registered-p)
+                     (gethash "lsp-mcp" mcp-server-lib--tools))
+           do (mcp-server-lib-unregister-server "lsp-mcp")))
 
 (ert-deftest lsp-mcp-test-enable-registers-all-tools ()
   (unwind-protect
@@ -203,6 +211,7 @@ registration means a single `lsp-mcp-disable' would not remove the tool."
         (lsp-mcp-test--drain-registrations)
         (lsp-mcp-enable)
         (mcp-server-lib-ert-with-server :tools t :resources nil
+          :version lsp-mcp--version
           (let* ((req (mcp-server-lib-create-tools-list-request))
                  (result (mcp-server-lib-ert-get-success-result "tools/list" req))
                  (tools (alist-get 'tools result))
@@ -219,19 +228,20 @@ registration means a single `lsp-mcp-disable' would not remove the tool."
         (lsp-mcp-test--drain-registrations)
         (lsp-mcp-enable)
         (lsp-mcp-disable)
-        ;; Each id should now be absent — unregister returns nil.
+        (should-not (lsp-mcp-test--registered-p))
         (dolist (id lsp-mcp-test--expected-tool-ids)
-          (should-not (mcp-server-lib-unregister-tool id "lsp-mcp"))))
+          (should-not (lsp-mcp-test--registered-p id))))
     (lsp-mcp-test--drain-registrations)))
 
-(ert-deftest lsp-mcp-test-disable-returns-t-for-each-tool ()
-  "Every id registered by `lsp-mcp-enable' must be unregisterable."
+(ert-deftest lsp-mcp-test-enable-registers-server-and-tools ()
+  "`lsp-mcp-enable' must register the server record and every tool id."
   (unwind-protect
       (progn
         (lsp-mcp-test--drain-registrations)
         (lsp-mcp-enable)
+        (should (lsp-mcp-test--registered-p))
         (dolist (id lsp-mcp-test--expected-tool-ids)
-          (should (mcp-server-lib-unregister-tool id "lsp-mcp"))))
+          (should (lsp-mcp-test--registered-p id))))
     (lsp-mcp-test--drain-registrations)))
 
 
@@ -616,6 +626,7 @@ registration means a single `lsp-mcp-disable' would not remove the tool."
          (lsp-mcp-test--drain-registrations)
          (lsp-mcp-enable)
          (mcp-server-lib-ert-with-server :tools t :resources nil
+          :version lsp-mcp--version
            ,@body))
      (lsp-mcp-test--drain-registrations)))
 
@@ -643,7 +654,7 @@ a file outside one.  The lsp-mode session and the failed starts are fresh."
        (unwind-protect
            (cl-letf (((symbol-function 'lsp--persist-session) #'ignore))
              ,@body)
-         (when-let ((buf (find-buffer-visiting ,var)))
+         (when-let* ((buf (find-buffer-visiting ,var)))
            (with-current-buffer buf (set-buffer-modified-p nil))
            (kill-buffer buf))
          (delete-directory ,dir t)))))
