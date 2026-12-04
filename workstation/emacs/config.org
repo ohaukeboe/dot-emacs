@@ -5423,6 +5423,19 @@ suite fails at build time when one of them is renamed.
          (claude-code-ide-mcp--sessions-for-project
           (claude-code-ide--get-working-directory))
          t))
+
+  (defconst my/claude-code-ide-execute-code-rule
+    "The executeCode tool evaluates Elisp in the user's Emacs, which runs \
+outside the sandbox around your shell commands.  Use it only to interact \
+with Emacs itself: read or change buffers, windows, modes and variables, \
+and run Emacs commands.  Never use it to do what the sandbox blocks or to \
+get around a sandbox restriction: no shell commands or subprocesses \
+(shell-command, call-process, make-process, start-process), no network \
+access, no reading or writing files outside the paths the sandbox lets you \
+write, and no credentials, keys, sockets or secrets.  When a shell command \
+fails on a sandbox restriction, report it as usual; do not retry it \
+through executeCode."
+    "What Claude Code is told about the `executeCode' tool.")
 #+end_src
 
 #+begin_src elisp
@@ -5432,9 +5445,13 @@ suite fails at build time when one of them is renamed.
            ("C-c o w" . my/claude-code-ide-worktree))
     :custom
     (claude-code-ide-enable-mcp-server t)
-    ;; No `executeCode' tool: it evals arbitrary Elisp in this Emacs, which
-    ;; runs outside any sandbox around Claude Code's shell commands.
-    (claude-code-ide-enable-execute-code nil)
+    ;; `executeCode' evals arbitrary Elisp in this Emacs, which runs
+    ;; outside the sandbox around Claude Code's shell commands.  It is
+    ;; for driving Emacs only: the system prompt and the tool's own
+    ;; description (see :config) tell Claude not to use it to get around
+    ;; the sandbox.
+    (claude-code-ide-enable-execute-code t)
+    (claude-code-ide-system-prompt my/claude-code-ide-execute-code-rule)
     (claude-code-ide-terminal-backend 'ghostel)
     (claude-code-ide-window-width 42)
     ;; Receive Claude Pointer comments from Zen, as `claude-pointer claude'
@@ -5449,6 +5466,20 @@ suite fails at build time when one of them is renamed.
          "")))
     :config
     (claude-code-ide-emacs-tools-setup) ; Optionally enable Emacs MCP tools
+
+    ;; Put the sandbox rule into `executeCode''s own description too, so
+    ;; it is in front of Claude whenever the tool is.
+    (define-advice claude-code-ide-mcp--build-tool-descriptions
+        (:filter-return (descriptions) my/execute-code-rule)
+      (mapcar (lambda (entry)
+                (if (equal (car entry) "executeCode")
+                    (cons (car entry)
+                          (concat (cdr entry) ".  "
+                                  my/claude-code-ide-execute-code-rule))
+                  entry))
+              descriptions))
+    (setq claude-code-ide-mcp-tool-descriptions
+          (claude-code-ide-mcp--build-tool-descriptions))
 
     ;; Upstream `claude-code-ide' always starts a new instance and prompts
     ;; for a name once the project has one.  These wrappers make the key
