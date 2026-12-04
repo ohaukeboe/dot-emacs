@@ -349,7 +349,9 @@ I keep most of my things in Nextcloud, and this config relies a lot on me having
     ;; changed word's foreground (often a syntax colour, since
     ;; magit-diff-fontify-hunk is on) into a yellow/purple/blue block.  Use a
     ;; stronger red/green background instead and keep the syntax colours.
-    (diff-refine-added ((t (:inverse-video nil :background "#4a5a2e"))))
+    ;; The green stays dark enough that comment text (lightened in magit
+    ;; buffers, see the magit section) still reads on it.
+    (diff-refine-added ((t (:inverse-video nil :background "#3f4d24"))))
     (diff-refine-removed ((t (:inverse-video nil :background "#7a3535"))))
     :config
     (load-theme 'doom-tomorrow-night t)
@@ -986,6 +988,19 @@ deferred asynchronous fontification to a later release.
     (magit-diff-specify-hunk-foreground nil)
     (magit-diff-use-indicator-faces t)
     (magit-diff-fontify-hunk t))
+#+end_src
+
+The theme's comment grey (=#5a5b5a=) is meant for the editor background and
+all but vanishes on the green and red diff backgrounds, especially where
+=diff-refine-added= marks a whole new line. Magit buffers get a lighter grey
+(the theme's =base7=) for comments, still dimmer than code.
+
+#+begin_src elisp
+  (defun my/magit-readable-comments ()
+    "Lighten comment text so it reads on diff backgrounds."
+    (face-remap-add-relative 'font-lock-comment-face :foreground "#969896"))
+
+  (add-hook 'magit-mode-hook #'my/magit-readable-comments)
 #+end_src
 
 Structural diffs with [[https://difftastic.wilfred.me.uk/][difftastic]], shown side by side when the window is wide
