@@ -376,7 +376,10 @@ in
           "git branch -D worktree-*"
         ];
       in
-      map (c: "Bash(${c})") (cleanup ++ map (c: "rtk ${c}") cleanup);
+      map (c: "Bash(${c})") (cleanup ++ map (c: "rtk ${c}") cleanup)
+      # Fetch any site without a per-domain prompt: a bare tool name
+      # matches every WebFetch call.
+      ++ [ "WebFetch" ];
 
     # Give the CLAUDE.md git rule teeth. Prompt text only shapes what the
     # agent tries; an ask rule is enforced by the harness, and still prompts
