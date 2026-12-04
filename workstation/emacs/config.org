@@ -3584,13 +3584,18 @@ Section numbers come from Org's own =org-num-mode=, which skips exactly the head
 
 #+begin_src elisp
   (defun my/org-num-format (numbering)
-    "Format NUMBERING as Org does, in the heading's face over `default'.
-  The number is drawn right before a TODO label, and Emacs fills in what
-  an overlay string's face leaves unspecified from the text after it.
-  `default' specifies every attribute, so nothing leaks in from the label."
+    "Format NUMBERING as Org does, at the heading's size but light and dim.
+  The number takes the heading's size and font from its level face, and
+  normal weight and the `shadow' colour over it, so it sits beside the
+  title without competing with it.  The number is drawn right before a
+  TODO label, and Emacs fills in what an overlay string's face leaves
+  unspecified from the text after it.  `default' specifies every
+  attribute, so nothing leaks in from the label."
     (let ((level (length numbering)))
       (propertize (concat (mapconcat #'number-to-string numbering ".") " ")
-                  'face (list (nth (1- (min level org-n-level-faces))
+                  'face (list '(:weight normal)
+                              'shadow
+                              (nth (1- (min level org-n-level-faces))
                                    org-level-faces)
                               'default))))
 
