@@ -47,8 +47,8 @@ Welcome to my literate Emacs configuration. It is written in org-mode as I find 
 
     ;; (pixel-scroll-precision-mode t)
 
-    ;; gc settings ++ to improve performance
-    (gc-cons-threshold (* 100000000))
+    ;; `gc-cons-threshold' is set in early-init.el: unlimited during startup,
+    ;; 100 MB after it.
     ;; (gc-cons-percentage 0.3)
     (read-process-output-max (* 3 1024 1024))
 
@@ -96,6 +96,9 @@ Welcome to my literate Emacs configuration. It is written in org-mode as I find 
     (winner-mode 1)
 
     (save-place-mode 1)
+    ;; Here and not in consult's :config: consult loads on first use, and
+    ;; files visited before that have to be recorded too.
+    (recentf-mode t)
 
     (read-extended-command-predicate #'command-completion-default-include-p)
     (text-mode-ispell-word-completion nil)
@@ -108,8 +111,10 @@ Welcome to my literate Emacs configuration. It is written in org-mode as I find 
     (italic ((t (:foreground "#b294bb"))))
 
     :config
-    (require 'package)
-    (add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
+    ;; Not `(require 'package)': the quickstart file (early-init.el) makes
+    ;; startup do without package.el, which pulls in url and auth-source.
+    (with-eval-after-load 'package
+      (add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t))
     (load custom-file 'noerror)
     (server-start)
     (let ((pkg-dir (concat user-emacs-directory "packages")))
@@ -180,6 +185,61 @@ Welcome to my literate Emacs configuration. It is written in org-mode as I find 
   ;; systemd or the compositor decodes hash tables, replies to server
   ;; requests with "id":null and crashes nixd.  lsp-mode reads this on load.
   (setenv "LSP_USE_PLISTS" "true")
+  ;; Startup speed, part 1: no garbage collection while the init files load
+  ;; (it was a third of the startup time).  The working threshold comes back
+  ;; once startup is over.
+  (setq gc-cons-threshold most-positive-fixnum)
+  (add-hook 'emacs-startup-hook
+            (lambda () (setq gc-cons-threshold (* 100 1000 1000))))
+
+  ;; Startup speed, part 2: activate the packages from one precomputed file.
+  ;; Without it `package-activate-all' searches the whole `load-path' once
+  ;; per package (`package--reload-previously-loaded'), which took several
+  ;; seconds for the ~180 Nix packages; the quickstart file takes 0.1 s.
+  ;; The file holds store paths, so its name carries a hash of `load-path':
+  ;; a rebuild that changes any package changes the name, the first start
+  ;; after it activates the slow way, and `my/package-quickstart-build'
+  ;; writes the new file in the background for the starts after that.
+  (setq package-quickstart t
+        package-quickstart-file
+        (expand-file-name
+         (format "var/package-quickstart-%s.el" (md5 (format "%S" load-path)))
+         user-emacs-directory))
+
+  (defun my/package-quickstart-build ()
+    "Write the quickstart file of this package set in a batch Emacs.
+  Only the compiled file is kept; `package-activate-all' loads that.  It is
+  written under another name and renamed, so no Emacs starting meanwhile
+  loads half a file.  Of the quickstart files of other package sets only
+  the two newest stay."
+    (let* ((dir (file-name-directory package-quickstart-file))
+           (tmp (expand-file-name "package-quickstart.tmp.el" dir))
+           (final (concat package-quickstart-file "c"))
+           (form `(let ((package-quickstart-file ,tmp))
+                    (require 'package)
+                    (package-quickstart-refresh)
+                    (dolist (old (nthcdr 2 (sort (file-expand-wildcards
+                                                  ,(expand-file-name "package-quickstart-*.elc" dir))
+                                                 #'file-newer-than-file-p)))
+                      (delete-file old))
+                    (rename-file ,(concat tmp "c") ,final t)
+                    (delete-file ,tmp))))
+      (make-directory dir t)
+      (make-process
+       :name "package-quickstart"
+       :buffer " *package-quickstart*"
+       :noquery t
+       :command (list (expand-file-name invocation-name invocation-directory)
+                      "--batch" "--eval" (prin1-to-string form))
+       :sentinel (lambda (process _event)
+                   (when (and (eq (process-status process) 'exit)
+                              (/= (process-exit-status process) 0))
+                     (message "Writing the package quickstart file failed; see %s"
+                              (process-buffer process)))))))
+
+  (unless (file-readable-p (concat package-quickstart-file "c"))
+    (add-hook 'emacs-startup-hook #'my/package-quickstart-build))
+
   (push '(tool-bar-lines . 0) default-frame-alist)
   (push '(menu-bar-lines . 0) default-frame-alist)
   (push '(vertical-scroll-bars) default-frame-alist)
@@ -508,14 +568,13 @@ A prettier startup screen
     (dashboard-set-file-icons t)
     (dashboard-display-icons-p t)     ; display icons on both GUI and terminal
     (dashboard-icon-type 'nerd-icons) ; use `nerd-icons' package
-    (dashboard-week-agenda nil)       ; nil for only current day
-    ;;                                   ; and t for the whole week
     (dashboard-center-content t)
     ;; ;; (dashboard-startup-banner 2)
+    ;; No agenda item: it is the only one that needs Org, and it loads
+    ;; org-agenda, so all of Org, whenever the dashboard is drawn.
     (dashboard-items '((recents  . 5)
                        (bookmarks . 5)
                        (projects . 5)
-                       (agenda . 5)
                        (registers . 5)))
 
     :config
@@ -783,11 +842,7 @@ Consult is a package that provides a set of commands for searching and navigatin
      ("M-r" . consult-history)                 ;; orig. previous-matching-history-element
      :map project-prefix-map
      ("r" . consult-ripgrep)
-     ("g" . consult-git-grep))
-
-
-    :config
-    (recentf-mode 1))
+     ("g" . consult-git-grep)))
 
     ;; (defvar +consult-special-filter "\\`\\*.*\\*\\'")
     ;; (defvar +consult-source-special
@@ -1486,7 +1541,11 @@ Highlight TODO keywords
   (use-package consult-gh
     :ensure t
     ;; :disabled
-    :after consult ;; disabled for now as it breaks late versions of forge
+    ;; Loads consult, embark, forge and with it magit, so not at startup.
+    ;; Its commands are autoloaded; the idle load is for the forge advice of
+    ;; consult-gh-with-pr-review below, which has to be on before a pull
+    ;; request is visited from magit.
+    :defer 3
     :custom
     (consult-gh-default-clone-directory "~/projects/")
     (consult-gh-show-preview t)
@@ -1690,7 +1749,6 @@ without asking, as long as the command is a plain =git commit -m=.
     (dired-mode . my/diff-hl-dired-mode-unless-tramp)
     (window-state-change . my/diff-hl-update-if-enabled)
     :custom
-    (diff-hl-flydiff-mode t)
     (diff-hl-flydiff-delay 0)
     ;; Not `thread': a Lisp thread switch leaves the thread buffer's
     ;; `display-line-numbers' loaded in the C variable, so redisplay
@@ -1700,6 +1758,10 @@ without asking, as long as the command is a plain =git commit -m=.
     (diff-hl-update-async t)
 
     ;; (diff-hl-dired-extra-indicators nil))
+    :config
+    ;; Not in :custom, where it loads diff-hl (and vc, diff-mode, log-view)
+    ;; at startup instead of with the first buffer that uses it.
+    (diff-hl-flydiff-mode 1)
     :init
     (defun my/diff-hl-update-if-enabled ()
       "Update diff-hl in buffers that actually use it.
@@ -2294,7 +2356,10 @@ According to the =treesit-auto= documentation, Emacs 30 will ship with better de
 
   (use-package lsp-java
     ;; :ensure t
-    :config
+    ;; lsp-mode loads its clients itself when a server starts; loading this
+    ;; one at startup pulled in lsp-mode, treemacs and dap-mode.
+    :defer t
+    :init
     (add-hook 'java-mode-hook 'lsp))
 #+end_src
 
@@ -2519,12 +2584,14 @@ I use =python-lsp-server= (pylsp) together with =ruff= and =ty= as the language 
     :mode "\\justfile\\'" "\\.just\\'"
     :hook
     (just-ts-mode . lsp-deferred)
-    :preface
-    (add-to-list 'lsp-language-id-configuration '(just-ts-mode . "just"))
-    (lsp-register-client (make-lsp-client
-                          :new-connection (lsp-stdio-connection "just-lsp")
-                          :activation-fn (lsp-activate-on "just")
-                          :server-id 'just)))
+    :init
+    ;; After lsp-mode, which nothing loads at startup any more.
+    (with-eval-after-load 'lsp-mode
+      (add-to-list 'lsp-language-id-configuration '(just-ts-mode . "just"))
+      (lsp-register-client (make-lsp-client
+                            :new-connection (lsp-stdio-connection "just-lsp")
+                            :activation-fn (lsp-activate-on "just")
+                            :server-id 'just))))
 #+end_src
 
 [[https://github.com/psibi/justl.el][justl]] lists and runs the recipes of a justfile. =C-x p j= picks a recipe
@@ -2647,7 +2714,8 @@ recipe ends, and =C-u C-x p J= opens a =justl= buffer whose shell commands
 
 #+begin_src elisp
   (use-package git-modes
-    :ensure t)
+    :ensure t
+    :defer t)
 #+end_src
 
 ** CSV
@@ -2985,6 +3053,11 @@ Org-ref handles crossreferences pretty well.
 #+begin_src elisp
   (use-package zotra
     :ensure t
+    ;; zotra has no autoloads and loads Org.  Load it when Emacs is idle
+    ;; instead of during startup: it also registers its `org-protocol'
+    ;; handler, which has to be there before a browser calls it.
+    :defer 4
+    :commands (zotra-add-entry zotra-download-attachment zotra-bibtex-completion)
     :custom
     (zotra-default-bibliography (my/nextcloud-dir-expand ".org/references.bib"))
     (zotra-download-attachment-default-directory (my/nextcloud-dir-expand ".org/library"))
@@ -3041,7 +3114,8 @@ Org-ref handles crossreferences pretty well.
 
 #+begin_src elisp
   (use-package biblio
-    :ensure t)
+    :ensure t
+    :defer t)
 #+end_src
 
 ** ebib
@@ -3058,12 +3132,16 @@ Org-ref handles crossreferences pretty well.
     (ebib-file-associations nil)
     (ebib-bibtex-dialect 'biblatex))
 
+  ;; Not `:after (ebib biblio)': biblio loads on demand, and `B' has to work
+  ;; in ebib before that.
   (use-package ebib-biblio
-    :after (ebib biblio)
+    :after ebib
+    :commands (ebib-biblio-selection-import)
     :bind (:map ebib-index-mode-map
-                ("B" . ebib-biblio-import-doi)
-                :map biblio-selection-mode-map
-                ("e" . ebib-biblio-selection-import)))
+                ("B" . ebib-biblio-import-doi))
+    :init
+    (with-eval-after-load 'biblio
+      (keymap-set biblio-selection-mode-map "e" #'ebib-biblio-selection-import)))
 #+end_src
 
 * Major Modes
@@ -3102,7 +3180,9 @@ rather than files.  These modes usually use read-only buffers.
     (org-pretty-entities t)
     (org-use-sub-superscripts "{}")
     (org-hide-emphasis-markers t)
-    (org-startup-with-inline-images t)
+    ;; The current name, not its alias `org-startup-with-inline-images': a
+    ;; value set through an alias is lost if Org is not loaded yet.
+    (org-startup-with-link-previews t)
     (org-image-actual-width '(700))
     (org-image-align 'center)
     (org-auto-align-tags nil)
@@ -3312,7 +3392,10 @@ keeps the name =dvisvgm=: Org picks the per-page SVG pipeline by that name, one 
 #+begin_src elisp
   (use-package org-latex-preview
     :after org
-    :hook (org-mode . org-latex-preview-mode)
+    ;; Not in :hook, which `:after' delays until Org loads: the mode would
+    ;; then run before the hooks added further down instead of after them.
+    :preface
+    (add-hook 'org-mode-hook #'org-latex-preview-mode)
     :custom
     (org-latex-preview-process-default 'dvisvgm)
     (org-latex-preview-process-precompile nil)
@@ -3504,6 +3587,9 @@ Section numbers come from Org's own =org-num-mode=, which skips exactly the head
                               'default))))
 
   (use-package org-num
+    ;; After Org: org-loaddefs.el, read when Org loads, defines the skip
+    ;; options again as nil, which drops values set before that.
+    :after org
     :defer t
     :custom
     (org-num-format-function #'my/org-num-format)
@@ -4079,10 +4165,12 @@ Export dispatcher using pandoc
     ;; (dired-listing-switches "-agohv --group-directories-first")
     (dired-listing-switches "-agohv")
     (dired-kill-when-opening-new-dired-buffer t)
-    (dired-async-mode t)
     (dired-dwim-target t)
 
     :config
+    ;; Not in :custom, where it loads dired-async and dired at startup.
+    (dired-async-mode 1)
+
     (defun my/dragon-drop-file ()
       "Open current file or dired item with dragon-drop for drag-and-drop."
       (interactive)
@@ -4195,6 +4283,7 @@ The emacs web browser
 #+begin_src elisp
   (use-package w3m
     :ensure t
+    :defer t
     :custom
     (w3m-treat-image-size nil))
 #+end_src
@@ -4275,7 +4364,8 @@ justl runs in Rex tabs as well; claude-code-ide keeps plain ghostel buffers.
     ;; (ghostel-mode . (lambda () (visual-line-mode t)))
 
     :init
-    (add-to-list 'project-kill-buffer-conditions '(major-mode . ghostel-mode)))
+    (with-eval-after-load 'project
+      (add-to-list 'project-kill-buffer-conditions '(major-mode . ghostel-mode))))
 #+end_src
 
 ** rexel
@@ -4556,8 +4646,10 @@ PGmacs' worker thread loops forever when it can't reach the database, logging
     :after pgmacs)
 
   (use-package pgmacs
+    :preface
+    ;; For the `outline-1' colour below, read while this form is evaluated.
+    (require 'outline)
     :custom
-    (pgmacs-row-colors `(,(face-background 'default) ,(face-background 'markdown-code-face)))
     (pgmacs-schemaspy-cmdline "podman run -v %D:/output --userns=keep-id --network=host docker.io/schemaspy/schemaspy:latest -t pgsql11 -host %h -port %P -u %u -p %p -db %d -imageformat svg")
 
     :custom-face
@@ -4573,6 +4665,13 @@ PGmacs' worker thread loops forever when it can't reach the database, logging
     ("C-c o p" . pgmacs-open-uri)
 
     :config
+    ;; Here rather than in :custom: the face belongs to markdown-mode, which
+    ;; has to be loaded before its colour is read.
+    (require 'markdown-mode)
+    (customize-set-variable
+     'pgmacs-row-colors
+     (list (face-background 'default) (face-background 'markdown-code-face)))
+
     (defun pgmacs--svg-icon-database ()
       "Return a nerd-icon for a database."
       (if (fboundp 'nerd-icons-mdicon)
@@ -4654,7 +4753,8 @@ PGmacs' worker thread loops forever when it can't reach the database, logging
 
 #+begin_src elisp
   (use-package compile-multi
-    :ensure t)
+    :ensure t
+    :defer t)
 
   (use-package consult-compile-multi
     :ensure t
@@ -4686,7 +4786,9 @@ PGmacs' worker thread loops forever when it can't reach the database, logging
 #+begin_src elisp
   (use-package yasnippet
     :ensure t
-    :init
+    ;; On the first idle second rather than during startup.
+    :defer 1
+    :config
     (yas-global-mode 1))
 #+end_src
 ** Smartparens
@@ -5241,7 +5343,7 @@ MCP support is also nice :)
 
     :bind
     (:map embark-general-map
-          ("?" . #'gptel-quick)))
+          ("?" . gptel-quick)))
 #+end_src
 
 [[https://github.com/ragnard/gptel-magit][gptel-magit]] generates commit messages using gptel.
@@ -5896,14 +5998,20 @@ The commands live outside the =use-package= block, so the keys work before
 *** elisp-dev-mcp
 
 #+begin_src elisp
+  ;; The MCP client calls the autoloaded `elisp-dev-mcp-enable'.
   (use-package elisp-dev-mcp
-    :ensure t)
+    :ensure t
+    :defer t)
 #+end_src
 
 *** lsp-mcp
 
 #+begin_src elisp
-  (use-package lsp-mcp)
+  ;; Requires lsp-mode, so loaded when Emacs is idle; the MCP client calls
+  ;; `lsp-mcp-enable', which packages/ does not autoload by itself.
+  (use-package lsp-mcp
+    :defer 5
+    :commands (lsp-mcp-enable lsp-mcp-disable))
 #+end_src
 
 ** SICP
@@ -6085,7 +6193,8 @@ An RSS reader. [[https://feedsearch.dev][Feedsearch]] or [[https://lighthouseapp
                     ("https://code.claude.com/docs/en/whats-new/rss.xml" claude)
                     ("https://fzakaria.com/feed.xml" faridzakaria blog nix)))
     :bind
-    ("C-c o f" . 'elfeed)
+    ;; Unquoted: a quoted command makes use-package load the package at startup.
+    ("C-c o f" . elfeed)
     :config
     (defun my/elfeed-browse-url-advice (&optional use-generic-p)
       "Visit the current entry in your browser using `browse-url'."
@@ -6110,7 +6219,10 @@ An RSS reader. [[https://feedsearch.dev][Feedsearch]] or [[https://lighthouseapp
 ** rmapi
 
 #+begin_src elisp
-  (use-package rmapi)
+  ;; Requires elfeed and Org, and lives in packages/, where nothing reads
+  ;; its autoload cookies.
+  (use-package rmapi
+    :commands (rmapi-send-pdf rmapi-send-eww-page rmapi-send-elfeed-entry))
 #+end_src
 
 ** Vundo
@@ -6218,7 +6330,8 @@ This sets up spell-checking using both English and Norwegian dictionaries togeth
   (use-package powerthesaurus
     :ensure t
     :bind
-    ("C-c p" . #'powerthesaurus-transient))
+    ;; Unquoted: a quoted command makes use-package load the package at startup.
+    ("C-c p" . powerthesaurus-transient))
     ;; :general
     ;; (oh/leader-key
     ;;   "st" '(powerthesaurus-transient :wk "thesaurus")))
@@ -6283,6 +6396,7 @@ Make text more readable by narrowing the text at the center of the screen. This 
 
 #+begin_src elisp
   (use-package tramp
+    :defer t
     :custom
     ;; Make tramp use controllerMaster options from ssh config
     (tramp-use-connection-share nil)

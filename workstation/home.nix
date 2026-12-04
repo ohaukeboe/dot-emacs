@@ -92,6 +92,16 @@ in
             fixedIn = "10.0";
             reason = "org-latex-preview ships in Org 10.0; also delete workstation/emacs/org-main.nix and the org-src input";
           } (_: final.callPackage ./emacs/org-main.nix { src = inputs.org-src; });
+          # Two menus are defined behind autoload cookies as
+          # `(when (require 'hydra ...) ...)` and the same for transient, so
+          # the autoloads file loads both libraries at every Emacs start
+          # (0.2 s). Without the cookies they are defined when
+          # powerthesaurus itself loads, which its key binding triggers.
+          powerthesaurus = prev.powerthesaurus.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              sed -i -z 's/;;;###autoload\n(when (require/(when (require/g' powerthesaurus.el
+            '';
+          });
         };
         extraEmacsPackages =
           epkgs:
