@@ -502,20 +502,6 @@ against the width the title is truncated to."
                               (beads--short-id (plist-get row :under)))
                       'font-lock-face 'magit-dimmed)))
 
-(defun beads--legend ()
-  "Return the line saying what the glyphs and the nesting of the tree mean."
-  (truncate-string-to-width
-   (concat "  "
-           (mapconcat (pcase-lambda (`(,_ ,glyph ,face ,name))
-                        (concat (propertize glyph 'font-lock-face face)
-                                (propertize (concat " " name)
-                                            'font-lock-face 'magit-dimmed)))
-                      beads--states
-                      "   ")
-           (propertize "        nested = waits on the issue above"
-                       'font-lock-face 'magit-dimmed))
-   (beads--width) nil nil t))
-
 (defun beads--format-relation-target (target &optional with-status)
   "Return TARGET as a line naming the issue it points at.
 An id bd did not return is rendered as unknown rather than dropped: the
@@ -659,7 +645,6 @@ is empty: an empty heading is permanent furniture for a passing fact."
         (magit-insert-heading
           (propertize (format "Issues (%d)" (seq-count issue-row-p rows))
                       'font-lock-face 'magit-section-secondary-heading))
-        (insert (beads--legend) "\n")
         (dolist (row shown)
           (if (plist-get row :issue)
               (beads--insert-issue row column)
