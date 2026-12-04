@@ -361,10 +361,22 @@
           # file. A package for the same reason as test-beads.
           #   nix build .#test-walkthrough -L
           test-walkthrough = nixpkgsFor.${system}.callPackage ./tests/walkthrough.nix { };
+          # The real-render tests of walkthrough.el's Mermaid diagrams, which
+          # start Chromium through mermaid-cli; see the file. A package for the
+          # same reason as test-beads.
+          #   nix build .#test-walkthrough-mermaid -L
+          test-walkthrough-mermaid = nixpkgsFor.${system}.callPackage ./tests/walkthrough-mermaid.nix { };
           # The ERT suite of workstation/emacs/packages/magit-review.el; see
           # the file. A package for the same reason as test-beads.
           #   nix build .#test-magit-review -L
           test-magit-review = nixpkgsFor.${system}.callPackage ./tests/magit-review.nix { };
+          # The ERT suite of workstation/emacs/packages/claude-review.el, run
+          # against the real claude-code-ide and a fake CLI; see the file. A
+          # package for the same reason as test-beads.
+          #   nix build .#test-claude-review -L
+          test-claude-review = nixpkgsFor.${system}.callPackage ./tests/claude-review.nix {
+            inherit (inputs) claude-code-ide-src;
+          };
           # The ERT suite of workstation/emacs/packages/lsp-mcp; see the file. A
           # package for the same reason as test-beads.
           #   nix build .#test-lsp-mcp -L

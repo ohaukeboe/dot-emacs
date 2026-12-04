@@ -85,20 +85,42 @@ _Avoid_: section (a Magit section is something else)
 **Review hand-off**:
 Sending the repository's pending review comments, and the accepted findings of
 its walkthroughs, to its Claude instance as one prompt, which marks them sent.
-Dismissed findings are not mentioned. It may go to a thread instead of the
-main conversation.
+It is reviewed in the hand-off buffer first, carries a route, and always goes
+to the project's main conversation, never to a thread. Dismissed findings are
+not mentioned. Findings that were discussed but left unmarked are offered,
+excluded until the user includes them, which accepts them.
+_Avoid_: send, submit (the last key press of a hand-off, not the whole of it)
+
+**Hand-off buffer**:
+The buffer a review hand-off is checked in before anything is sent. It lists
+the items, each included or excluded, shows the route and ends in the
+instructions the prompt opens with, the only text the user can edit. Only
+included items are sent; excluded ones keep their state.
+_Avoid_: draft (its state in memory), review list (which only shows the
+prompt), handoff note (a summary for a fresh context)
+
+**Route**:
+How the agent is asked to treat a review hand-off: overview first (say per
+item what it will change, then wait for "go"), implement now, or spec first.
+Chosen in the hand-off buffer and kept for the session. It supplies the
+instructions the prompt opens with, until the user edits them.
+_Avoid_: mode, workflow
 
 **Thread**:
-A Claude instance forked from the project's main conversation to receive
-review hand-offs, named `review-N: <label>` after what it is about. It
-starts with the main conversation's history but adds nothing to it, and it
-is never itself a fork source.
-_Avoid_: branch (git), session
+A Claude instance forked from the project's main conversation to discuss one
+review item, named `review-N: <label>` after what it is about. It starts
+with the main conversation's history but adds nothing to it, and it is never
+itself a fork source. An item has at most one. It is shown in the Claude side
+window in place of the main instance, is identified by its conversation, and
+is reopened from that conversation after it was closed. A finding's thread
+survives an Emacs restart; a comment's lasts the session.
+_Avoid_: branch (git), session, side window (where it is shown)
 
 **Direct comment**:
 A review comment handed off alone, the moment it is written, leaving other
-pending comments untouched. Phrased neutrally, since it is often a question
-rather than a change request.
+pending comments untouched. It goes to the item's thread by default; the `@`
+menu's `-m` sends it to the main conversation instead. Phrased neutrally,
+since it is often a question rather than a change request.
 _Avoid_: quick comment (clashes with quick prompt)
 
 **Walkthrough**:
@@ -106,13 +128,27 @@ An agent's guided tour of the committed changes between a base and a head
 commit, or, as a project tour or project audit, of the code at one commit.
 It splits them into steps in reading order and carries the agent's findings
 on them. Fixed to its commits, so it does not change as the branch moves on.
+A plan is the fourth kind, and the one that shows no code. A diagram in an
+explanation is a text block or a Mermaid block rendered as an image. A
+walkthrough of a change with four or more steps opens with a design step.
 _Avoid_: tour (unqualified), review (which is the user's side)
+
+**Plan**:
+A walkthrough that says what the agent will change in answer to a review
+hand-off on the overview route, written at one commit before anything is
+changed. Each step names the review items it answers and the files it will
+touch, and shows no code and no findings. The user approves or drops each
+step; "go", handed off from the plan, sends the approved steps and the
+pending comments on them, and marks the plan sent. A branch has at most one.
+_Avoid_: overview (the route that asks for it), proposal, spec (a
+specification is the spec-first route's), todo list
 
 **Project tour**:
 A walkthrough that introduces a whole project, or one area of it, at one
 commit: an overview with a diagram first, then its parts and the flows that
-cross them, each saying what it uses and what uses it. It shows code as
-excerpts and carries no findings.
+cross them, each saying what it uses and what uses it. A diagram is a text
+block or a Mermaid block rendered as an image. It shows code as excerpts and
+carries no findings.
 
 **Project audit**:
 A walkthrough that reviews a whole project, or one area of it, at one commit
@@ -128,29 +164,56 @@ walkthrough stores where the lines are, not the lines.
 **Step**:
 One concept of a walkthrough: an explanation plus the diffs or code excerpts
 that make it up. Definitions come before their consumers, wiring after its
-parts and tests beside their subjects.
+parts and tests beside their subjects. A design step is the one step that
+shows neither, and is not counted among the numbered steps.
+
+**Design step**:
+The first step of a walkthrough of a change, headed "Design": one flow
+diagram of the parts and data the change touches, then the decisions behind
+it, each with its reason and what was rejected. It owns no files. Required
+when the walkthrough has four or more other steps.
+_Avoid_: overview (a project tour's first step, and a route), design note (an
+issue filed from a discussion), reading guide (the steps' order is the guide)
 
 **Finding**:
 A suggestion the agent makes about a walkthrough's changes or code, with a
 severity and usually anchored to lines of one file. A project audit's
 finding is also a defect (behaves wrongly) or a smell (works, but costs to
 keep). Unmarked until the user accepts or dismisses it. Only accepted
-findings are handed off.
+findings are handed off; one already handed off can be accepted again, as
+a follow-up. Discussing a finding never marks it.
 _Avoid_: review comment, which is always the user's own remark
 
 **Reply**:
 The user's answer to a finding: agreement with a twist, a correction or a
-question. A finding has at most one, kept with it and handed off under it.
-Replying accepts the finding, even a dismissed or already sent one, which
-is then handed off again. A finding can also be handed off alone with its
-reply the moment it is written, like a direct comment, though it is not one.
+question. A finding has at most one, kept with it and handed off under it
+once the finding is accepted. Replying marks nothing: it neither accepts
+the finding nor sends it again. What the user types to ask about a finding
+at once (`@ d`) is not a reply: it goes out with the finding that one time
+and is not kept.
 _Avoid_: review comment (that is on a diff or an explanation, not on a
-finding)
+finding), message (what `@ d` reads on a finding)
 
 **Follow-up**:
-A finding already handed off that the user then replied to, handed off
-again with the reply. It is marked as a follow-up, so the agent reads it as
-a continuation rather than a new finding.
+A finding already handed off that the user accepted again, handed off once
+more with its reply and outcome. It is marked as a follow-up, so the agent
+reads it as a continuation rather than a new finding. Replying to a sent
+finding does not make one; accepting it does.
+
+**Outcome**:
+What a discussion about one review item agreed, as one paragraph kept with
+the item: a finding or a review comment. Recorded by the agent that held
+the discussion, or edited by the user; shown with the item and handed off
+with it as an agreed outcome. It is not a mark: the item stays pending,
+accepted, dismissed or sent as it was.
+_Avoid_: conclusion, resolution, decision (an ADR records one), reply (the
+user's own words on a finding)
+
+**Design note**:
+An issue in the tracker that holds a design too long for an outcome's one
+paragraph. The item keeps only its id, beside the outcome, and the hand-off
+names it so the agent reads it there.
+_Avoid_: ADR (a lasting decision under `docs/adr/`), spec, design doc
 
 **LSP-enabled mode**:
 A major mode for which the user's Emacs config starts a language server,

@@ -997,8 +997,9 @@ enough. =difftastic-bindings-mode= adds =M-d= / =M-c= to the magit diff menu,
 **** Reviewing in Magit with Claude Code
 
 A [[https://www.hunk.dev/][hunk.dev]]-style review loop: press =@= in a Magit buffer, comment on
-the thing at point, then send all pending comments to the running Claude
-Code instance as one prompt.  A comment on a hunk, active region or file
+the thing at point, then hand all pending comments to the running Claude
+Code instance as one prompt, after checking them in the hand-off buffer
+(below).  A comment on a hunk, active region or file
 carries the file, new/old line range, the diff it refers to and the (hunk
 or region) patch.  A comment can also go on a commit in a log or the
 status buffer's commit lists (or on all the commits an active region
@@ -1012,30 +1013,85 @@ anything else by its kind, value and heading, and Claude reads the rest
 itself.  Only the buffer as a whole is refused.  In a walkthrough, =@=
 also comments on a step or a passage of its explanation (below).
 
+=@ s= does not send at once.  It opens the hand-off buffer, which lists
+every pending comment and accepted finding with its kind or severity, its
+title or first line and its place, then the route on a "How" line and
+last the instructions the prompt opens with.  Nothing is sent before
+=C-c C-c=, which sends the included items to the main instance, marks
+them sent and closes the buffer.  =C-c C-k= cancels and changes nothing,
+and =C-c C-p= shows the whole prompt in a read-only buffer.  On an item
+line =SPC= includes or excludes the item (an excluded one stays pending),
+=RET= visits it and =k= discards a comment after asking.  Anywhere above
+the instructions =m= moves to the next route and =g= reads the items
+again.  The instructions are the only text that can be edited, and
+typing there is not shadowed by those keys.  A finding that was discussed
+but left unmarked is listed excluded and labelled so; including it
+accepts it on send.
+
+The route says how Claude should treat the hand-off: overview first
+(write a plan with the =review-plan= skill, open it and stop, the
+default), implement now (=/implement=) or spec first (=/to-spec=, then
+=/implement-spec=).  Each has its instructions in
+=magit-review-route-instructions=; the package's own name no skill, so the
+block below sets them.  On the overview route the prompt names each
+item's key on the line under its heading (=Item key: `comment:7`=), since
+the plan must name every item by its key.  The plan opens as a
+walkthrough without a diff (below): its steps are approved with =a= or dropped with =x=, and =@ s=
+there hands off "go" for the approved ones, on a route of its own.  =@ P=
+reopens the current branch's plan.
+=m= replaces the instructions with the next route's, but asks first when
+they were edited, and the route chosen lasts for the session.  =C-u @ s=
+skips the buffer and sends everything pending at once with the current
+route's instructions, and =@ p= pastes that same prompt without
+submitting it, so it can still be edited in the terminal.
+
 The review is sent as a bracketed paste, because typing a multi-line
-string into the terminal would submit it at the first newline.  =@ p=
-pastes without submitting so the prompt can still be edited.  =@ d=
+string into the terminal would submit it at the first newline.  =@ d=
 writes a direct comment: one comment sent at once on its own, for a quick
 question, leaving other pending comments queued.  On a walkthrough
-finding it reads a reply instead and sends that finding alone with it
-(below).  Claude can also re-read the review through the
-=magit_review_comments= MCP tool.
+finding it reads a message instead and sends that finding alone with it,
+without marking it (below).  Claude can also re-read the review through
+the =magit_review_comments= MCP tool.
 
-With =-t= (Separate thread) on in the =@= menu, =@ s=, =@ p= and =@ d=
-send to a thread instead: a new Claude instance named =review-N: <label>=,
-forked from the project's main conversation, so it knows the context while the
-main conversation gets nothing (see Claude Code below).  The prompt is
-the same as without it, and items are marked sent only once it has been
-delivered; if the fork fails, they stay pending.
+=@ d= sends to a /thread/ by default: a Claude instance named =review-N:
+<label>=, forked from the project's main conversation, so it knows the
+context while the main conversation gets nothing (see Claude Code below).  It
+is shown in the Claude window that is already open, in place of the main
+instance; =@ m=, or =C-c m= in the thread, brings the main instance back.
+The prompt is the same as for the main instance, plus a closing line that
+names the item by its key and tells the thread not to edit files and to
+record what was agreed with =set_review_outcome=.  The item is marked sent
+only once the prompt has been delivered; if the fork fails, it stays pending
+and no thread is kept.  With =-m= (d asks the main instance) on in the =@=
+menu, =@ d= goes to the main conversation instead, without the closing line.
+=@ s= and =@ p= always go to the main instance, whatever the option says.
 
-By default each comment and finding keeps the thread it was sent in.  A
-follow-up on a finding, and a new direct comment on the same target (the
-same hunk lines, file, commits, step or passage), go back to that thread
-while it is still open, and items without one go together to one new
-thread, so =@ s= may send to several threads at once.  A closed thread
-counts as none, and the links last only as long as Emacs runs.  With
-=-n= (New thread each time) on as well, every hand-off forks a new thread
-instead, even for a follow-up.
+Each comment and finding keeps the id of the thread =@ d= sent it to, and is
+drawn with =· thread=.  Another =@ d= on the same finding, and a new direct
+comment on the same target (the same hunk lines, file, commits, step or
+passage), go back to that thread: into its buffer while it runs, and
+otherwise by resuming its conversation in a new instance, so a thread can be
+closed at any time.  A finding's thread id is kept in the walkthrough's file
+and survives an Emacs restart; a comment's lasts as long as Emacs runs.  A
+conversation that can no longer be resumed is replaced by a new thread, and
+a message says so.  The =-t= (Separate thread for d) and =-n= (New thread
+each time) options are gone, and saved values of them are ignored.
+
+A comment or a finding can hold an /outcome/: one paragraph, at most 600
+characters, saying what a discussion about it agreed, and optionally the
+id of a /design note/, a beads issue that holds a longer design.  Claude
+records both through the =set_review_outcome= MCP tool, naming the item by
+its key (=comment:<n>= or =finding:<file>:<id>=).  The tool changes no
+mark, and answers with one line: what it recorded on, or what was wrong
+with its arguments.  The outcome is drawn on a second line below its
+comment, marked =⊙=, and inside a finding's block; the hand-off buffer
+marks the item, and the prompt carries it as an agreed outcome from a
+discussion the main conversation did not see, followed by the note's id
+and how to read it.  That hint, =bd show <id>=, is set below as
+=magit-review-design-note-hint=, since the package names no tracker.
+=@ e= edits an outcome and removes it when it is saved empty: on a
+finding that finding's (plain =e= does the same there), anywhere else
+that of a comment picked from those that have one.
 
 Comments are drawn in status, diff, revision, log, refs and stash buffers,
 unsent ones highlighted and sent ones dimmed.  A hunk comment sits below
@@ -1051,8 +1107,10 @@ still sends it.
 The loop lives in =magit-review.el= (=packages/=), with its ERT suite
 (=nix build .#test-magit-review -L=).  The package names no agent: the
 hand-off goes through =magit-review-send-function=, set here to the shared
-Claude Code paste helper, and the MCP tool is an adapter over
-=magit-review-items= and =magit-review-format=.  Loading it changes
+Claude Code paste helper of =claude-review.el=, which also supplies the
+thread's closing line (=magit-review-thread-footer-function=) and what
+=@ m= calls (=magit-review-show-main-function=), and the MCP tool is an
+adapter over =magit-review-items= and =magit-review-format=.  Loading it changes
 nothing, so this block binds =@= and draws the comments on every Magit
 refresh.
 
@@ -1061,8 +1119,24 @@ refresh.
     :after magit
     :demand t
     :custom
-    (magit-review-send-function #'my/claude-code-ide-paste)
+    (magit-review-send-function #'claude-review-paste)
+    ;; A thread's prompt ends by naming the item and the tool that records
+    ;; what was agreed, and `@ m' brings the main instance back.
+    (magit-review-thread-footer-function #'claude-review-thread-footer)
+    (magit-review-show-main-function #'claude-review-show-main)
+    ;; The package names no tracker; design notes are beads issues.
+    (magit-review-design-note-hint "(read it with `bd show <id>`)")
     :config
+    ;; The package's instructions name no skill; these do.  The overview
+    ;; route asks for a plan, and "go" is what a plan's buffer hands off.
+    (setf (alist-get 'overview magit-review-route-instructions)
+          "Do not change anything yet. Use the review-plan skill: write a plan for the items below, open it, and stop.")
+    (setf (alist-get 'go magit-review-route-instructions)
+          "Go. Use the review-plan skill: implement the approved plan steps below and nothing else, then open a walkthrough of the result.")
+    (setf (alist-get 'implement magit-review-route-instructions)
+          "Implement the items below with /implement.")
+    (setf (alist-get 'spec magit-review-route-instructions)
+          "Write the items below into a spec with /to-spec, then implement it with /implement-spec.")
     (add-hook 'magit-refresh-buffer-hook #'magit-review-decorate)
     (keymap-set magit-mode-map "@" #'magit-review))
 
@@ -1089,7 +1163,37 @@ refresh.
                            repo (eq include-sent t)))))
          (if items
              (magit-review-format items)
-           "No review comments for this project.")))))
+           "No review comments for this project."))))
+    (claude-code-ide-make-tool
+     :name "set_review_outcome"
+     :description "Record what a discussion about one review item concluded. Replaces the item's outcome and, when given, its design note; changes no mark. Returns \"Recorded on <heading of the item>\", or one line of error that names the argument at fault."
+     :args '((:name "item"
+                    :type string
+                    :description "The item key from the prompt")
+             (:name "outcome"
+                    :type string
+                    :description "One paragraph, at most 600 characters")
+             (:name "design_note"
+                    :type string
+                    :description "Id of an issue holding a longer design"
+                    :optional t))
+     :function
+     (lambda (item outcome &optional design-note)
+       (require 'magit-review)
+       (let* ((context (claude-code-ide-mcp-server-get-session-context))
+              (repo (let ((default-directory
+                           (or (plist-get context :project-dir)
+                               default-directory)))
+                      (magit-toplevel))))
+         ;; An error is the tool's answer too, as one line.
+         (condition-case err
+             (if repo
+                 (magit-review-set-outcome
+                  repo item outcome (and (stringp design-note) design-note))
+               "item: this project is not a Git repository")
+           (error (string-join
+                   (split-string (error-message-string err) "\n" t)
+                   " ")))))))
 #+end_src
 
 A walkthrough is the agent's guided tour of a branch: the =/walkthrough=
@@ -1106,18 +1210,25 @@ The walkthrough buffer is a Magit diff of the two commits, arranged in steps,
 so =RET=, folding and =@= comments work as in any diff buffer.  The header
 line names the step point is in and its number of findings.  =n= and =p=
 move between step headings and findings in reading order, =N= and =P= only
-between steps; either way the stop lands at the top of the window.  On a
+between steps.  =N= and =P= put the step's heading at the top of the window;
+=n= and =p= scroll only when the stop is outside the window, and then leave
+three lines above it.  The text is centred at =walkthrough-body-width=
+columns (120) with olivetti, and a code line longer than that is wrapped:
+its continuation starts with a dim =↪= in the sign column and is indented
+four columns deeper than the line.  On a
 finding, =a= accepts it, =x= dismisses it and =u= unmarks it; the mark is
 written to the walkthrough's file at once.  =@ c= on a finding writes a
 reply to it instead of a hunk comment: one per finding, edited by commenting
 again, deleted by saving it empty.  A reply is kept in the walkthrough's
-file and accepts the finding, even a dismissed or sent one, which is then
-handed off again as a follow-up.  Dismissing or unmarking keeps the reply
-but does not send it, and =@ k= leaves replies alone.  =@ s= then sends the
-accepted findings, replies under them, together with the pending review
-comments, in one prompt, and marks both sent.  =@ d= on a finding asks
-for a reply as =@ c= does, refusing an empty one, and hands off that one
-finding with it at once, marked sent like any other; the rest stay queued.
+file and marks nothing: the finding is handed off, reply under it, once it
+is accepted.  =a= on a finding that was already sent accepts it again, as a
+follow-up.  Marks keep the reply, and =@ k= leaves replies alone.  =@ s=
+then sends the accepted findings, replies under them, together with the
+pending review comments, in one prompt, and marks both sent.  =@ d= on a
+finding asks about it: it reads a message, refusing an empty one, and hands
+off that one finding with it at once.  The message is not kept as the
+reply and the finding keeps its mark; the rest stay queued.  =e= on a
+finding edits its outcome (above).
 
 =@ c= in a step's explanation comments on a passage of it: the active region,
 or else the list item point is in (without its nested items) or the
@@ -1160,7 +1271,7 @@ the area).
     :after magit
     :demand t
     :custom
-    (walkthrough-request-function #'my/claude-code-ide-paste)
+    (walkthrough-request-function #'claude-review-paste)
     (walkthrough-comments-function #'magit-review-walkthrough-comments))
 
   (use-package claude-code-ide
@@ -1168,16 +1279,24 @@ the area).
     :config
     (claude-code-ide-make-tool
      :name "open_walkthrough"
-     :description "Validate a draft walkthrough, project tour or project audit JSON file and, when it is valid, install it for the current project and open it in the user's Emacs. Returns \"Opened <file>\" or the validation errors, one per line; fix the draft and call again."
+     :description "Validate a draft walkthrough, project tour, project audit or review plan JSON file and, when it is valid, install it for the current project and open it in the user's Emacs. Returns \"Opened <file>\" or the validation errors, one per line; fix the draft and call again. A plan replaces an open plan of the same branch only after the user confirms in Emacs; a refusal returns \"Not opened: the user kept the current plan\"."
      :args '((:name "path"
                     :type string
                     :description "Absolute path of the draft walkthrough JSON file"))
      :function
      (lambda (path)
        (require 'walkthrough)
+       (require 'magit-review)
        (let* ((context (claude-code-ide-mcp-server-get-session-context))
               (default-directory (or (plist-get context :project-dir)
                                      default-directory))
+              (repo (magit-toplevel))
+              ;; A plan must cover the items of the overview hand-off it
+              ;; answers.  That hand-off was sent earlier, so its keys
+              ;; are asked for here; after a restart there are none and
+              ;; the check is skipped.
+              (walkthrough-plan-expected-items
+               (and repo (magit-review-overview-item-keys repo)))
               (result (walkthrough-install (expand-file-name path))))
          (if (eq (car result) 'ok)
              (format "Opened %s" (cdr result))
@@ -1355,7 +1474,7 @@ unbound, since no prefix has an obvious free key for it yet.
     :demand t
     :custom
     (beads-agent-available-function #'my/claude-code-ide-session-p)
-    (beads-agent-send-function #'my/claude-code-ide-paste)
+    (beads-agent-send-function #'claude-review-paste)
     :config
     (magit-add-section-hook 'magit-status-sections-hook
                             #'beads-insert-issues
@@ -4585,189 +4704,77 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
 
 ** Claude Code
 
-Two helpers other sections hand text to Claude Code through: the Magit
-review hand-off (=@=) and the beads transient (=#=, =i= and =e=).  They are
-defined outside the =use-package= block below so they exist before
-=claude-code-ide= loads -- the session check must answer "no" rather than
-fail when nothing has started it yet.  Which instance receives the text is
+Other sections hand text to Claude Code through two helpers: the Magit
+review hand-off (=@=), the walkthrough requests and the beads transient
+(=#=, =i= and =e=) paste with =claude-review-paste=, and the beads section
+asks =my/claude-code-ide-session-p= whether there is a session.  The paste
+helper and the review threads live in =claude-review.el= (=packages/=), with
+its ERT suite (=nix build .#test-claude-review -L=), which runs the glue
+against the real =claude-code-ide= and a fake CLI. Both are set up outside
+the =use-package= block of =claude-code-ide= below so they exist before that
+package loads -- the session check must answer "no" rather than fail when
+nothing has started it yet, and =claude-review.el= requires the package only
+when a prompt is delivered.  Which instance receives the text is
 =claude-code-ide='s own choice: the only one, the only visible one, or the
 most recently used, and a prefix argument asks.  The paste goes through each
 terminal backend's paste primitive rather than being typed, so a newline in
 the text does not submit half of it.
 
-A review hand-off can instead go to a /thread/ (=@ -t=, see magit-review
-above): a new instance named =review-N: <label>=, the label being the
-start of the prompt's first =## = heading, whose CLI runs with =--resume
-<id> --fork-session=, so it starts with the main conversation's history
-but adds nothing to it.  The id is the main instance's =sessionId= in
-=~/.claude/sessions/<cli-pid>.json=, read at fork time.  A submitted
-prompt goes in as the CLI's initial prompt; a pasted one, or one too long
-for a command-line argument, waits until the new instance is connected
-and its terminal is quiet, at most =my/claude-review-thread-timeout=
-seconds, and is pasted there (then submitted if it was to be).  Threads are left out when
-picking the main instance, so one is never forked from or sent a plain
-hand-off.
+A direct comment goes to a /review thread/ (=@ d=; with =@ -m= it asks the
+main instance instead, see magit-review above): a new instance named
+=review-N: <label>=, the label being the start of the prompt's first =## =
+heading, whose CLI runs with =--resume <id> --fork-session --session-id
+<uuid>=, so it starts with the main conversation's history but adds nothing
+to it.  The =<id>= is the main instance's =sessionId= in
+=~/.claude/sessions/<cli-pid>.json=, read at fork time.  The =<uuid>= is
+chosen by Emacs and is the thread's own conversation id:
+=claude-review-paste= returns it and magit-review keeps it with the item.
+Should the CLI reject =--session-id= beside the other two flags, set
+=claude-review-fork-with-session-id= to nil: the fork then starts without it
+and its id is read from its own session file once it has connected.  A
+submitted prompt goes in as the CLI's initial prompt; a pasted one, or one
+too long for a command-line argument, waits until the new instance is
+connected and its terminal is quiet, at most =claude-review-thread-timeout=
+seconds, and is pasted there (then submitted if it was to be).
 
-Both lean on =claude-code-ide= internals (=claude-code-ide--resolve-session=,
+A thread takes the main instance's side-window slot, so there is one Claude
+window: the thread is shown in it in place of the main instance, on every
+delivery, and the window is selected only when the prompt was pasted without
+being submitted.  =claude-review-show-main= (=C-c m= in a thread, =@ m= in
+Magit) swaps the main instance back, and a thread's mode line says =thread
+N/M=.  A later prompt for the same id is pasted into the thread while it
+runs.  Once its buffer was killed, or Emacs was restarted, the id starts an
+instance with =--resume <id>= (no fork) in the same slot and under the same
+name; if that conversation is gone, a new thread is forked and a message
+says so.  After each delivery the thread's id is read again from its session
+file, in case resuming changed it.  Threads are left out when picking the
+main instance, so one is never forked from or sent a plain hand-off, and the
+panel toggle below skips them, so it never shows two buffers in one slot.  A
+thread's prompt ends with the closing line of =claude-review-thread-footer=:
+the item's key, "do not edit files", and how to record the conclusion with
+=set_review_outcome=; the sentences about filing a design note with =bd
+create= are left out in a repository without =.beads/=.
+
+The glue leans on =claude-code-ide= internals
+(=claude-code-ide--resolve-session=,
 =claude-code-ide-mcp--sessions-for-project=,
 =claude-code-ide--get-working-directory=,
 =claude-code-ide--terminal-send-return=, =claude-code-ide--start-session=,
-=claude-code-ide--read-instance-name=, =claude-code-ide-mcp-session-cli-pid=,
+=claude-code-ide--read-instance-name=,
+=claude-code-ide-mcp-session-cli-pid=,
 =claude-code-ide--session-display-name=, the dynamic variable
 =claude-code-ide--session=, =claude-code-ide-mcp-session-instance-name=,
-=claude-code-ide-mcp-session-client=) and on Claude Code's own =~/.claude/sessions/*.json=; re-check them when
-bumping the flake input.
+=claude-code-ide-mcp-session-client=, =claude-code-ide--assign-window-slot=,
+=claude-code-ide-mcp-session-window-slot=,
+=claude-code-ide--display-buffer-in-side-window=) and on Claude Code's own
+=~/.claude/sessions/*.json=; re-check them when bumping the flake input.  The
+suite fails at build time when one of them is renamed.
 
 #+begin_src elisp
-  (defcustom my/claude-review-thread-timeout 30
-    "Seconds to wait for a new review thread before pasting into it."
-    :type 'number
-    :group 'claude-code-ide)
-
-  (defvar my/claude-review-threads nil
-    "The claude-code-ide instances started as review threads.")
-
-  (defconst my/claude-review-argv-limit 100000
-    "Bytes above which a thread's prompt is pasted, not passed on the command line.
-  Kept well below the kernel's argument-size limits.")
-
-  ;; Let-bound below, so dynamic even before claude-code-ide is loaded.
-  (defvar claude-code-ide--session)
-  (defvar claude-code-ide-cli-extra-flags)
-
-  (defun my/claude-code-ide-paste (text submit &optional thread)
-    "Paste TEXT into this project's Claude Code terminal; press RET if SUBMIT.
-  THREAD nil means the main instance, `new' a new thread forked from it,
-  and a buffer a thread returned before.  Return the terminal buffer."
-    (require 'claude-code-ide)
-    (cond
-     ((bufferp thread) (my/claude-code-ide--paste-into thread text submit))
-     ((eq thread 'new) (my/claude-review--fork text submit))
-     (t (my/claude-code-ide--paste-into
-         (claude-code-ide-mcp-session-buffer (my/claude-review--main-session))
-         text submit))))
-
-  (defun my/claude-code-ide--paste-into (buffer text submit)
-    "Paste TEXT into Claude terminal BUFFER; press RET if SUBMIT.  Return BUFFER."
-    (with-current-buffer buffer
-      (pcase claude-code-ide-terminal-backend
-        ('ghostel (ghostel-paste-string text))
-        ('vterm (vterm-send-string text t))
-        ('eat (eat-term-send-string-as-yank eat-terminal text))
-        (_ (claude-code-ide--terminal-send-string text)))
-      (when submit
-        (sit-for 0.1)
-        (claude-code-ide--terminal-send-return)))
-    buffer)
-
-  (defun my/claude-review--thread-p (session)
-    "Return non-nil when SESSION is a live review thread."
-    (and (memq session my/claude-review-threads)
-         (buffer-live-p (claude-code-ide-mcp-session-buffer session))))
-
-  (defun my/claude-review--main-session ()
-    "Return this project's main Claude instance, never a review thread.
-  It is picked among the other instances as `claude-code-ide--resolve-session'
-  picks, and a prefix argument asks."
-    (let* ((all (symbol-function 'claude-code-ide-mcp--sessions-for-project))
-           (session
-            (cl-letf (((symbol-function 'claude-code-ide-mcp--sessions-for-project)
-                       (lambda (dir)
-                         (cl-remove-if #'my/claude-review--thread-p
-                                       (funcall all dir)))))
-              (let ((claude-code-ide--session
-                     (unless (my/claude-review--thread-p claude-code-ide--session)
-                       claude-code-ide--session)))
-                (claude-code-ide--resolve-session
-                 'auto "Send to Claude instance: ")))))
-      (or session (user-error "No Claude Code session for this project"))))
-
-  (defun my/claude-review--conversation-id (session)
-    "Return the Claude conversation id SESSION's CLI is in.
-  It is read from Claude Code's ~/.claude/sessions/<pid>.json, an internal file."
-    (let* ((name (claude-code-ide--session-display-name session))
-           (pid (or (claude-code-ide-mcp-session-cli-pid session)
-                    (user-error "Claude instance %s has not connected yet" name)))
-           (file (expand-file-name (format "~/.claude/sessions/%s.json" pid))))
-      (or (and (file-readable-p file)
-               (gethash "sessionId"
-                        (with-temp-buffer
-                          (insert-file-contents file)
-                          (json-parse-buffer))))
-          (user-error "No conversation id for Claude instance %s in %s"
-                      name file))))
-
-  (defun my/claude-review--fork (text submit)
-    "Fork this project's main Claude instance into a new thread; deliver TEXT.
-  With SUBMIT, TEXT is the new CLI's initial prompt, unless it is longer
-  than `my/claude-review-argv-limit'.  Otherwise, and then, wait for the
-  thread to be ready and paste TEXT there, pressing RET if SUBMIT.  The
-  thread is named `review-N: LABEL', see `my/claude-review--label'.
-  Return its buffer."
-    (let* ((id (my/claude-review--conversation-id (my/claude-review--main-session)))
-           (dir (claude-code-ide--get-working-directory))
-           (names (mapcar #'claude-code-ide-mcp-session-instance-name
-                          (claude-code-ide-mcp--sessions-for-project dir)))
-           ;; The number alone keeps names unique, whatever the labels.
-           (n (cl-loop for n from 1
-                       for prefix = (format "review-%d" n)
-                       unless (cl-some (lambda (name)
-                                         (and name
-                                              (or (equal name prefix)
-                                                  (string-prefix-p (concat prefix ":")
-                                                                   name))))
-                                       names)
-                       return n))
-           (label (my/claude-review--label text))
-           (name (if label (format "review-%d: %s" n label) (format "review-%d" n)))
-           (named (lambda ()
-                    (cl-find name (claude-code-ide-mcp--sessions-for-project dir)
-                             :key #'claude-code-ide-mcp-session-instance-name
-                             :test #'equal)))
-           (positional (and submit
-                            (<= (string-bytes text) my/claude-review-argv-limit)))
-           (claude-code-ide-cli-extra-flags
-            (concat claude-code-ide-cli-extra-flags
-                    " --resume " (shell-quote-argument id) " --fork-session"
-                    (if positional (concat " " (shell-quote-argument text)) "")))
-           (current-prefix-arg nil))
-      (cl-letf (((symbol-function 'claude-code-ide--read-instance-name)
-                 (lambda (&rest _) name)))
-        (claude-code-ide--start-session))
-      (let* ((session (or (funcall named)
-                          (error "Review thread %s did not start" name)))
-             (buffer (claude-code-ide-mcp-session-buffer session)))
-        (setq my/claude-review-threads
-              (cons session (cl-remove-if-not #'my/claude-review--thread-p
-                                              my/claude-review-threads)))
-        (unless positional
-          (my/claude-review--wait-ready session)
-          (my/claude-code-ide--paste-into buffer text submit))
-        buffer)))
-
-  (defun my/claude-review--label (text)
-    "Return a short label for a thread from TEXT's first `## ' heading, or nil.
-  It is cut to 30 characters, with an ellipsis when cut."
-    (when (string-match "^## +\\(.+\\)$" text)
-      (truncate-string-to-width (string-trim (match-string 1 text)) 30 nil nil "…")))
-
-  (defun my/claude-review--wait-ready (session)
-    "Wait until SESSION's CLI is connected and its terminal quiet for a second.
-  Signal `user-error' after `my/claude-review-thread-timeout' seconds."
-    (let ((buffer (claude-code-ide-mcp-session-buffer session))
-          (deadline (+ (float-time) my/claude-review-thread-timeout))
-          (tick nil)
-          (quiet-since nil))
-      (while (not (and (claude-code-ide-mcp-session-client session)
-                       quiet-since
-                       (>= (- (float-time) quiet-since) 1.0)))
-        (unless (and (buffer-live-p buffer) (< (float-time) deadline))
-          (user-error "Review thread %s was not ready in time"
-                      (claude-code-ide--session-display-name session)))
-        (let ((now (buffer-modified-tick buffer)))
-          (unless (eql now tick)
-            (setq tick now quiet-since (float-time))))
-        (accept-process-output nil 0.2))))
+  ;; Loaded here, before claude-code-ide: it requires that package only
+  ;; when a prompt is delivered.
+  (use-package claude-review
+    :demand t)
 
   (defun my/claude-code-ide-session-p ()
     "Return non-nil when this project has a Claude Code session."
@@ -4837,15 +4844,23 @@ bumping the flake input.
     (defun my/claude-code-ide--instances-to-show ()
       "Return the current project's instances that a plain open should show.
   Prefers instances hidden by the last toggle, then the most recently used
-  one.  Nil when the project has no instance."
+  one.  Review threads are skipped: a thread has the main instance's
+  side-window slot, so showing both would put two buffers in one slot.
+  Nil when the project has no instance but threads."
       (let* ((project-dir (claude-code-ide--get-working-directory))
              (sessions (cl-remove-if-not
-                        (lambda (s) (buffer-live-p (claude-code-ide-mcp-session-buffer s)))
+                        (lambda (s)
+                          (and (buffer-live-p (claude-code-ide-mcp-session-buffer s))
+                               (not (claude-review-thread-p s))))
                         (claude-code-ide-mcp--sessions-for-project project-dir))))
         (when sessions
           (or (cl-remove-if-not (lambda (s) (memq s sessions))
                                 (claude-code-ide--hidden-panel-get :all))
-              (list (claude-code-ide-mcp--mru-session project-dir))))))
+              ;; The most recently used one that is not a thread.
+              (list (car (sort (copy-sequence sessions)
+                               (lambda (a b)
+                                 (> (or (claude-code-ide-mcp-session-last-used a) 0)
+                                    (or (claude-code-ide-mcp-session-last-used b) 0))))))))))
 
     (defun my/claude-code-ide--forget-hidden (sessions)
       "Drop SESSIONS from the remembered hidden set of this tab."
@@ -5546,7 +5561,8 @@ Make text more readable by narrowing the text at the center of the screen. This 
 #+begin_src elisp
   (use-package olivetti
     :ensure t
-    ;; :commands olivetti-mode
+    ;; The walkthrough buffer turns it on itself, with a width of its own.
+    :commands olivetti-mode
     :hook (org-mode . olivetti-mode)
     :custom (olivetti-body-width 90)
     :bind

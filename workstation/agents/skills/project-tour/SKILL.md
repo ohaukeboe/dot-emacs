@@ -55,7 +55,7 @@ rest of the project.
 Write **6 to 15 steps**, in this order:
 
 1. **Overview**: what the project is for, its main parts and how they relate.
-   It must have a diagram of those parts.
+   It must have a diagram of those parts, as a `text` or a `mermaid` block.
 2. **Foundations**: shared types, configuration, the core abstractions, before
    the parts that build on them.
 3. **Parts**: one step per main part.
@@ -68,19 +68,34 @@ usually 80 to 200 words.
 
 **Diagrams**: draw one wherever a step explains structure or interaction
 between three or more parts. A diagram is a fenced block inside the
-explanation:
+explanation, in one of two forms:
+
+- A fenced `text` block, only for a very simple flow such as a straight line
+  of a few boxes. Its lines may be **at most 90 columns** wide: the view wraps
+  long lines and a wider diagram is rejected.
+- A fenced `mermaid` block (`flowchart`, or `sequenceDiagram` for a sequence)
+  as soon as there is branching, crossing edges, more than about five nodes or
+  a sequence. Emacs renders it as an image, and the user comments on it as a
+  whole. It has no width limit. A block that does not render is rejected with
+  Mermaid's error. Keep labels plain text: HTML in a label is not rendered.
 
 ````markdown
 ```text
-flake.nix ──▶ lib/mkNixosConfiguration.nix ──▶ machines/<host>/
-    │
-    └──────▶ workstation/ (home-manager)
+parse ──▶ validate ──▶ install
+```
+
+```mermaid
+flowchart LR
+  D[draft] --> V{valid?}
+  V -->|yes| I[install] --> O[open]
+  V -->|no| E[errors back to the agent]
 ```
 ````
 
-Lines inside a fenced block may be **at most 90 columns** wide: the view wraps
-long lines and a wider diagram is rejected. Arrows show the direction of use
-or data flow. Label boxes with real paths or names from the code.
+Arrows show the direction of use or data flow. Label boxes with real paths or
+names from the code.
+
+The first step needs a diagram; either form satisfies that.
 
 **Code excerpts**: add one where a step's point depends on specific code. An
 excerpt is `{"file": "<path>", "ranges": [[start, end]]}` in the step's
@@ -108,7 +123,7 @@ by ->.json` for an area:
   "steps": [
     {
       "title": "Overview",
-      "explanation": "Markdown, with a ```text diagram block.",
+      "explanation": "Markdown, with a ```text or ```mermaid diagram block.",
       "files": [{"file": "flake.nix", "ranges": [[1, 30]]}]
     },
     {

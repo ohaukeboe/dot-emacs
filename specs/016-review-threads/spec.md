@@ -1,5 +1,7 @@
 # Feature Specification: Review Threads
 
+> Superseded in part by `specs/025-walkthrough-review-rework`: threads being off by default, the "Separate thread" and "New thread each time" options, threaded `@ s`/`@ p`, and threads in their own side window.
+
 **Feature Branch**: `016-review-threads`
 
 **Created**: 2026-11-11

@@ -88,6 +88,35 @@ judged without reading other steps. A step may list extra excerpts in
 its own lines anyway. An area with no findings is still a step: it says what
 was checked.
 
+**Diagrams**: an audit needs none. Draw one only where an area's findings
+cannot be judged without seeing how three or more parts interact. A diagram
+is a fenced block inside the explanation, in one of two forms:
+
+- A fenced `text` block, only for a very simple flow such as a straight line
+  of a few boxes. Its lines may be **at most 90 columns** wide: the view wraps
+  long lines and a wider diagram is rejected.
+- A fenced `mermaid` block (`flowchart`, or `sequenceDiagram` for a sequence)
+  as soon as there is branching, crossing edges, more than about five nodes or
+  a sequence. Emacs renders it as an image, and the user comments on it as a
+  whole. It has no width limit. A block that does not render is rejected with
+  Mermaid's error. Keep labels plain text: HTML in a label is not rendered.
+
+````markdown
+```text
+parse ──▶ validate ──▶ install
+```
+
+```mermaid
+flowchart LR
+  D[draft] --> V{valid?}
+  V -->|yes| I[install] --> O[open]
+  V -->|no| E[errors back to the agent]
+```
+````
+
+Arrows show the direction of use or data flow. Label boxes with real paths or
+names from the code.
+
 `skipped` names everything not read, and why. A clean audit must be
 distinguishable from a shallow one.
 
@@ -157,6 +186,8 @@ Report in a few lines:
 - that the audit is open in Emacs;
 - any uncommitted changes you left out.
 
-Mention that in the buffer `a`/`x`/`u` accept, dismiss or unmark a finding,
-`@ c` on a finding replies to it, and `@ s` sends the accepted ones back to
-you. Don't fix anything until the user hands findings back.
+Mention that in the buffer `@ d` asks you about a finding in a thread
+without marking it, `a`/`x`/`u` accept, dismiss or unmark a finding, `@ c`
+on a finding replies to it, and `@ s` opens the hand-off buffer, which lists
+the accepted ones before they are sent back to you. Don't fix anything until
+the user hands findings back.

@@ -24,11 +24,32 @@
 ;; (docs/adr/0011), so they too are Magit's own sections; an audit's
 ;; findings are marked and handed off like any other.
 ;;
+;; A plan is a walkthrough of `kind' "plan": what the agent means to change
+;; in answer to a review hand-off, written before anything is changed.  Its
+;; steps name the review items they answer and the paths they will touch,
+;; and show no code.  The user approves or drops each step in place;
+;; `walkthrough-plan-approved-steps' returns the approved ones for
+;; magit-review.el to hand off, and `walkthrough-mark-sent' then marks the
+;; plan sent.
+;;
+;; A larger walkthrough opens with a design step, a step of `kind' "design"
+;; that owns no files and holds a diagram of the change and the decisions
+;; behind it.  A diagram in an explanation is a fenced `text' block, or a
+;; fenced `mermaid' block that is rendered to an SVG image when the
+;; walkthrough is installed and shown in place of its source on a graphical
+;; frame (`walkthrough-render-diagram-function').
+;;
 ;; Findings are marked accepted or dismissed in place, and the marks are
 ;; written back to the file, as is the user's reply to a finding
-;; (`walkthrough-reply'), which accepts it.  `walkthrough-accepted-findings' returns the
-;; accepted ones shaped like review comments, for magit-review.el's
-;; hand-off to send; `walkthrough-mark-sent' records that it did.
+;; (`walkthrough-reply'), which marks nothing.  A finding can also hold
+;; an outcome, one paragraph saying what a discussion about it agreed, and
+;; the id of a design note (`walkthrough-set-outcome'); neither is a mark.
+;; The id of the thread a finding is discussed in is kept with it as well
+;; (`walkthrough-set-thread'), so the thread is found again later.
+;; `walkthrough-accepted-findings' returns the accepted ones shaped like
+;; review comments, for magit-review.el's hand-off to send;
+;; `walkthrough-mark-sent' records that it did.  A sent finding that is
+;; accepted again is handed off once more, as a follow-up.
 ;;
 ;; Review comments can also be about a step as a whole or a passage of its
 ;; explanation.  `walkthrough-comment-target' says which step or passage a
@@ -61,6 +82,12 @@ configured."
 (defvar walkthrough-open-after-install t
   "Whether `walkthrough-install' shows the walkthrough it installed.")
 
+(defvar walkthrough-plan-expected-items nil
+  "The item keys a plan must cover, or nil when they are not known.
+A list of strings, each naming one item of the review hand-off the plan
+answers.  `walkthrough-validate' reports each key that no step of a plan
+has among its items.  With nil that check is skipped.")
+
 ;;; The file
 
 (defun walkthrough-directory ()
@@ -85,6 +112,13 @@ branch name cannot hold, so it never clashes with a branch's file."
                             (and area (concat ":" (string-replace
                                                    "/" "%2F" (directory-file-name area))))
                             ".json")
+                    (walkthrough-directory)))
+
+(defun walkthrough--file-for-plan (branch)
+  "Return the installed file of the plan of BRANCH.
+Like a tour's or audit's, its name starts with a colon, so it never
+clashes with the file of the branch's walkthrough."
+  (expand-file-name (concat ":plan:" (string-replace "/" "%2F" branch) ".json")
                     (walkthrough-directory)))
 
 (defun walkthrough--read (file)
@@ -229,26 +263,67 @@ ranges that are not arrays are left out, for the schema check to name."
                               (seq-filter #'vectorp ranges))))))))
 
 (defun walkthrough--kind (data)
-  "Return the kind of walkthrough DATA: \"changes\", \"tour\" or \"audit\"."
+  "Return the kind of walkthrough DATA.
+That is \"changes\", \"tour\", \"audit\" or \"plan\"."
   (or (alist-get 'kind data) "changes"))
 
+(defun walkthrough--plan-p (data)
+  "Return non-nil when DATA is a plan."
+  (equal (walkthrough--kind data) "plan"))
+
 (defun walkthrough--code-p (data)
-  "Return non-nil when DATA is a tour or an audit, about code at one commit."
-  (member (walkthrough--kind data) '("tour" "audit")))
+  "Return non-nil when DATA is about the code at one commit, not a change.
+That is a tour, an audit or a plan."
+  (member (walkthrough--kind data) '("tour" "audit" "plan")))
+
+(defun walkthrough--design-p (step)
+  "Return non-nil when STEP is a design step.
+A design step opens a walkthrough with a diagram of the change and the
+decisions behind it.  It owns no files."
+  (and (listp step) (equal (alist-get 'kind step) "design")))
+
+(defun walkthrough--plan-step-errors (step)
+  "Return what is wrong with plan STEP, each as \"KEY: PROBLEM\".
+A plan step names the review items it answers and the paths it will
+touch.  It owns no files and carries no findings, since nothing is
+changed yet."
+  (let ((items (alist-get 'items step))
+        (touches (alist-get 'touches step))
+        (findings (alist-get 'findings step)))
+    (delq nil
+          (list
+           (cond ((not (and (vectorp items) (> (length items) 0)))
+                  "items: a plan step needs at least one item")
+                 ((not (seq-every-p #'walkthrough--string-p items))
+                  "items: must be an array of item keys"))
+           (when (assq 'files step)
+             "files: a plan step has touches, not files")
+           (unless (and (vectorp (or touches []))
+                        (seq-every-p #'walkthrough--string-p touches))
+             "touches: must be an array of paths")
+           (when (and findings (not (equal findings [])))
+             "findings: a plan has no findings")))))
 
 (defun walkthrough--validate-schema (data)
   "Return the schema errors of walkthrough DATA.
 A tour or audit names one commit instead of a branch, base and head; its
-steps' files are optional and always line ranges, its excerpts."
+steps' files are optional and always line ranges, its excerpts.  A plan
+names a branch and one commit, and its steps are checked by
+`walkthrough--plan-step-errors' instead.  A step of kind \"design\" must
+be the first step, own no files and hold a diagram, and a walkthrough of
+changes with four or more other steps must open with one."
   (let ((code (walkthrough--code-p data))
+        (plan (walkthrough--plan-p data))
         errors)
     (cl-flet ((err (fmt &rest args) (push (apply #'format fmt args) errors))
               (vec-p (v) (and (vectorp v) (> (length v) 0))))
       (unless (equal (alist-get 'version data) 1)
         (err "version: must be 1"))
-      (unless (member (walkthrough--kind data) '("changes" "tour" "audit"))
-        (err "kind: must be changes, tour or audit"))
-      (dolist (key (if code '(title commit) '(title branch base head)))
+      (unless (member (walkthrough--kind data) '("changes" "tour" "audit" "plan"))
+        (err "kind: must be changes, tour, audit or plan"))
+      (dolist (key (cond (plan '(title branch commit))
+                         (code '(title commit))
+                         (t '(title branch base head))))
         (unless (walkthrough--string-p (alist-get key data))
           (err "%s: must be a non-empty string" key)))
       (when code
@@ -267,78 +342,109 @@ steps' files are optional and always line ranges, its excerpts."
              (dolist (key '(title explanation))
                (unless (walkthrough--string-p (alist-get key step))
                  (err "steps[%d].%s: must be a non-empty string" i key)))
-             (cond
-              ((and code (null (alist-get 'files step))))
-              ((and code (not (vectorp (alist-get 'files step))))
-               (err "steps[%d].files: must be an array" i))
-              ((not (or code (vec-p (alist-get 'files step))))
-               (err "steps[%d].files: must be a non-empty array" i))
-              (t
-               (seq-do-indexed
-                (lambda (entry j)
-                  (when (and code (stringp entry))
-                    (err "steps[%d].files[%d]: must be {file, ranges} in a tour or audit" i j))
-                  (if-let* ((parsed (walkthrough--entry entry)))
-                      (when (and (listp entry) (not (vec-p (alist-get 'ranges entry))))
-                        (err "steps[%d].files[%d].ranges: must be a non-empty array"
-                             i j))
-                    (err "steps[%d].files[%d]: must be a path or {file, ranges}" i j))
-                  (when (and (listp entry) (vectorp (alist-get 'ranges entry)))
-                    (seq-do-indexed
-                     (lambda (range k)
-                       (unless (and (vectorp range) (= (length range) 2)
-                                    (natnump (aref range 0)) (natnump (aref range 1))
-                                    (<= 1 (aref range 0) (aref range 1)))
-                         (err "steps[%d].files[%d].ranges[%d]: %s must satisfy 1 <= start <= end"
-                              i j k (if (vectorp range)
-                                        (format "[%s]" (mapconcat (lambda (n) (format "%s" n))
-                                                                  range ", "))
-                                      range))))
-                     (alist-get 'ranges entry))))
-                (alist-get 'files step))))
-             (let ((owned (delq nil (mapcar (lambda (e) (car (walkthrough--entry e)))
-                                            (alist-get 'files step))))
-                   (findings (alist-get 'findings step)))
-               (if (not (vectorp (or findings [])))
-                   (err "steps[%d].findings: must be an array" i)
+             (if plan
+                 (dolist (problem (walkthrough--plan-step-errors step))
+                   (err "steps[%d].%s" i problem))
+               (when (and (assq 'kind step) (not (walkthrough--design-p step)))
+                 (err "steps[%d].kind: must be design" i))
+               (when (walkthrough--design-p step)
+                 (unless (= i 0)
+                   (err "steps[%d].kind: a design step must be the first step" i))
+                 (when (and (walkthrough--string-p (alist-get 'explanation step))
+                            (not (walkthrough--fenced-blocks
+                                  (alist-get 'explanation step))))
+                   (err "steps[%d].explanation: a design step needs a diagram (a fenced block)"
+                        i)))
+               (cond
+                ((and (walkthrough--design-p step)
+                      (member (alist-get 'files step) '(nil []))))
+                ((walkthrough--design-p step)
+                 (err "steps[%d].files: a design step owns no files" i))
+                ((and code (null (alist-get 'files step))))
+                ((and code (not (vectorp (alist-get 'files step))))
+                 (err "steps[%d].files: must be an array" i))
+                ((not (or code (vec-p (alist-get 'files step))))
+                 (err "steps[%d].files: must be a non-empty array" i))
+                (t
                  (seq-do-indexed
-                  (lambda (finding k)
-                    (if (not (listp finding))
-                        (err "steps[%d].findings[%d]: must be an object" i k)
-                      (unless (member (alist-get 'severity finding) '("high" "medium" "low"))
-                        (err "steps[%d].findings[%d].severity: must be one of high, medium, low"
-                             i k))
-                      (dolist (key '(title body))
-                        (unless (walkthrough--string-p (alist-get key finding))
-                          (err "steps[%d].findings[%d].%s: must be a non-empty string"
-                               i k key)))
-                      (when-let* ((anchor (alist-get 'anchor finding)))
-                        (if (not (listp anchor))
-                            (err "steps[%d].findings[%d].anchor: must be an object" i k)
-                          (let ((file (alist-get 'file anchor))
-                                (line (alist-get 'line anchor))
-                                (end (alist-get 'end_line anchor)))
-                            (cond ((not (walkthrough--string-p file))
-                                   (err "steps[%d].findings[%d].anchor.file: must be a non-empty string"
-                                        i k))
-                                  ;; An audit shows an anchor's code on its own.
-                                  ((and (not code) (not (member file owned)))
-                                   (err "steps[%d].findings[%d].anchor.file: %s is not owned by this step"
-                                        i k file)))
-                            (unless (and (natnump line) (>= line 1))
-                              (err "steps[%d].findings[%d].anchor.line: must be a positive integer"
-                                   i k))
-                            (when (and end (not (and (natnump line) (natnump end) (>= end line))))
-                              (err "steps[%d].findings[%d].anchor.end_line: must be an integer >= line"
-                                   i k))
-                            (cond ((and code (alist-get 'side anchor))
-                                   (err "steps[%d].findings[%d].anchor.side: not allowed in an audit"
-                                        i k))
-                                  ((not (member (alist-get 'side anchor) '(nil "new" "old")))
-                                   (err "steps[%d].findings[%d].anchor.side: must be new or old"
-                                        i k))))))))
-                  findings)))))
-         (alist-get 'steps data))))
+                  (lambda (entry j)
+                    (when (and code (stringp entry))
+                      (err "steps[%d].files[%d]: must be {file, ranges} in a tour or audit" i j))
+                    (if-let* ((parsed (walkthrough--entry entry)))
+                        (when (and (listp entry) (not (vec-p (alist-get 'ranges entry))))
+                          (err "steps[%d].files[%d].ranges: must be a non-empty array"
+                               i j))
+                      (err "steps[%d].files[%d]: must be a path or {file, ranges}" i j))
+                    (when (and (listp entry) (vectorp (alist-get 'ranges entry)))
+                      (seq-do-indexed
+                       (lambda (range k)
+                         (unless (and (vectorp range) (= (length range) 2)
+                                      (natnump (aref range 0)) (natnump (aref range 1))
+                                      (<= 1 (aref range 0) (aref range 1)))
+                           (err "steps[%d].files[%d].ranges[%d]: %s must satisfy 1 <= start <= end"
+                                i j k (if (vectorp range)
+                                          (format "[%s]" (mapconcat (lambda (n) (format "%s" n))
+                                                                    range ", "))
+                                        range))))
+                       (alist-get 'ranges entry))))
+                  (alist-get 'files step))))
+               (let ((owned (delq nil (mapcar (lambda (e) (car (walkthrough--entry e)))
+                                              (alist-get 'files step))))
+                     (findings (alist-get 'findings step)))
+                 (if (not (vectorp (or findings [])))
+                     (err "steps[%d].findings: must be an array" i)
+                   (seq-do-indexed
+                    (lambda (finding k)
+                      (if (not (listp finding))
+                          (err "steps[%d].findings[%d]: must be an object" i k)
+                        (unless (member (alist-get 'severity finding) '("high" "medium" "low"))
+                          (err "steps[%d].findings[%d].severity: must be one of high, medium, low"
+                               i k))
+                        (dolist (key '(title body))
+                          (unless (walkthrough--string-p (alist-get key finding))
+                            (err "steps[%d].findings[%d].%s: must be a non-empty string"
+                                 i k key)))
+                        ;; What a discussion agreed is the user's to record.
+                        (dolist (key '(outcome design_note thread))
+                          (when (assq key finding)
+                            (err "steps[%d].findings[%d].%s: set by Emacs, not allowed in a draft"
+                                 i k key)))
+                        (when-let* ((anchor (alist-get 'anchor finding)))
+                          (if (not (listp anchor))
+                              (err "steps[%d].findings[%d].anchor: must be an object" i k)
+                            (let ((file (alist-get 'file anchor))
+                                  (line (alist-get 'line anchor))
+                                  (end (alist-get 'end_line anchor)))
+                              (cond ((not (walkthrough--string-p file))
+                                     (err "steps[%d].findings[%d].anchor.file: must be a non-empty string"
+                                          i k))
+                                    ;; An audit shows an anchor's code on its own.
+                                    ((and (not code) (not (member file owned)))
+                                     (err "steps[%d].findings[%d].anchor.file: %s is not owned by this step"
+                                          i k file)))
+                              (unless (and (natnump line) (>= line 1))
+                                (err "steps[%d].findings[%d].anchor.line: must be a positive integer"
+                                     i k))
+                              (when (and end (not (and (natnump line) (natnump end) (>= end line))))
+                                (err "steps[%d].findings[%d].anchor.end_line: must be an integer >= line"
+                                     i k))
+                              (cond ((and code (alist-get 'side anchor))
+                                     (err "steps[%d].findings[%d].anchor.side: not allowed in an audit"
+                                          i k))
+                                    ((not (member (alist-get 'side anchor) '(nil "new" "old")))
+                                     (err "steps[%d].findings[%d].anchor.side: must be new or old"
+                                          i k))))))))
+                    findings))))))
+         (alist-get 'steps data))
+        ;; A plan's steps and a tour's or audit's never need a design step.
+        (let ((steps (alist-get 'steps data)))
+          (when (and (not code)
+                     (not (walkthrough--design-p (aref steps 0)))
+                     (>= (seq-count (lambda (step)
+                                      (not (walkthrough--design-p step)))
+                                    steps)
+                         4))
+            (err "steps: a walkthrough of 4 or more steps needs a design step first")))))
     (nreverse errors)))
 
 (defun walkthrough--validate-commits (data)
@@ -419,8 +525,10 @@ and every file without hunks by exactly one whole-file entry."
 ;;; Code at a commit (tours and audits)
 
 (defconst walkthrough-diagram-max-width 90
-  "Widest line a diagram (a fenced block in an explanation) may have.
-The buffer wraps long lines, which would scramble a wider diagram.")
+  "Widest line a text diagram (a fenced block in an explanation) may have.
+The buffer wraps long lines, which would scramble a wider diagram.  A
+`mermaid' block is shown as an image, which does not wrap, so the limit
+does not apply to it.")
 
 (defconst walkthrough-excerpt-max-span 80
   "Most lines one range of a tour's or audit's excerpt may span.")
@@ -450,17 +558,56 @@ exist at COMMIT.  Memoised in `walkthrough--code-cache' when it is bound."
             (puthash key value walkthrough--code-cache))
           value))))
 
-(defun walkthrough--fenced-lines (text)
-  "Return (N . LINE) for each line inside a fenced block of TEXT.
-N counts the lines of TEXT from 1."
-  (let ((n 0) inside found)
-    (dolist (line (split-string text "\n"))
-      (cl-incf n)
-      (if (string-match-p "\\`[ \t]*```" line)
-          (setq inside (not inside))
-        (when inside
-          (push (cons n line) found))))
+(defun walkthrough--fenced-blocks (text)
+  "Return the fenced blocks of TEXT, in order, each as a plist.
+:lang is the word after the opening fence, or the empty string.  :line
+and :last are the numbers of the block's first and last line, fences
+included, counted from 1.  :beg and :end are the offsets in TEXT of the
+start of its opening fence and the end of its closing fence.  :lines
+are the lines between the fences.  A block that is never closed ends
+with TEXT."
+  (let ((pos 0) (n 0) open found)
+    (cl-flet ((close (last end)
+                (pcase-let ((`(,lang ,line ,beg . ,lines) open))
+                  (push (list :lang lang :line line :last last
+                              :beg beg :end end :lines lines)
+                        found))
+                (setq open nil)))
+      (dolist (line (split-string text "\n"))
+        (cl-incf n)
+        (cond ((not (string-match "\\`[ \t]*```[ \t]*\\([^ \t`]*\\)" line))
+               (when open
+                 (nconc open (list line))))
+              (open (close n (+ pos (length line))))
+              (t (setq open (list (match-string 1 line) n pos))))
+        (setq pos (+ pos (length line) 1)))
+      (when open
+        (close n (length (string-trim-right text)))))
     (nreverse found)))
+
+(defun walkthrough--mermaid-p (block)
+  "Return non-nil when the fenced BLOCK is a Mermaid diagram."
+  (equal (plist-get block :lang) "mermaid"))
+
+(defun walkthrough--mermaid-blocks (text)
+  "Return the fenced `mermaid' blocks of TEXT, in order.
+Each is a plist as `walkthrough--fenced-blocks' returns it."
+  (seq-filter #'walkthrough--mermaid-p (walkthrough--fenced-blocks text)))
+
+(defun walkthrough--mermaid-source (block)
+  "Return the Mermaid source of the fenced BLOCK, without its fences."
+  (concat (string-join (plist-get block :lines) "\n") "\n"))
+
+(defun walkthrough--fenced-lines (text)
+  "Return (N . LINE) for each line inside a fenced text block of TEXT.
+N counts the lines of TEXT from 1.  The lines of a `mermaid' block are
+left out: it is shown as an image, so its width does not matter."
+  (seq-mapcat (lambda (block)
+                (unless (walkthrough--mermaid-p block)
+                  (seq-map-indexed (lambda (line k)
+                                     (cons (+ (plist-get block :line) k 1) line))
+                                   (plist-get block :lines))))
+              (walkthrough--fenced-blocks text)))
 
 (defun walkthrough--validate-code (data)
   "Return the errors of tour or audit DATA against its commit.
@@ -553,23 +700,50 @@ has no findings, and an audit's defects are verified."
              (alist-get 'steps data))))))
     (nreverse errors)))
 
+(defun walkthrough--validate-plan (data)
+  "Return the errors of plan DATA beyond its schema.
+Its commit must exist.  When `walkthrough-plan-expected-items' is set,
+each of those item keys must be among the items of some step.  A plan
+shows no code, so there is no diff to cover and no excerpt to check."
+  (let ((commit (alist-get 'commit data))
+        (steps (alist-get 'steps data)))
+    (append
+     (and (walkthrough--string-p commit)
+          (not (magit-git-success "cat-file" "-e" (concat commit "^{commit}")))
+          (list (format "commit: %s is not a commit" commit)))
+     (and (vectorp steps)
+          (let ((covered (seq-mapcat
+                          (lambda (step)
+                            (and (listp step)
+                                 (vectorp (alist-get 'items step))
+                                 (append (alist-get 'items step) nil)))
+                          steps)))
+            (mapcar (lambda (key) (format "steps: no step covers item %s" key))
+                    (seq-remove (lambda (key) (member key covered))
+                                walkthrough-plan-expected-items)))))))
+
 (defun walkthrough-validate (data)
   "Return the list of errors in walkthrough DATA, or nil when it is valid.
 Each error reads \"WHERE: PROBLEM\".  A walkthrough of changes is checked
 for coverage once the schema and the commits are sound, since it needs
-both; a tour or audit is checked against its commit."
+both; a tour or audit is checked against its commit, and a plan against
+its commit and the items it must cover."
   (let ((errors (walkthrough--validate-schema data)))
-    (if (walkthrough--code-p data)
-        (let ((walkthrough--code-cache (make-hash-table :test #'equal)))
-          (append errors
-                  (and (walkthrough--string-p (alist-get 'commit data))
-                       (vectorp (alist-get 'steps data))
-                       (walkthrough--validate-code data))))
+    (cond
+     ((walkthrough--plan-p data)
+      (append errors (walkthrough--validate-plan data)))
+     ((walkthrough--code-p data)
+      (let ((walkthrough--code-cache (make-hash-table :test #'equal)))
+        (append errors
+                (and (walkthrough--string-p (alist-get 'commit data))
+                     (vectorp (alist-get 'steps data))
+                     (walkthrough--validate-code data)))))
+     (t
       (setq errors (append errors
                            (and (walkthrough--string-p (alist-get 'base data))
                                 (walkthrough--string-p (alist-get 'head data))
                                 (walkthrough--validate-commits data))))
-      (or errors (walkthrough--validate-coverage data)))))
+      (or errors (walkthrough--validate-coverage data))))))
 
 ;; A tour's or audit's code is shown as a diff whose lines are all
 ;; context, so it is made of Magit's own file and hunk sections: RET
@@ -667,43 +841,397 @@ That is an alist from files to hunk plists with :start and :length."
         (aset steps i (walkthrough--put step 'findings findings))))
     (walkthrough--put data 'steps steps)))
 
+(defun walkthrough--map-steps (data fn)
+  "Return DATA with each step replaced by (FN STEP INDEX)."
+  (walkthrough--put data 'steps
+                    (seq-into (seq-map-indexed fn (alist-get 'steps data)) 'vector)))
+
+(defun walkthrough--plan-sent-p (data)
+  "Return non-nil when plan DATA was sent: its \"go\" was handed off."
+  (equal (alist-get 'state data) "sent"))
+
+(defun walkthrough--unsent-plan-p (file)
+  "Return non-nil when FILE holds a plan that was not sent."
+  (when-let* (((file-exists-p file))
+              (data (ignore-errors (walkthrough--read file))))
+    (and (walkthrough--plan-p data)
+         (not (walkthrough--plan-sent-p data)))))
+
 (defun walkthrough-install (draft-file)
   "Validate the walkthrough in DRAFT-FILE and install it.
 Return (ok . FILE) with the installed file, or (error . MESSAGES).  A
 draft with errors changes nothing; a valid one replaces the branch's
-earlier walkthrough, marks and all.  Never signals for a bad draft."
+earlier walkthrough, marks and all.  Its Mermaid diagrams are rendered
+into the diagram cache first, and one that does not render is an error
+like any other.  A plan replaces the branch's
+earlier plan that was not sent only after the user agrees; when the
+user refuses, nothing changes and the one message says so.  Never
+signals for a bad draft."
   (condition-case err
       (let* ((data (walkthrough--read draft-file))
              (errors (if (listp data)
-                         (walkthrough-validate data)
+                         (append (walkthrough-validate data)
+                                 (walkthrough--validate-diagrams data))
                        (list "draft: must be a JSON object"))))
         (if errors
             (cons 'error errors)
-          ;; A tour or audit is about one commit, kept as both ends of
-          ;; its range, so everything that reads the range reads it.
+          ;; A tour, audit or plan is about one commit, kept as both ends
+          ;; of its range, so everything that reads the range reads it.
           (let* ((code (walkthrough--code-p data))
-                 (area (and code (alist-get 'area data)
+                 (plan (walkthrough--plan-p data))
+                 (area (and code (not plan) (alist-get 'area data)
                             (directory-file-name (alist-get 'area data))))
-                 (file (if code
-                           (walkthrough--file-for-code (walkthrough--kind data) area)
-                         (walkthrough--file-for-branch (alist-get 'branch data))))
+                 (file (cond (plan (walkthrough--file-for-plan (alist-get 'branch data)))
+                             (code (walkthrough--file-for-code (walkthrough--kind data) area))
+                             (t (walkthrough--file-for-branch (alist-get 'branch data)))))
                  (base (alist-get (if code 'commit 'base) data))
                  (head (alist-get (if code 'commit 'head) data)))
-            (walkthrough--write
-             (walkthrough--assign-ids
-              (seq-reduce (lambda (data pair) (walkthrough--put data (car pair) (cdr pair)))
-                          `((commit . nil)
-                            (area . ,area)
-                            (repo . ,(magit-toplevel))
-                            (base . ,(magit-rev-parse base))
-                            (head . ,(magit-rev-parse head)))
-                          data))
-             file)
-            (when walkthrough-open-after-install
-              (walkthrough-open file))
-            (cons 'ok file))))
+            (if (and plan
+                     (walkthrough--unsent-plan-p file)
+                     (not (yes-or-no-p
+                           (format "Replace the plan of %s that was not sent? "
+                                   (alist-get 'branch data)))))
+                (cons 'error (list "Not opened: the user kept the current plan"))
+              (walkthrough--write
+               (walkthrough--assign-ids
+                (seq-reduce (lambda (data pair) (walkthrough--put data (car pair) (cdr pair)))
+                            `((commit . nil)
+                              (area . ,area)
+                              ;; The marks of a plan are the user's to set.
+                              (state . nil)
+                              (repo . ,(magit-toplevel))
+                              (base . ,(magit-rev-parse base))
+                              (head . ,(magit-rev-parse head)))
+                            (if plan
+                                (walkthrough--map-steps
+                                 data (lambda (step _) (walkthrough--put step 'state nil)))
+                              data)))
+               file)
+              (when walkthrough-open-after-install
+                (walkthrough-open file))
+              (cons 'ok file)))))
     ((json-error file-error)
      (cons 'error (list (format "draft: %s" (error-message-string err)))))))
+
+;;; Diagrams
+
+;; A fenced `mermaid' block in an explanation is rendered to an SVG image
+;; once, when the walkthrough is installed, and kept in a cache beside the
+;; installed walkthroughs.  The cache is keyed by the block's source and
+;; the colours of the theme, so opening a walkthrough again costs no
+;; render, and a changed theme renders anew.
+
+(defcustom walkthrough-body-width 120
+  "The width of a walkthrough's text in columns, or nil for the window's.
+The text is centred at this width with `olivetti-mode', when the olivetti
+package can be loaded; without it this does nothing.  Code lines longer
+than this are wrapped."
+  :type '(choice (integer :tag "Columns")
+                 (const :tag "As wide as the window" nil)))
+
+(defcustom walkthrough-mermaid-command "mmdc"
+  "Program that renders a Mermaid diagram to an SVG image.
+It is called like the `mmdc' of mermaid-cli.  When it is not found,
+Mermaid blocks are shown as their source."
+  :type 'string)
+
+(defcustom walkthrough-mermaid-browser-args nil
+  "Extra arguments for the browser that `walkthrough-mermaid-command' starts.
+A list of strings, added to the browser's private profile directory.
+The source of a diagram is written by an agent, so the browser's own
+sandbox is left on by default.  Add \"--no-sandbox\" only where that
+sandbox cannot start, such as inside another sandbox."
+  :type '(repeat string))
+
+(defvar walkthrough-render-diagram-function #'walkthrough--mmdc-render
+  "Function that renders a Mermaid diagram to an SVG file.
+Called as (SOURCE FILE) with the diagram's source and the file to write.
+It returns nil when FILE was written, or else one line saying why the
+diagram does not render.  It signals `file-missing' when there is no
+renderer at all.")
+
+(defun walkthrough--face-colour (face attribute)
+  "Return ATTRIBUTE of FACE as \"#rrggbb\", or nil when it names no colour.
+ATTRIBUTE is :foreground or :background."
+  (when-let* ((name (face-attribute face attribute nil 'default))
+              ((stringp name))
+              ;; Each component has 16 bits; nil for \"unspecified-fg\".
+              (rgb (color-values name)))
+    (apply #'format "#%02x%02x%02x" (mapcar (lambda (value) (ash value -8)) rgb))))
+
+(defun walkthrough--diagram-colours ()
+  "Return the colours a diagram is drawn in, as a plist.
+:background and :text are those of the face `default', :lines the
+foreground of `shadow' and :borders that of `magit-section-heading'.
+A colour the current frame does not define is nil."
+  (list :background (walkthrough--face-colour 'default :background)
+        :text (walkthrough--face-colour 'default :foreground)
+        :lines (walkthrough--face-colour 'shadow :foreground)
+        :borders (walkthrough--face-colour 'magit-section-heading :foreground)))
+
+(defun walkthrough--diagram-directory ()
+  "Return the directory of the rendered diagrams of the current repository."
+  (file-name-as-directory (expand-file-name "diagrams" (walkthrough-directory))))
+
+(defun walkthrough--diagram-file (source &optional directory)
+  "Return the cache file of the Mermaid diagram SOURCE.
+Its name is the SHA-256 of SOURCE and the colours it is drawn in, so a
+changed theme gets a file of its own.  DIRECTORY, when non-nil, is the
+value of `walkthrough--diagram-directory'."
+  (let ((colours (walkthrough--diagram-colours)))
+    (expand-file-name
+     (concat (secure-hash 'sha256
+                          (mapconcat (lambda (part) (or part ""))
+                                     (list source
+                                           (plist-get colours :background)
+                                           (plist-get colours :text)
+                                           (plist-get colours :lines)
+                                           (plist-get colours :borders))
+                                     "\0"))
+             ".svg")
+     (or directory (walkthrough--diagram-directory)))))
+
+(defun walkthrough--mmdc-prepare (file)
+  "Set up a run of `walkthrough-mermaid-command' that writes FILE.
+Return (DIRECTORY . ARGUMENTS).  DIRECTORY is a new temporary directory
+for the caller to delete afterwards.  It holds the Mermaid configuration,
+with the theme's colours, and the browser's configuration, which gives
+the browser a profile directory of its own there."
+  (let* ((dir (file-name-as-directory (make-temp-file "walkthrough-mermaid" t)))
+         (config (expand-file-name "config.json" dir))
+         (puppeteer (expand-file-name "puppeteer.json" dir))
+         (profile (expand-file-name "profile" dir))
+         (colours (walkthrough--diagram-colours))
+         (background (plist-get colours :background))
+         (text (plist-get colours :text))
+         (coding-system-for-write 'utf-8))
+    (make-directory profile)
+    (with-temp-file config
+      (json-insert
+       `((theme . "base")
+         ;; Labels as SVG text.  The default is HTML in a foreignObject,
+         ;; which the SVG library of Emacs leaves blank.
+         (htmlLabels . :false)
+         (flowchart . ((htmlLabels . :false)))
+         (themeVariables
+          . ,(seq-filter #'cdr
+                         `((background . ,background)
+                           (primaryColor . ,background)
+                           (primaryTextColor . ,text)
+                           (textColor . ,text)
+                           (lineColor . ,(plist-get colours :lines))
+                           (primaryBorderColor . ,(plist-get colours :borders))))))))
+    (with-temp-file puppeteer
+      (json-insert
+       `((args . ,(vconcat (list (concat "--user-data-dir=" profile))
+                           walkthrough-mermaid-browser-args)))))
+    (cons dir (list "-i" "-" "-o" file "-b" "transparent"
+                    "-c" config "-p" puppeteer))))
+
+(defun walkthrough--mmdc-environment (dir)
+  "Return the environment of a renderer whose temporary directory is DIR.
+The browser would otherwise write its configuration and cache to the
+user's home directory."
+  (let ((dir (directory-file-name dir)))
+    (append (list (concat "XDG_CONFIG_HOME=" dir)
+                  (concat "XDG_CACHE_HOME=" dir))
+            process-environment)))
+
+(defun walkthrough--mmdc-error (status)
+  "Return the first error line of the renderer's output in the current buffer.
+STATUS is what the renderer exited with, named when the output holds no
+error line."
+  (goto-char (point-min))
+  (let ((case-fold-search t))
+    (if (re-search-forward "^.*\\berror\\b.*$" nil t)
+        (replace-regexp-in-string "\\`[ \t]*Error:[ \t]*\\|:?[ \t]*\\'" ""
+                                  (match-string 0))
+      (format "%s exited with %s" walkthrough-mermaid-command status))))
+
+(defun walkthrough--mmdc-render (source file)
+  "Render the Mermaid diagram SOURCE to the SVG file FILE.
+Return nil when FILE was written, or else the first error line of
+`walkthrough-mermaid-command', and leave no FILE behind then.  Signal
+`file-missing' when that program is not found."
+  (let ((command (or (executable-find walkthrough-mermaid-command)
+                     (signal 'file-missing
+                             (list "Searching for program"
+                                   "No such file or directory"
+                                   walkthrough-mermaid-command)))))
+    (pcase-let ((`(,dir . ,args) (walkthrough--mmdc-prepare file)))
+      (unwind-protect
+          (with-temp-buffer
+            (let* ((process-environment (walkthrough--mmdc-environment dir))
+                   (coding-system-for-write 'utf-8)
+                   (status (apply #'call-process-region source nil command
+                                  nil t nil args)))
+              (unless (and (eql status 0) (file-exists-p file))
+                (when (file-exists-p file)
+                  (delete-file file))
+                (walkthrough--mmdc-error status))))
+        (delete-directory dir t)))))
+
+(defvar walkthrough--diagram-renders (make-hash-table :test #'equal)
+  "Hash table from a diagram's cache file to the process rendering it.")
+
+(defun walkthrough--mmdc-render-async (source file callback)
+  "Start rendering the Mermaid diagram SOURCE to FILE without waiting.
+Call CALLBACK with no arguments once FILE is written.  A failed render
+leaves no FILE and calls nothing.  When FILE is being rendered already,
+CALLBACK is added to that render.  Return the process, or nil when
+`walkthrough-mermaid-command' is not found."
+  (if-let* ((running (gethash file walkthrough--diagram-renders))
+            ((process-live-p running)))
+      (progn (process-put running 'callbacks
+                          (cons callback (process-get running 'callbacks)))
+             running)
+    (when-let* ((command (executable-find walkthrough-mermaid-command)))
+      (pcase-let* ((`(,dir . ,args) (walkthrough--mmdc-prepare file))
+                   (process-environment (walkthrough--mmdc-environment dir))
+                   (process
+                    (make-process
+                     :name "walkthrough-mermaid"
+                     :buffer nil
+                     :command (cons command args)
+                     :connection-type 'pipe
+                     :coding 'utf-8
+                     :noquery t
+                     :sentinel
+                     (lambda (process _event)
+                       (unless (process-live-p process)
+                         (remhash file walkthrough--diagram-renders)
+                         (delete-directory dir t)
+                         (if (and (eq (process-status process) 'exit)
+                                  (zerop (process-exit-status process))
+                                  (file-exists-p file))
+                             (mapc #'funcall (process-get process 'callbacks))
+                           (when (file-exists-p file)
+                             (delete-file file))))))))
+        (process-put process 'callbacks (list callback))
+        (puthash file process walkthrough--diagram-renders)
+        (process-send-string process source)
+        (process-send-eof process)
+        process))))
+
+(defun walkthrough--ensure-diagram (source)
+  "Render the Mermaid diagram SOURCE into the cache unless it is there.
+Return nil when its image is in the cache afterwards, or else the line
+`walkthrough-render-diagram-function' gave for why it does not render.
+A missing renderer signals `file-missing'."
+  (let ((file (walkthrough--diagram-file source)))
+    (unless (file-exists-p file)
+      (make-directory (file-name-directory file) t)
+      (funcall walkthrough-render-diagram-function source file))))
+
+(defun walkthrough--validate-diagrams (data)
+  "Render the Mermaid diagrams of walkthrough DATA and return the errors.
+Each distinct source is rendered once, and not at all when its image is
+in the cache.  Without a renderer nothing is rendered and nothing is an
+error: the diagrams are then shown as their source."
+  (let ((steps (alist-get 'steps data))
+        (seen (make-hash-table :test #'equal))
+        errors)
+    (condition-case nil
+        (seq-do-indexed
+         (lambda (step i)
+           (when-let* (((listp step))
+                       (explanation (alist-get 'explanation step))
+                       ((stringp explanation)))
+             (dolist (block (walkthrough--mermaid-blocks explanation))
+               (let* ((source (walkthrough--mermaid-source block))
+                      (known (or (gethash source seen)
+                                 (puthash source
+                                          (list (walkthrough--ensure-diagram source))
+                                          seen))))
+                 (when (car known)
+                   (push (format "steps[%d].explanation: mermaid diagram does not render: %s"
+                                 i (car known))
+                         errors))))))
+         (and (vectorp steps) steps))
+      (file-missing nil))
+    (nreverse errors)))
+
+(defvar-keymap walkthrough-diagram-map
+  :doc "Keymap on a Mermaid block in a walkthrough buffer."
+  "TAB" #'walkthrough-toggle-diagram)
+
+(defun walkthrough--diagram-image (file)
+  "Return the image in FILE, at most as wide as the window's body."
+  (create-image file 'svg nil
+                :max-width (window-body-width
+                            (get-buffer-window (current-buffer)) t)))
+
+(defun walkthrough--show-diagram (beg end file)
+  "Show the image in FILE in place of the Mermaid block from BEG to END."
+  (with-silent-modifications
+    (put-text-property beg end 'display (walkthrough--diagram-image file))))
+
+(defun walkthrough--show-rendered (file)
+  "Show the image in FILE on each Mermaid block of this buffer that it renders."
+  (when (display-graphic-p)
+    (let ((pos (point-min)))
+      (while (< pos (point-max))
+        (let ((next (next-single-property-change pos 'walkthrough-diagram
+                                                 nil (point-max))))
+          (when (equal (get-text-property pos 'walkthrough-diagram) file)
+            (walkthrough--show-diagram pos next file))
+          (setq pos next))))))
+
+(defun walkthrough--render-missing-diagram (source file)
+  "Render the Mermaid diagram SOURCE to FILE, which the cache lacks.
+The image goes missing when the theme changes after the walkthrough was
+installed.  The default renderer is started without waiting, and the
+buffer's blocks are redrawn when it is done; until then they show their
+source.  Another renderer is called at once.  Nothing here signals."
+  (ignore-errors
+    (make-directory (file-name-directory file) t)
+    (if (eq walkthrough-render-diagram-function #'walkthrough--mmdc-render)
+        (let ((buffer (current-buffer)))
+          (walkthrough--mmdc-render-async
+           source file
+           (lambda ()
+             (when (buffer-live-p buffer)
+               (with-current-buffer buffer
+                 (walkthrough--show-rendered file))))))
+      (funcall walkthrough-render-diagram-function source file))))
+
+(defun walkthrough--decorate-diagrams (start explanation)
+  "Mark the Mermaid blocks of EXPLANATION, which was inserted at START.
+Each block gets the keys of `walkthrough-diagram-map' and, on a
+graphical frame, the image of its diagram in place of its source.  A
+diagram whose image is not in the cache is rendered first."
+  (when-let* ((blocks (walkthrough--mermaid-blocks explanation))
+              (directory (walkthrough--diagram-directory)))
+    (dolist (block blocks)
+      (let* ((beg (+ start (plist-get block :beg)))
+             (end (+ start (plist-get block :end)))
+             (source (walkthrough--mermaid-source block))
+             (file (walkthrough--diagram-file source directory)))
+        (add-text-properties beg end (list 'walkthrough-diagram file
+                                           'keymap walkthrough-diagram-map))
+        (when (display-graphic-p)
+          (unless (file-exists-p file)
+            (walkthrough--render-missing-diagram source file))
+          (when (file-exists-p file)
+            (walkthrough--show-diagram beg end file)))))))
+
+(defun walkthrough-toggle-diagram ()
+  "Show the source of the diagram at point in place of its image, or back.
+In a frame that cannot show images, or when the diagram was not
+rendered, there is no image, and this says so."
+  (interactive)
+  (let ((file (or (get-text-property (point) 'walkthrough-diagram)
+                  (user-error "No diagram at point"))))
+    (let ((beg (or (previous-single-property-change (1+ (point)) 'walkthrough-diagram)
+                   (point-min)))
+          (end (or (next-single-property-change (point) 'walkthrough-diagram)
+                   (point-max))))
+      (cond ((get-text-property (point) 'display)
+             (with-silent-modifications
+               (remove-text-properties beg end '(display nil))))
+            ((and (display-graphic-p) (file-exists-p file))
+             (walkthrough--show-diagram beg end file))
+            (t (message "There is no image to show for this diagram"))))))
 
 ;;; Finding states
 
@@ -717,18 +1245,25 @@ earlier walkthrough, marks and all.  Never signals for a bad draft."
                        (seq-into (seq-map fn (alist-get 'findings step)) 'vector)))))
     (walkthrough--put data 'steps steps)))
 
-(defun walkthrough--set-state (file id state)
-  "Set the state of finding ID in FILE to STATE (nil for unmarked).
-Re-reads FILE first, so a change made to another finding since this
-buffer last read it is kept."
+(defun walkthrough--update-finding (file id fn)
+  "Replace finding ID in FILE by (FN FINDING).
+Re-reads FILE first, so a change made to another finding since a buffer
+last read it is kept."
   (walkthrough--write
    (walkthrough--map-findings
     (walkthrough--read file)
     (lambda (finding)
       (if (equal (alist-get 'id finding) id)
-          (walkthrough--put finding 'state state)
+          (funcall fn finding)
         finding)))
    file))
+
+(defun walkthrough--set-state (file id state)
+  "Set the state of finding ID in FILE to STATE (nil for unmarked).
+Re-reads FILE first, so a change made to another finding since this
+buffer last read it is kept."
+  (walkthrough--update-finding
+   file id (lambda (finding) (walkthrough--put finding 'state state))))
 
 ;;; Rendering text
 
@@ -737,6 +1272,8 @@ buffer last read it is kept."
 (defvar markdown-hide-markup)
 (defvar markdown-fontify-code-blocks-natively)
 (declare-function markdown-mode "markdown-mode")
+(declare-function olivetti-mode "olivetti")
+(defvar olivetti-body-width)
 
 (defun walkthrough--render-markdown (text)
   "Return Markdown TEXT fontified for display, with its markup hidden.
@@ -795,6 +1332,9 @@ Faces are copied to `font-lock-face', which Magit buffers keep.  Without
 (defface walkthrough-reply '((t :inherit font-lock-warning-face))
   "Face for the user's reply to a finding.")
 
+(defface walkthrough-outcome '((t :inherit success))
+  "Face for the outcome and the design note of a finding or a comment.")
+
 (defface walkthrough-review-comment '((t :inherit font-lock-warning-face))
   "Face for a pending review comment on a step or a passage.")
 
@@ -803,11 +1343,14 @@ Faces are copied to `font-lock-face', which Magit buffers keep.  Without
 
 (defconst walkthrough--known-keys
   '(id state severity type title body failure_scenario verdict category anchor
-       reply follow_up)
+       reply follow_up outcome design_note thread)
   "Finding keys this file knows; any other key is shown as text.")
 
 (defvar-keymap walkthrough-finding-map
   :doc "Keys that act on the finding at point.")
+
+(defvar-keymap walkthrough-plan-step-map
+  :doc "Keys that act on the plan step whose heading point is on.")
 
 (defun walkthrough--indent (text prefix)
   "Return TEXT with PREFIX before each of its lines.
@@ -817,8 +1360,11 @@ The empty line after a final newline gets none."
 (defun walkthrough--finding-block (finding &optional note)
   "Return FINDING rendered as a block of lines, ending in a newline.
 Each line starts with a gutter bar in the severity's colour, so the text
-after it sits in the code column of a diff.  NOTE, when non-nil, is
-appended to the heading.  Faces are set as `font-lock-face'."
+after it sits in the code column of a diff.  The heading ends with the
+finding's mark, the words \"· thread\" when the finding has a thread,
+and NOTE when that is non-nil.  Below the body come the finding's
+outcome and design note, when it has them, and then the user's reply.
+Faces are set as `font-lock-face'."
   (let* ((severity (alist-get 'severity finding))
          (state (alist-get 'state finding))
          (meta (delq nil (list (when-let* ((v (alist-get 'verdict finding)))
@@ -829,7 +1375,8 @@ appended to the heading.  Faces are set as `font-lock-face'."
                             finding))
          (bar (propertize "▎" 'font-lock-face
                           (intern (format "walkthrough-%s-bar" severity))))
-         ;; The lines below the heading, the user's reply last.
+         ;; The lines below the heading: what was agreed, then the user's
+         ;; reply last.
          (lines
           (concat
            (walkthrough--indent (walkthrough--render-markdown (alist-get 'body finding))
@@ -841,6 +1388,16 @@ appended to the heading.  Faces are set as `font-lock-face'."
              (format "  %s\n" (string-join meta " · ")))
            (mapconcat (lambda (pair) (format "  %s: %s\n" (car pair) (cdr pair)))
                       extra "")
+           (when-let* ((outcome (alist-get 'outcome finding)))
+             (walkthrough--indent
+              (propertize (concat "⊙ Outcome  " (string-trim outcome) "\n")
+                          'font-lock-face 'walkthrough-outcome)
+              "  "))
+           (when-let* ((design (alist-get 'design_note finding)))
+             (walkthrough--indent
+              (propertize (format "⊙ Design  %s\n" design)
+                          'font-lock-face 'walkthrough-outcome)
+              "  "))
            (when-let* ((reply (alist-get 'reply finding)))
              (walkthrough--indent
               (propertize (concat "▶ " (string-trim-right reply) "\n")
@@ -857,6 +1414,7 @@ appended to the heading.  Faces are set as `font-lock-face'."
                               'font-lock-face (intern (format "walkthrough-%s" severity)))
                   "  " (propertize (alist-get 'title finding) 'font-lock-face 'bold)
                   (if state (format "  [%s]" state) "")
+                  (if (alist-get 'thread finding) "  · thread" "")
                   (if note (propertize (format "  (%s)" note) 'font-lock-face 'italic) ""))
                  (split-string (string-remove-suffix "\n" lines) "\n"))
            "")))
@@ -1016,6 +1574,9 @@ the walkthrough's steps; diff commands work as in any other diff buffer.
   ;; Explanations and findings are prose, often longer than the window is
   ;; wide; wrapping them is what makes them readable at all.
   (visual-line-mode 1)
+  (when (and walkthrough-body-width (require 'olivetti nil t))
+    (setq-local olivetti-body-width walkthrough-body-width)
+    (olivetti-mode 1))
   (add-hook 'post-command-hook #'walkthrough--update-header-line nil t)
   (add-hook 'post-command-hook #'walkthrough--fontify-step-at-point nil t)
   (add-hook 'magit-refresh-buffer-hook #'walkthrough--fontify-step-at-point nil t))
@@ -1035,9 +1596,10 @@ the walkthrough's steps; diff commands work as in any other diff buffer.
                                   (concat (alist-get 'head data) "^{commit}")))
     (user-error "The commits of walkthrough %s are gone; re-run %s"
                 (file-name-nondirectory file)
-                (if (walkthrough--code-p data)
-                    (concat "/project-" (walkthrough--kind data))
-                  (concat "/walkthrough on " (alist-get 'branch data))))))
+                (cond ((walkthrough--plan-p data) "the hand-off it answers")
+                      ((walkthrough--code-p data)
+                       (concat "/project-" (walkthrough--kind data)))
+                      (t (concat "/walkthrough on " (alist-get 'branch data)))))))
 
 (defun walkthrough--diff-args (&optional args)
   "Return diff ARGS, or the default diff arguments, without --stat.
@@ -1071,36 +1633,51 @@ A diffstat per step would repeat itself; each step shows its own files."
     (unless (equal tip (alist-get 'head data))
       tip)))
 
+(defun walkthrough--insert-moved (data)
+  "Insert a warning when `HEAD' is no longer the one commit DATA is about."
+  (when-let* ((now (magit-rev-parse "HEAD"))
+              ((not (equal now (alist-get 'head data)))))
+    (insert (propertize (format "The repository has moved since (HEAD is now %s).\n"
+                                (magit-rev-abbrev now))
+                        'font-lock-face 'warning))))
+
 (defun walkthrough--insert-intro (data)
   "Insert the walkthrough's title and notices about DATA."
   (magit-insert-section (walkthrough-intro)
     (magit-insert-heading (alist-get 'title data))
-    (if (not (walkthrough--code-p data))
-        (progn
-          (insert (format "Changes in %s..%s on %s, in %d steps.\n"
-                          (magit-rev-abbrev (alist-get 'base data))
-                          (magit-rev-abbrev (alist-get 'head data))
-                          (alist-get 'branch data)
-                          (length (alist-get 'steps data))))
-          (when-let* ((tip (walkthrough--branch-moved data)))
-            (insert (propertize
-                     (format "Branch %s has moved since this walkthrough (now at %s).\n"
-                             (alist-get 'branch data) (magit-rev-abbrev tip))
-                     'font-lock-face 'warning))))
+    (cond
+     ((walkthrough--plan-p data)
+      (insert (format "Plan at %s on %s, in %d steps.\n"
+                      (magit-rev-abbrev (alist-get 'head data))
+                      (alist-get 'branch data)
+                      (length (alist-get 'steps data)))
+              "Nothing is changed until \"go\" is sent for the steps you approve.\n")
+      (walkthrough--insert-moved data)
+      (when (walkthrough--plan-sent-p data)
+        (insert "Sent.\n")))
+     ((walkthrough--code-p data)
       (insert (format "Code at %s%s, in %d steps.\n"
                       (magit-rev-abbrev (alist-get 'head data))
                       (if-let* ((area (alist-get 'area data))) (concat " in " area) "")
                       (length (alist-get 'steps data))))
-      (when-let* ((now (magit-rev-parse "HEAD"))
-                  ((not (equal now (alist-get 'head data)))))
-        (insert (propertize (format "The repository has moved since (HEAD is now %s).\n"
-                                    (magit-rev-abbrev now))
-                            'font-lock-face 'warning)))
+      (walkthrough--insert-moved data)
       (unless (seq-empty-p (alist-get 'skipped data))
         (insert "Not covered:\n"
                 (mapconcat (lambda (s) (concat "- " s "\n")) (alist-get 'skipped data) ""))))
-    ;; A tour has no findings by design, so saying so tells nothing.
-    (when (and (not (equal (walkthrough--kind data) "tour"))
+     (t
+      (insert (format "Changes in %s..%s on %s, in %d steps.\n"
+                      (magit-rev-abbrev (alist-get 'base data))
+                      (magit-rev-abbrev (alist-get 'head data))
+                      (alist-get 'branch data)
+                      (length (alist-get 'steps data))))
+      (when-let* ((tip (walkthrough--branch-moved data)))
+        (insert (propertize
+                 (format "Branch %s has moved since this walkthrough (now at %s).\n"
+                         (alist-get 'branch data) (magit-rev-abbrev tip))
+                 'font-lock-face 'warning)))))
+    ;; A tour and a plan have no findings by design, so saying so tells
+    ;; nothing.
+    (when (and (not (member (walkthrough--kind data) '("tour" "plan")))
                (seq-every-p (lambda (step) (seq-empty-p (alist-get 'findings step)))
                             (alist-get 'steps data)))
       (insert "No findings.\n"))
@@ -1163,6 +1740,64 @@ raw text is cut before Magit washes it, so its sections stay sound."
             (goto-char end)
             (set-marker end nil)))))))
 
+(defconst walkthrough--diff-line-faces
+  '(magit-diff-added magit-diff-added-highlight
+    magit-diff-removed magit-diff-removed-highlight
+    magit-diff-context magit-diff-context-highlight)
+  "The faces Magit paints the body lines of a hunk with.")
+
+(defun walkthrough--diff-line-face (pos)
+  "Return the diff face of the hunk body line that starts at POS.
+That is the face Magit painted the line with, which differs while its
+hunk is highlighted.  A line that is not painted yet gets the face its
+sign column stands for."
+  (or (seq-find (lambda (face) (memq face walkthrough--diff-line-faces))
+                (ensure-list (get-text-property pos 'font-lock-face)))
+      (pcase (char-after pos)
+        (?+ 'magit-diff-added)
+        (?- 'magit-diff-removed)
+        (_ 'magit-diff-context))))
+
+(defun walkthrough--wrap-prefix-region (beg end)
+  "Give the hunk body lines between BEG and END their `wrap-prefix'.
+A long code line is wrapped, and its continuation would start in the
+sign column, where it reads as a line of its own.  The prefix puts a
+dim \"↪\" in the sign column and indents the continuation four columns
+deeper than the line itself.  It carries the line's diff face, so the
+line's background continues under it.  Hunk and file headings get no
+prefix."
+  (save-excursion
+    (goto-char beg)
+    (with-silent-modifications
+      (while (< (point) end)
+        (let ((section (get-text-property (point) 'magit-section))
+              (bol (point)))
+          (when (and section
+                     (magit-section-match 'hunk section)
+                     (oref section content)
+                     (>= bol (oref section content)))
+            (let ((face (walkthrough--diff-line-face bol))
+                  (indentation (progn
+                                 (forward-char 1)
+                                 (skip-chars-forward " \t" (line-end-position))
+                                 (1- (current-column)))))
+              (put-text-property
+               bol (min (point-max) (1+ (line-end-position)))
+               'wrap-prefix
+               (concat (propertize "↪" 'face (list 'shadow face))
+                       (propertize (make-string (+ indentation 4) ?\s)
+                                   'face face))))))
+        (forward-line 1)))))
+
+;; Magit paints a hunk's lines again when the hunk becomes current and when
+;; it stops being current, each time with other faces.  The prefix is a
+;; string in a property, which that leaves alone, so its background would
+;; stand out on the highlighted hunk.
+(cl-defmethod magit-section-paint :after ((section magit-hunk-section) _highlight)
+  "Rebuild the wrap prefixes of hunk SECTION in a walkthrough buffer."
+  (when (derived-mode-p 'walkthrough-mode)
+    (walkthrough--wrap-prefix-region (oref section start) (oref section end))))
+
 (defun walkthrough--findings-noun (count)
   "Return \"COUNT findings\", or \"1 finding\" when COUNT is 1."
   (format "%d finding%s" count (if (= count 1) "" "s")))
@@ -1189,19 +1824,53 @@ SEVERITY is the highest one present and J how many have it."
   "Highlight the files of SECTION rather than SECTION itself."
   (mapc #'magit-section-highlight (oref section children)))
 
-(defun walkthrough--insert-step (step index count diff args)
-  "Insert STEP, number INDEX of COUNT, with DIFF and diff ARGS."
+(defun walkthrough--step-number (index)
+  "Return (NUMBER . COUNT) for the step at INDEX of the current walkthrough.
+NUMBER counts from 1.  A design step is not counted, and for one the
+value is nil."
+  (let ((steps (alist-get 'steps walkthrough--data)))
+    (unless (walkthrough--design-p (elt steps index))
+      (cons (- (1+ index)
+               (seq-count #'walkthrough--design-p (seq-take steps index)))
+            (seq-count (lambda (step) (not (walkthrough--design-p step))) steps)))))
+
+(defun walkthrough--design-title (step)
+  "Return the title of design STEP, or nil when it only says \"Design\".
+A design step is headed \"Design\" already."
+  (let ((title (alist-get 'title step)))
+    (unless (string-equal-ignore-case (string-trim title) "Design")
+      title)))
+
+(defun walkthrough--insert-explanation (step)
+  "Insert the explanation of STEP at point, with its diagrams."
+  (let ((start (point))
+        (explanation (alist-get 'explanation step)))
+    (insert (walkthrough--render-markdown explanation))
+    (walkthrough--decorate-diagrams start explanation)))
+
+(defun walkthrough--insert-step (step index diff args)
+  "Insert STEP, the one at INDEX, with DIFF and diff ARGS.
+Its heading starts with \"Step N/M\", or is \"Design\" for a design
+step, which the numbers leave out."
   ;; Selective, so a step highlights its parts one by one.  Otherwise its
   ;; first child decides, and a finding first covers the whole step.
   (magit-insert-section (walkthrough-step index nil :selective-highlight t)
     (magit-insert-heading
-      (propertize (format "Step %d/%d  " (1+ index) count)
-                  'font-lock-face 'magit-dimmed)
-      (propertize (alist-get 'title step) 'font-lock-face 'magit-section-heading)
+      (pcase (walkthrough--step-number index)
+        (`(,number . ,count)
+         (concat (propertize (format "Step %d/%d  " number count)
+                             'font-lock-face 'magit-dimmed)
+                 (propertize (alist-get 'title step)
+                             'font-lock-face 'magit-section-heading)))
+        (_ (if-let* ((title (walkthrough--design-title step)))
+               (concat (propertize "Design  " 'font-lock-face 'magit-dimmed)
+                       (propertize title 'font-lock-face 'magit-section-heading))
+             (propertize "Design" 'font-lock-face 'magit-section-heading))))
       (when-let* ((found (walkthrough--finding-count
                           (append (alist-get 'findings step) nil))))
         (propertize (concat "  " found) 'font-lock-face 'magit-dimmed)))
-    (insert (walkthrough--render-markdown (alist-get 'explanation step)) "\n")
+    (walkthrough--insert-explanation step)
+    (insert "\n")
     (let* ((code (walkthrough--code-p walkthrough--data))
            (commit (alist-get 'head walkthrough--data))
            (shown (if code
@@ -1224,9 +1893,48 @@ SEVERITY is the highest one present and J how many have it."
                             (if code
                                 (walkthrough--insert-code-diff step commit)
                               (walkthrough--insert-step-diff step diff args)))))
+        ;; Before the findings, which bring a prefix of their own.
+        ;; A cancelled section has no end.
+        (when (and diff-section (oref diff-section end))
+          (walkthrough--wrap-prefix-region (oref diff-section start)
+                                           (oref diff-section end)))
         (when (and placed diff-section)
           (walkthrough--draw-anchored placed diff-section))))
     (insert "\n")))
+
+(defun walkthrough--insert-plan-step (step index count)
+  "Insert plan STEP, number INDEX of COUNT.
+Below the heading come a line naming the review items the step answers,
+its explanation and a line naming the paths it will touch.  There is no
+diff, since nothing is changed yet.  The heading ends with the step's
+mark and carries the keys of `walkthrough-plan-step-map'."
+  (let ((section
+         (magit-insert-section (walkthrough-step index nil :selective-highlight t)
+           (magit-insert-heading
+             (propertize (format "Step %d/%d  " (1+ index) count)
+                         'font-lock-face 'magit-dimmed)
+             (propertize (alist-get 'title step)
+                         'font-lock-face 'magit-section-heading)
+             (if-let* ((state (alist-get 'state step)))
+                 (format "  [%s]" state)
+               ""))
+           ;; One line, which `walkthrough--explanation-bounds' skips.
+           (insert (propertize (format "Items: %s\n"
+                                       (string-join (append (alist-get 'items step) nil)
+                                                    ", "))
+                               'font-lock-face 'magit-dimmed))
+           (walkthrough--insert-explanation step)
+           (insert (propertize (if-let* ((touches (append (alist-get 'touches step) nil)))
+                                   (format "Touches: %s\n" (string-join touches ", "))
+                                 "Touches nothing\n")
+                               'font-lock-face 'magit-dimmed))
+           (insert "\n"))))
+    ;; Magit gives a finished section's heading a keymap of its own, so
+    ;; the step's keys are put in front of that one afterwards.
+    (put-text-property (oref section start) (oref section content)
+                       'keymap (make-composed-keymap
+                                (list walkthrough-plan-step-map
+                                      magit-section-heading-map)))))
 
 (defun walkthrough-refresh-buffer ()
   "Refresh the current walkthrough buffer from its file."
@@ -1244,8 +1952,9 @@ SEVERITY is the highest one present and J how many have it."
       (magit-insert-section (diffbuf)
         (walkthrough--insert-intro data)
         (seq-do-indexed (lambda (step index)
-                          (walkthrough--insert-step step index (length steps)
-                                                    diff args))
+                          (if (walkthrough--plan-p data)
+                              (walkthrough--insert-plan-step step index (length steps))
+                            (walkthrough--insert-step step index diff args)))
                         steps))))
   ;; The refresh may have reset the header line, so set it again.
   (setq walkthrough--header-line nil)
@@ -1293,17 +2002,40 @@ this runs after every command and after every refresh."
 
 (defun walkthrough--update-header-line ()
   "Name the walkthrough, and the step point is in, in the header line."
-  (let* ((title (format "%s: %s"
+  (let* ((plan (walkthrough--plan-p walkthrough--data))
+         (title (format "%s: %s"
                         (pcase (walkthrough--kind walkthrough--data)
-                          ("tour" "Tour") ("audit" "Audit") (_ "Walkthrough"))
+                          ("tour" "Tour") ("audit" "Audit") ("plan" "Plan")
+                          (_ "Walkthrough"))
                         (alist-get 'title walkthrough--data)))
          (steps (alist-get 'steps walkthrough--data))
          (index (walkthrough--step-at-point))
          (line (if-let* ((step (and index (elt steps index))))
-                   (format "%s — Step %d/%d: %s · %s"
-                           title (1+ index) (length steps) (alist-get 'title step)
-                           (walkthrough--findings-noun
-                            (length (alist-get 'findings step))))
+                   (pcase (and (not plan) (walkthrough--step-number index))
+                     ((and 'nil (guard (not plan)))
+                      ;; A design step is named, not numbered, and has
+                      ;; findings only by exception.
+                      (concat title " — Design"
+                              (when-let* ((own (walkthrough--design-title step)))
+                                (concat ": " own))
+                              (when-let* ((findings (alist-get 'findings step))
+                                          ((not (seq-empty-p findings))))
+                                (concat " · " (walkthrough--findings-noun
+                                               (length findings))))))
+                     (number
+                      (format "%s — Step %d/%d: %s%s"
+                              title
+                              (if plan (1+ index) (car number))
+                              (if plan (length steps) (cdr number))
+                              (alist-get 'title step)
+                              ;; A plan step has a mark where others have findings.
+                              (if plan
+                                  (if-let* ((state (alist-get 'state step)))
+                                      (concat " · " state)
+                                    "")
+                                (concat " · "
+                                        (walkthrough--findings-noun
+                                         (length (alist-get 'findings step))))))))
                  title)))
     ;; After every command, so only touch it when it changes.
     (unless (equal line walkthrough--header-line)
@@ -1317,9 +2049,11 @@ this runs after every command and after every refresh."
 Called in a walkthrough buffer with the buffer's range label (see
 `walkthrough-diff-label').  It returns the review comments on that range
 that are about a step or a passage of its explanation, pending and sent,
-each a plist with :text, :sent and the target's keys :step :steps :title
-:files and :quote (nil for a comment on the step as a whole).  When nil,
-no such comments are drawn."
+each a plist with :text, :sent and the target's keys :step :steps
+:number :count :title :files and :quote (nil for a comment on the step
+as a whole).  A comment
+that has an :outcome, what a discussion about it agreed, is drawn with
+it.  When nil, no such comments are drawn."
   :type '(choice (const :tag "No comments" nil) function))
 
 (defun walkthrough--passage-end (section quote)
@@ -1356,12 +2090,31 @@ its own even when a re-run reorders the steps."
 
 (defun walkthrough--comment-line (comment &optional note)
   "Return COMMENT as a line to show below what it is about.
-NOTE, when non-nil, follows its text in parentheses."
+NOTE, when non-nil, follows its text in parentheses.  A comment with an
+:outcome gets a second line that shows it, with the same indentation."
   (let ((sent (plist-get comment :sent)))
-    (propertize (concat "\n    ▶ " (plist-get comment :text)
-                        (if note (format " (%s)" note) "")
-                        (if sent " (sent)" ""))
-                'face (if sent 'walkthrough-review-sent 'walkthrough-review-comment))))
+    (concat
+     (propertize (concat "\n    ▶ " (plist-get comment :text)
+                         (if note (format " (%s)" note) "")
+                         (if sent " (sent)" ""))
+                 'face (if sent 'walkthrough-review-sent 'walkthrough-review-comment))
+     (when-let* ((outcome (plist-get comment :outcome)))
+       ;; One paragraph, kept on the one line.
+       (propertize (concat "\n    ⊙ "
+                           (replace-regexp-in-string "[ \t]*\n[ \t]*" " "
+                                                     (string-trim outcome)))
+                   'face 'walkthrough-outcome)))))
+
+(defun walkthrough--comment-step-name (comment)
+  "Return what the step headings called the step COMMENT is on.
+That is \"step N\" with the number its heading showed, or \"Design\" for
+a design step.  A comment from before targets carried that number is
+named by its step's place among the steps."
+  (cond ((not (plist-member comment :number))
+         (format "step %s" (plist-get comment :step)))
+        ((plist-get comment :number)
+         (format "step %s" (plist-get comment :number)))
+        (t "Design")))
 
 (defun walkthrough--comment-count (count)
   "Return the note of COUNT review comments for a step heading."
@@ -1403,8 +2156,9 @@ discarded.  Outside a walkthrough buffer it does nothing."
                                          (line-end-position -1))))
         (dolist (comment lost)
           (push (walkthrough--comment-line
-                 comment (format "not placed: step %s, %s"
-                                 (plist-get comment :step) (plist-get comment :title)))
+                 comment (format "not placed: %s, %s"
+                                 (walkthrough--comment-step-name comment)
+                                 (plist-get comment :title)))
                 (alist-get below lines))))
       (pcase-dolist (`(,pos . ,found) lines)
         (let ((ov (make-overlay pos pos)))
@@ -1428,26 +2182,40 @@ discarded.  Outside a walkthrough buffer it does nothing."
   (when (eq (window-buffer) (current-buffer))
     (set-window-start nil (line-beginning-position))))
 
+(defun walkthrough--goto (pos)
+  "Move to POS, scrolling only when the window does not show it.
+When the buffer is shown in the selected window and POS is outside what
+the window shows, POS's line is put three lines below the window top,
+so some of what precedes it stays in view.  A position that is already
+visible leaves the window as it is."
+  (let ((visible (and (eq (window-buffer) (current-buffer))
+                      (pos-visible-in-window-p pos))))
+    (goto-char pos)
+    (when (and (eq (window-buffer) (current-buffer))
+               (not visible))
+      (recenter 3))))
+
 (defun walkthrough--next-of (starts what)
-  "Move to the first of STARTS after point, or say there is no next WHAT."
-  (walkthrough--goto-top (or (seq-find (lambda (pos) (> pos (point))) starts)
-                             (user-error "No next %s" what))))
+  "Return the first of STARTS after point, or say there is no next WHAT."
+  (or (seq-find (lambda (pos) (> pos (point))) starts)
+      (user-error "No next %s" what)))
 
 (defun walkthrough--previous-of (starts what)
-  "Move to the last of STARTS before point, or say there is no previous WHAT."
-  (walkthrough--goto-top (or (car (last (seq-filter (lambda (pos) (< pos (point)))
-                                                    starts)))
-                             (user-error "No previous %s" what))))
+  "Return the last of STARTS before point, or say there is no previous WHAT."
+  (or (car (last (seq-filter (lambda (pos) (< pos (point))) starts)))
+      (user-error "No previous %s" what)))
 
 (defun walkthrough-next-step ()
-  "Move to the heading of the next step."
+  "Move to the heading of the next step and put it at the window top."
   (interactive)
-  (walkthrough--next-of (walkthrough--starts 'walkthrough-step) "step"))
+  (walkthrough--goto-top
+   (walkthrough--next-of (walkthrough--starts 'walkthrough-step) "step")))
 
 (defun walkthrough-previous-step ()
-  "Move to the heading of the previous step."
+  "Move to the heading of the previous step and put it at the window top."
   (interactive)
-  (walkthrough--previous-of (walkthrough--starts 'walkthrough-step) "step"))
+  (walkthrough--goto-top
+   (walkthrough--previous-of (walkthrough--starts 'walkthrough-step) "step")))
 
 (defun walkthrough--findings-at-point ()
   "Return the ids of the findings at point, or nil."
@@ -1463,14 +2231,18 @@ discarded.  Outside a walkthrough buffer it does nothing."
         #'<))
 
 (defun walkthrough-next ()
-  "Move to the next step heading or finding."
+  "Move to the next step heading or finding.
+The window scrolls only when it does not show that place already."
   (interactive)
-  (walkthrough--next-of (walkthrough--stops) "step or finding"))
+  (walkthrough--goto
+   (walkthrough--next-of (walkthrough--stops) "step or finding")))
 
 (defun walkthrough-previous ()
-  "Move to the previous step heading or finding."
+  "Move to the previous step heading or finding.
+The window scrolls only when it does not show that place already."
   (interactive)
-  (walkthrough--previous-of (walkthrough--stops) "step or finding"))
+  (walkthrough--goto
+   (walkthrough--previous-of (walkthrough--stops) "step or finding")))
 
 ;;; Comment targets
 
@@ -1479,16 +2251,30 @@ discarded.  Outside a walkthrough buffer it does nothing."
   (let ((step (walkthrough--step section)))
     (list :step (1+ (oref section value))
           :steps (length (alist-get 'steps walkthrough--data))
+          :number (car (walkthrough--step-number (oref section value)))
+          :count (walkthrough--shown-count)
           :title (alist-get 'title step)
           :files (delq nil (mapcar (lambda (e) (car (walkthrough--entry e)))
                                    (alist-get 'files step)))
           :quote quote)))
 
+(defun walkthrough--shown-count ()
+  "Return the number of steps the step headings count.
+That is every step but the design steps."
+  (seq-count (lambda (step) (not (walkthrough--design-p step)))
+             (alist-get 'steps walkthrough--data)))
+
 (defun walkthrough--explanation-bounds (section)
   "Return (START . END) of the explanation of step SECTION.
 The explanation is inserted first in the step's body, so it starts at
-the body.  END is the end of its last line, before the newline."
-  (let ((start (oref section content))
+the body; in a plan it follows the one line that names the step's
+items.  END is the end of its last line, before the newline."
+  (let ((start (if (walkthrough--plan-p walkthrough--data)
+                   (save-excursion
+                     (goto-char (oref section content))
+                     (forward-line 1)
+                     (point))
+                 (oref section content)))
         (explanation (alist-get 'explanation (walkthrough--step section))))
     (cons start (+ start (length (string-trim-right explanation))))))
 
@@ -1498,17 +2284,28 @@ the body.  END is the end of its last line, before the newline."
 (defun walkthrough--passage (lines index)
   "Return the list item or paragraph of LINES that line INDEX is in.
 A list item is its first line and the lines that continue it, without
-its nested items.  A paragraph ends at a blank line or a list item."
+its nested items.  A paragraph ends at a blank line or a list item.  A
+Mermaid block is one passage, fences and blank lines included, since it
+is shown as one image."
   (cl-flet ((blank-p (i) (string-blank-p (nth i lines)))
             (item-p (i) (string-match-p walkthrough--list-item-regexp (nth i lines))))
-    (when (blank-p index)
-      (user-error "No passage at point"))
-    (let ((from index) (to index))
-      (while (not (or (item-p from) (= from 0) (blank-p (1- from))))
-        (cl-decf from))
-      (while (not (or (= to (1- (length lines))) (blank-p (1+ to)) (item-p (1+ to))))
-        (cl-incf to))
-      (string-trim-right (string-join (seq-subseq lines from (1+ to)) "\n")))))
+    (if-let* ((block (seq-find (lambda (block)
+                                 (<= (plist-get block :line) (1+ index)
+                                     (plist-get block :last)))
+                               (walkthrough--mermaid-blocks
+                                (string-join lines "\n")))))
+        (string-trim-right
+         (string-join (seq-subseq lines (1- (plist-get block :line))
+                                  (plist-get block :last))
+                      "\n"))
+      (when (blank-p index)
+        (user-error "No passage at point"))
+      (let ((from index) (to index))
+        (while (not (or (item-p from) (= from 0) (blank-p (1- from))))
+          (cl-decf from))
+        (while (not (or (= to (1- (length lines))) (blank-p (1+ to)) (item-p (1+ to))))
+          (cl-incf to))
+        (string-trim-right (string-join (seq-subseq lines from (1+ to)) "\n"))))))
 
 (defun walkthrough--explanation-at (pos)
   "Return the section of the step whose explanation holds POS, or nil.
@@ -1535,15 +2332,19 @@ The newline that ends the explanation's last line counts as in it."
   "Return what a review comment at point would be about, or nil.
 Point must be on a step heading or in a step's explanation; anywhere
 else, findings, hunks, file headings and the intro included, the value
-is nil.  Otherwise it is a plist: :step, the step's number from 1;
-:steps, the number of steps; :title, the step's title; :files, the
-names of the files it owns; and :quote, the passage commented on, or
-nil on the heading, for a comment on the step as a whole.
+is nil.  Otherwise it is a plist: :step, the step's place among the
+steps, from 1; :steps, how many steps there are; :number and :count, the
+same two as the step headings show them, which leave a design step out,
+so :number is nil on one; :title, the step's title; :files, the names
+of the files it owns; and :quote, the passage commented on, or nil on
+the heading, for a comment on the step as a whole.  A comment is placed
+by :step and described to the user by :number.
 
 The passage is the active region, which must lie within one step's
 explanation; without one, it is the innermost list item at point, or
 else the paragraph.  It is the explanation's Markdown source, hidden
-markup included, with trailing whitespace trimmed.  A region with one
+markup included, with trailing whitespace trimmed.  On a Mermaid block,
+shown as an image or not, it is the whole block.  A region with one
 end outside the explanation, a region of only whitespace, or point on a
 blank line between its blocks, signals a `user-error'."
   (if (use-region-p)
@@ -1597,22 +2398,45 @@ With several findings on the line, ask which."
 
 (defun walkthrough--mark (state allowed)
   "Set the finding at point to STATE when its state is in ALLOWED.
-A sent finding cannot be marked again."
+A sent finding takes a mark only when ALLOWED holds \"sent\", and is then
+also made a follow-up, since it is marked again after its hand-off."
   (let* ((id (walkthrough--finding-for-command))
          ;; The file, not the buffer, is the truth: it may have changed.
          (current (alist-get 'state (walkthrough--finding-by-id
                                      (walkthrough--read walkthrough--file) id))))
-    (cond ((equal current "sent")
+    (cond ((member current allowed))
+          ((equal current "sent")
            (user-error "That finding was already handed off"))
-          ((not (member current allowed))
+          (t
            (user-error "Cannot mark a %s finding %s" current (or state "unmarked"))))
-    (walkthrough--set-state walkthrough--file id state)
+    (walkthrough--update-finding
+     walkthrough--file id
+     (lambda (finding)
+       (let ((marked (walkthrough--put finding 'state state)))
+         (if (equal current "sent")
+             (walkthrough--put marked 'follow_up t)
+           marked))))
     (walkthrough--refresh-file-buffers walkthrough--file)))
 
 (defun walkthrough-accept ()
-  "Accept the finding at point: the next review hand-off sends it."
+  "Accept the finding at point: the next review hand-off sends it.
+A finding that was already handed off is accepted again as a follow-up,
+so the agent reads it as a continuation rather than a new finding."
   (interactive)
-  (walkthrough--mark "accepted" '(nil "accepted" "dismissed")))
+  (walkthrough--mark "accepted" '(nil "accepted" "dismissed" "sent")))
+
+(defun walkthrough-accept-id (file id)
+  "Accept finding ID of walkthrough FILE: the next review hand-off sends it.
+Unlike `walkthrough-accept' this needs no point on the finding, so a
+review hand-off can accept a finding it lists.  Signal a `user-error'
+when FILE has no such finding or the finding was already handed off."
+  (let ((finding (walkthrough--finding-by-id (walkthrough--read file) id)))
+    (cond ((null finding)
+           (user-error "No finding %s in %s" id file))
+          ((equal (alist-get 'state finding) "sent")
+           (user-error "That finding was already handed off")))
+    (walkthrough--set-state file id "accepted")
+    (walkthrough--refresh-file-buffers file)))
 
 (defun walkthrough-dismiss ()
   "Dismiss the finding at point: it is never handed off."
@@ -1635,30 +2459,141 @@ Return the finding's id and the reply, as a list."
 
 (defun walkthrough-reply (id text)
   "Reply TEXT to finding ID, by default the finding at point.
-The reply is kept with the finding and accepts it, even a dismissed or
-sent one; a sent one is then handed off again as a follow-up.  Empty
-TEXT deletes the reply and leaves the mark as it is."
+The reply is kept with the finding and handed off with it once the
+finding is accepted.  Replying marks nothing: the finding's state stays
+as it is, and a sent finding is not handed off again until it is
+accepted again.  Empty TEXT deletes the reply."
   (interactive (walkthrough-read-reply))
   (let ((text (string-trim text)))
     ;; Re-read, like the marks, so other changes to the file are kept.
-    (walkthrough--write
-     (walkthrough--map-findings
-      (walkthrough--read walkthrough--file)
-      (lambda (finding)
-        (cond ((not (equal (alist-get 'id finding) id)) finding)
-              ((string-empty-p text) (walkthrough--put finding 'reply nil))
-              (t (walkthrough--put
-                  (walkthrough--put
-                   (walkthrough--put finding 'reply text)
-                   'follow_up (or (alist-get 'follow_up finding)
-                                  (equal (alist-get 'state finding) "sent")))
-                  'state "accepted")))))
-     walkthrough--file))
+    (walkthrough--update-finding
+     walkthrough--file id
+     (lambda (finding)
+       (walkthrough--put finding 'reply (and (not (string-empty-p text)) text)))))
   (walkthrough--refresh-file-buffers walkthrough--file))
+
+(defun walkthrough-set-outcome (file id outcome &optional note)
+  "Record OUTCOME as what was agreed about finding ID of walkthrough FILE.
+OUTCOME is one paragraph.  NOTE, when given, is the id of the design
+note that holds a longer design and replaces the finding's; without
+NOTE the finding keeps the note it has.  An empty OUTCOME removes the
+outcome, and with it the design note.  No mark changes, so this works on
+a finding in every state, and it needs no point on the finding.  Open
+buffers of FILE are refreshed.  Signal a `user-error' when FILE has no
+such finding."
+  (let ((outcome (string-trim outcome))
+        (note (and note (not (string-blank-p note)) (string-trim note))))
+    (unless (walkthrough--finding-by-id (walkthrough--read file) id)
+      (user-error "No finding %s in %s" id file))
+    (walkthrough--update-finding
+     file id
+     (lambda (finding)
+       (cond ((string-empty-p outcome)
+              (walkthrough--put (walkthrough--put finding 'outcome nil)
+                                'design_note nil))
+             (note
+              (walkthrough--put (walkthrough--put finding 'outcome outcome)
+                                'design_note note))
+             (t (walkthrough--put finding 'outcome outcome)))))
+    (walkthrough--refresh-file-buffers file)))
+
+(defun walkthrough-finding-thread (file id)
+  "Return the thread of finding ID of walkthrough FILE, or nil.
+That is the id of the agent conversation the finding is discussed in, as
+`walkthrough-set-thread' recorded it."
+  (alist-get 'thread (walkthrough--finding-by-id (walkthrough--read file) id)))
+
+(defun walkthrough-set-thread (file id thread)
+  "Record THREAD as the thread of finding ID of walkthrough FILE.
+THREAD is the id of the agent conversation the finding is discussed in,
+a string; nil removes it.  Nothing else about the finding changes, and
+no point on the finding is needed.  The id is kept in FILE, so it
+outlives this Emacs session.  Open buffers of FILE are refreshed.
+Signal a `user-error' when FILE has no such finding."
+  (unless (walkthrough--finding-by-id (walkthrough--read file) id)
+    (user-error "No finding %s in %s" id file))
+  (walkthrough--update-finding
+   file id (lambda (finding) (walkthrough--put finding 'thread thread)))
+  (walkthrough--refresh-file-buffers file))
+
+(defun walkthrough-read-outcome ()
+  "Read an outcome for the finding at point, prefilled with its outcome.
+Return the finding's id and the outcome, as a list."
+  (let ((id (walkthrough--finding-for-command)))
+    (list id (read-string "Outcome (empty removes it): "
+                          (alist-get 'outcome (walkthrough--finding-by-id
+                                               (walkthrough--read walkthrough--file)
+                                               id))))))
+
+(defun walkthrough-edit-outcome (id outcome)
+  "Set the outcome of finding ID to OUTCOME, by default the finding at point.
+Interactively, read the outcome with the one the finding has as the
+initial text.  An empty OUTCOME removes the outcome and its design note.
+The finding's mark stays as it is (see `walkthrough-set-outcome')."
+  (interactive (walkthrough-read-outcome))
+  (walkthrough-set-outcome walkthrough--file id outcome))
 
 (keymap-set walkthrough-finding-map "a" #'walkthrough-accept)
 (keymap-set walkthrough-finding-map "x" #'walkthrough-dismiss)
 (keymap-set walkthrough-finding-map "u" #'walkthrough-unmark)
+(keymap-set walkthrough-finding-map "e" #'walkthrough-edit-outcome)
+
+;;; Marking plan steps
+
+(defun walkthrough-plan-buffer-p ()
+  "Return non-nil when the current buffer shows a plan."
+  (and (derived-mode-p 'walkthrough-mode)
+       (walkthrough--plan-p walkthrough--data)
+       t))
+
+(defun walkthrough--mark-plan-steps (state &optional every)
+  "Set the state of the plan step at point to STATE (nil for unmarked).
+With EVERY, set it on every step that has no mark instead.  The file is
+read again first, so a mark made elsewhere since this buffer last read
+it is kept.  A plan that was sent takes no mark."
+  (unless (walkthrough-plan-buffer-p)
+    (user-error "Not in a plan"))
+  (let ((index (or every
+                   (walkthrough--step-at-point)
+                   (user-error "No plan step at point")))
+        (data (walkthrough--read walkthrough--file)))
+    (when (walkthrough--plan-sent-p data)
+      (user-error "This plan was already sent"))
+    (walkthrough--write
+     (walkthrough--map-steps
+      data
+      (lambda (step i)
+        (if (if every (null (alist-get 'state step)) (= i index))
+            (walkthrough--put step 'state state)
+          step)))
+     walkthrough--file)
+    (walkthrough--refresh-file-buffers walkthrough--file)))
+
+(defun walkthrough-plan-approve ()
+  "Approve the plan step at point: the plan's \"go\" hands it off."
+  (interactive)
+  (walkthrough--mark-plan-steps "approved"))
+
+(defun walkthrough-plan-drop ()
+  "Drop the plan step at point: it is not handed off."
+  (interactive)
+  (walkthrough--mark-plan-steps "dropped"))
+
+(defun walkthrough-plan-unmark ()
+  "Remove the mark from the plan step at point."
+  (interactive)
+  (walkthrough--mark-plan-steps nil))
+
+(defun walkthrough-plan-approve-all ()
+  "Approve every step of the plan that has no mark.
+Steps that were dropped stay dropped."
+  (interactive)
+  (walkthrough--mark-plan-steps "approved" t))
+
+(keymap-set walkthrough-plan-step-map "a" #'walkthrough-plan-approve)
+(keymap-set walkthrough-plan-step-map "x" #'walkthrough-plan-drop)
+(keymap-set walkthrough-plan-step-map "u" #'walkthrough-plan-unmark)
+(keymap-set walkthrough-plan-step-map "A" #'walkthrough-plan-approve-all)
 
 ;;; Patch excerpts
 
@@ -1801,16 +2736,25 @@ audit's code at that commit, and is labelled so."
       (format "code at %s" head)
     (format "diff of %s..%s" base head)))
 
+(defun walkthrough--plan-label (data)
+  "Return the label of plan DATA: \"plan at\" and its abbreviated commit.
+Review comments on the plan's steps carry it, so they are told from
+comments on a tour or audit of the same commit."
+  (format "plan at %s" (magit-rev-abbrev (alist-get 'head data))))
+
 (defun walkthrough-diff-label ()
   "Return the label of the current buffer's committed range, or nil.
 The range is named by its commit ids, not by how it was spelled, so a
 walkthrough and `magit-diff' of `main..topic' agree when they show the
-same commits."
-  (when-let* ((range (or magit-buffer-diff-range-oids
-                         (and magit-buffer-diff-range
-                              (ignore-errors (magit-hash-range magit-buffer-diff-range))))))
-    (when (string-match "\\`\\([^.]+\\)\\.\\.\\([^.]+\\)\\'" range)
-      (walkthrough--range-label (match-string 1 range) (match-string 2 range)))))
+same commits.  A plan shows no range; its label is that of
+`walkthrough--plan-label'."
+  (if (walkthrough-plan-buffer-p)
+      (walkthrough--plan-label walkthrough--data)
+    (when-let* ((range (or magit-buffer-diff-range-oids
+                           (and magit-buffer-diff-range
+                                (ignore-errors (magit-hash-range magit-buffer-diff-range))))))
+      (when (string-match "\\`\\([^.]+\\)\\.\\.\\([^.]+\\)\\'" range)
+        (walkthrough--range-label (match-string 1 range) (match-string 2 range))))))
 
 (defun walkthrough--hand-off-item (data file finding diff)
   "Return FINDING of DATA (installed in FILE) as a hand-off item.
@@ -1846,6 +2790,9 @@ patch excerpt is cut."
                         (when-let* ((failure (alist-get 'failure_scenario finding)))
                           (concat "\n\nFailure scenario: " failure)))
           :reply (alist-get 'reply finding)
+          :outcome (alist-get 'outcome finding)
+          :design-note (alist-get 'design_note finding)
+          :thread (alist-get 'thread finding)
           :follow-up (and (alist-get 'follow_up finding) t)
           :sent (equal (alist-get 'state finding) "sent"))))
 
@@ -1862,22 +2809,23 @@ whatever the finding's state, and whether or not FILE is installed."
           (ignore-errors
             (walkthrough--parse-diff (alist-get 'base data) (alist-get 'head data) '("-U3")))))))
 
-(defun walkthrough-accepted-findings (repo &optional include-sent)
-  "Return the accepted findings of REPO's walkthroughs as hand-off items.
-Each is a plist shaped like a review comment (:repo :file :new :old
-:where :patch :text :sent) plus :kind `finding', :id, :severity, :title,
-:reply, :follow-up (handed off before, accepted again by a reply) and
-:walkthrough, the file it came from.  :patch is the anchored lines'
-excerpt (`walkthrough-patch-excerpt').  Sent findings are included
-only when INCLUDE-SENT.  Oldest walkthrough first."
+(defun walkthrough--installed-oldest-first ()
+  "Return the repository's installed walkthrough files, oldest first."
+  (sort (walkthrough--installed)
+        (lambda (a b) (time-less-p (file-attribute-modification-time (file-attributes a))
+                                   (file-attribute-modification-time (file-attributes b))))))
+
+(defun walkthrough--hand-off-items (repo predicate)
+  "Return the findings of REPO's walkthroughs that satisfy PREDICATE.
+PREDICATE is called with each finding as its file stores it.  The
+findings come as hand-off items (`walkthrough--hand-off-item'), oldest
+walkthrough first."
   (let ((default-directory (file-name-as-directory repo)))
     (mapcan
      (lambda (file)
        (let* ((data (walkthrough--read file))
               (wanted (seq-filter
-                       (lambda (finding)
-                         (member (alist-get 'state finding)
-                                 (if include-sent '("accepted" "sent") '("accepted"))))
+                       predicate
                        (seq-mapcat (lambda (step) (append (alist-get 'findings step) nil))
                                    (alist-get 'steps data))))
               (diff (and wanted (not (walkthrough--code-p data))
@@ -1887,14 +2835,98 @@ only when INCLUDE-SENT.  Oldest walkthrough first."
          (mapcar (lambda (finding)
                    (walkthrough--hand-off-item data file finding diff))
                  wanted)))
-     (sort (walkthrough--installed)
-           (lambda (a b) (time-less-p (file-attribute-modification-time (file-attributes a))
-                                      (file-attribute-modification-time (file-attributes b))))))))
+     (walkthrough--installed-oldest-first))))
+
+(defun walkthrough-accepted-findings (repo &optional include-sent)
+  "Return the accepted findings of REPO's walkthroughs as hand-off items.
+Each is a plist shaped like a review comment (:repo :file :new :old
+:where :patch :text :sent) plus :kind `finding', :id, :severity, :title,
+:reply, :outcome and :design-note (what a discussion about it agreed and
+the id of its design note), :thread (the id of the thread it is
+discussed in), :follow-up (handed off before and accepted
+again) and :walkthrough, the file it came from.  :patch is the anchored lines'
+excerpt (`walkthrough-patch-excerpt').  Sent findings are included
+only when INCLUDE-SENT.  Oldest walkthrough first."
+  (walkthrough--hand-off-items
+   repo
+   (lambda (finding)
+     (member (alist-get 'state finding)
+             (if include-sent '("accepted" "sent") '("accepted"))))))
+
+(defun walkthrough-discussed-findings (repo)
+  "Return the discussed, unmarked findings of REPO's walkthroughs.
+Those are the findings the user neither accepted nor dismissed, and
+that were not handed off, but that have a `thread' or an `outcome': they
+were talked about and then left undecided.  They come as hand-off items
+shaped like `walkthrough-accepted-findings' returns them, each with
+:discussed t, oldest walkthrough first."
+  (mapcar (lambda (item) (append item (list :discussed t)))
+          (walkthrough--hand-off-items
+           repo
+           (lambda (finding)
+             (and (null (alist-get 'state finding))
+                  (or (alist-get 'thread finding)
+                      (alist-get 'outcome finding)))))))
+
+(defun walkthrough--unsent-plans (repo)
+  "Return REPO's plans that were not sent, each (FILE . DATA), oldest first."
+  (let ((default-directory (file-name-as-directory repo)))
+    (seq-filter (lambda (plan)
+                  (and (walkthrough--plan-p (cdr plan))
+                       (not (walkthrough--plan-sent-p (cdr plan)))))
+                (mapcar (lambda (file) (cons file (walkthrough--read file)))
+                        (walkthrough--installed-oldest-first)))))
+
+(defun walkthrough-plan-approved-steps (repo)
+  "Return the approved steps of REPO's unsent plan as hand-off items.
+Each is a plist with :kind `plan-step', :repo, :walkthrough (the plan's
+file), :id (the step's number from 1), :title, :text (its explanation),
+:items (the keys of the review items it answers), :touches (the paths it
+will change), :where (the plan's label, which review comments on its
+steps carry too), :commit (the commit the plan was written at) and
+:sent nil.  They come in the plan's order.  `walkthrough-mark-sent' on
+them marks the plan sent, after which it has no steps to hand off."
+  (let ((default-directory (file-name-as-directory repo)))
+    (mapcan
+     (pcase-lambda (`(,file . ,data))
+       (let ((label (walkthrough--plan-label data)))
+         (delq nil
+               (seq-map-indexed
+                (lambda (step index)
+                  (and (equal (alist-get 'state step) "approved")
+                       (list :kind 'plan-step
+                             :repo (alist-get 'repo data)
+                             :walkthrough file
+                             :id (1+ index)
+                             :title (alist-get 'title step)
+                             :text (string-trim-right (alist-get 'explanation step))
+                             :items (append (alist-get 'items step) nil)
+                             :touches (append (alist-get 'touches step) nil)
+                             :where label
+                             :commit (alist-get 'head data)
+                             :sent nil)))
+                (alist-get 'steps data)))))
+     (walkthrough--unsent-plans repo))))
+
+(defun walkthrough-plan-step-comments (repo)
+  "Return the pending review comments on the steps of REPO's unsent plan.
+They are what `walkthrough-comments-function' returns for the plan's
+label, without the ones already sent.  Without that function there are
+none."
+  (when walkthrough-comments-function
+    (let ((default-directory (file-name-as-directory repo)))
+      (seq-remove
+       (lambda (comment) (plist-get comment :sent))
+       (seq-mapcat (lambda (label) (funcall walkthrough-comments-function label))
+                   (delete-dups
+                    (mapcar (lambda (plan) (walkthrough--plan-label (cdr plan)))
+                            (walkthrough--unsent-plans repo))))))))
 
 (defun walkthrough-mark-sent (items)
   "Mark the findings of hand-off ITEMS sent, in their files.
-That ends a follow-up.  Items that are not findings are ignored.  Open
-walkthrough buffers are refreshed."
+That ends a follow-up.  A plan one of whose steps is among ITEMS is
+marked sent as a whole; its steps keep their marks.  Other items are
+ignored.  Open walkthrough buffers are refreshed."
   (let ((by-file (seq-group-by (lambda (item) (plist-get item :walkthrough))
                                (seq-filter (lambda (item) (eq (plist-get item :kind) 'finding))
                                            items))))
@@ -1909,6 +2941,13 @@ walkthrough buffers are refreshed."
                                   'follow_up nil)
               finding)))
          file))
+      (walkthrough--refresh-file-buffers file))
+    (dolist (file (delete-dups
+                   (delq nil (mapcar (lambda (item)
+                                       (and (eq (plist-get item :kind) 'plan-step)
+                                            (plist-get item :walkthrough)))
+                                     items))))
+      (walkthrough--write (walkthrough--put (walkthrough--read file) 'state "sent") file)
       (walkthrough--refresh-file-buffers file))))
 
 ;;; Finding walkthroughs
@@ -1996,6 +3035,18 @@ With prefix argument PICK, choose among its tours, one per area."
 With prefix argument PICK, choose among its audits, one per area."
   (interactive "P")
   (walkthrough--open-code "audit" pick))
+
+(defun walkthrough-open-plan ()
+  "Open the plan of the current branch and return its buffer.
+The agent writes a plan in answer to a review hand-off, so there is
+nothing to ask for here: without a plan, signal a `user-error'."
+  (interactive)
+  (let* ((branch (or (magit-get-current-branch)
+                     (user-error "No branch is checked out")))
+         (file (walkthrough--file-for-plan branch)))
+    (unless (file-exists-p file)
+      (user-error "No plan for %s yet" branch))
+    (walkthrough-open file)))
 
 (defun walkthrough-request (&optional base)
   "Ask the coding agent for a walkthrough of the current branch.

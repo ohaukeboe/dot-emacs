@@ -73,6 +73,47 @@ Write each explanation in Markdown, usually 50–150 words. Cover what the step
 does and why, the design choices and trade-offs, and how it connects to other
 steps ("step 3 calls this").
 
+**Design step**: when the walkthrough has four or more other steps, it must
+open with a design step: `{"kind": "design", "title": "Design", "files": [],
+"explanation": …}`. With fewer steps it is allowed, not required. It is the
+first step, owns no files and is not counted in "Step N/M". Its explanation
+is:
+
+1. one flow diagram of the parts and data the change touches;
+2. a "**Decisions**" list, each item written as
+   "**<decision>.** <why>. Rejected: <alternatives>."
+
+Don't write a reading guide in it: the steps are already in reading order.
+
+**Diagrams**: besides the design step's, add a diagram to any step that
+explains a flow or three or more interacting parts. A diagram is a fenced
+block inside the explanation, in one of two forms:
+
+- A fenced `text` block, only for a very simple flow such as a straight line
+  of a few boxes. Its lines may be **at most 90 columns** wide: the view wraps
+  long lines, which scrambles a wider diagram.
+- A fenced `mermaid` block (`flowchart`, or `sequenceDiagram` for a sequence)
+  as soon as there is branching, crossing edges, more than about five nodes or
+  a sequence. Emacs renders it as an image, and the user comments on it as a
+  whole. It has no width limit. A block that does not render is rejected with
+  Mermaid's error. Keep labels plain text: HTML in a label is not rendered.
+
+````markdown
+```text
+parse ──▶ validate ──▶ install
+```
+
+```mermaid
+flowchart LR
+  D[draft] --> V{valid?}
+  V -->|yes| I[install] --> O[open]
+  V -->|no| E[errors back to the agent]
+```
+````
+
+Arrows show the direction of use or data flow. Label boxes with real paths or
+names from the code.
+
 ## 4. Attach the findings
 
 For each finding the review reported:
@@ -110,6 +151,12 @@ Write the draft to `$TMPDIR/walkthrough-<branch with / replaced by ->.json`:
   "head": "<head sha>",
   "steps": [
     {
+      "kind": "design",
+      "title": "Design",
+      "explanation": "```mermaid\nflowchart LR\n  A[part] --> B[part]\n```\n\n**Decisions**\n\n- **<decision>.** <why>. Rejected: <alternatives>.\n",
+      "files": []
+    },
+    {
       "title": "The concept",
       "explanation": "Markdown.",
       "files": ["path/whole.el", {"file": "path/split.el", "ranges": [[10, 40]]}],
@@ -129,16 +176,26 @@ Write the draft to `$TMPDIR/walkthrough-<branch with / replaced by ->.json`:
 }
 ```
 
-`findings` may be `[]`. `end_line` and `side` are optional. Don't add `id`,
-`state` or `repo`; Emacs sets them.
+`findings` may be `[]`. `end_line` and `side` are optional. Leave the design
+step out when there are fewer than four other steps and it adds nothing. Don't
+add `id`, `state` or `repo`; Emacs sets them.
 
 Then call the `open_walkthrough` MCP tool with `path` set to the draft's
 absolute path.
 
 - `Opened <file>` means it is installed and on screen.
-- Otherwise the result is one error per line, such as
-  `hunk a.el @@ -7,7 +7,7 @@: owned by no step`. Fix the draft and call the
-  tool again. Nothing was installed, and the previous walkthrough is untouched.
+- Otherwise the result is one error per line. Fix the draft and call the tool
+  again. Nothing was installed, and the previous walkthrough is untouched.
+  Examples:
+
+  ```text
+  hunk a.el @@ -7,7 +7,7 @@: owned by no step
+  steps: a walkthrough of 4 or more steps needs a design step first
+  steps[2].kind: a design step must be the first step
+  steps[0].files: a design step owns no files
+  steps[0].explanation: a design step needs a diagram (a fenced block)
+  steps[1].explanation: mermaid diagram does not render: Parse error on line 3
+  ```
 
 If the tool doesn't exist, Emacs is not connected. Say so and give the draft's
 path.
@@ -152,6 +209,7 @@ Report in a few lines:
 - that the walkthrough is open in Emacs;
 - any uncommitted changes you left out.
 
-Mention that in the buffer `a`/`x`/`u` accept, dismiss or unmark a finding,
-and that `@ s` sends the accepted ones back to you. Don't fix anything until
-the user hands findings back.
+Mention that in the buffer `@ d` asks you about a finding in a thread
+without marking it, `a`/`x`/`u` accept, dismiss or unmark a finding, and
+`@ s` opens the hand-off buffer, which lists the accepted ones before they
+are sent back to you. Don't fix anything until the user hands findings back.

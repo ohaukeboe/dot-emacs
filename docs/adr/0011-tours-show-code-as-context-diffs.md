@@ -26,6 +26,7 @@ could not cut down to 40 lines.
   the agent reads it as being about code, not a change.
 - Diagrams are fenced text blocks of a step's explanation, at most 90 columns
   wide. The buffer wraps long lines, and a wider diagram would be scrambled;
-  validation rejects it so the agent redraws it.
+  validation rejects it so the agent redraws it. Amended by ADR 0012: a
+  diagram may also be a rendered Mermaid block.
 - Validation checks lines against the commit (they exist, an excerpt spans at
   most 80 lines) instead of hunk coverage.
