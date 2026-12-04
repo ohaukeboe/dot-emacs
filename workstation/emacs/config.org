@@ -402,6 +402,16 @@ And to add them to corfu:
 
 #+end_src
 
+And to treemacs (pulled in by =lsp-treemacs= and =dap-mode=):
+
+#+begin_src elisp
+  (use-package treemacs-nerd-icons
+    :ensure t
+    :after treemacs
+    :config
+    (treemacs-load-theme "nerd-icons"))
+#+end_src
+
 ** Doom modeline
 
 #+begin_src elisp
