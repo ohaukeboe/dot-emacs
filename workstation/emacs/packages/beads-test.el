@@ -315,6 +315,26 @@ rotated, with sections whose end preceded their start."
         (should (string-search "Issues (9)" text))
         (should (string-search "…and 6 more" text))))))
 
+(ert-deftest beads-test-claimed-issues-outlive-the-issue-limit ()
+  "What somebody is working on is listed however far down the tree it sits."
+  (beads-test--with-status
+    (let ((beads-issue-limit 2))
+      (beads-test--set-issues
+       (list (beads-test--issue "t-claimed" 2 "Being worked on" "Test"
+                                :dependencies 1))
+       (cl-loop for n from 1 to 3
+                collect (beads-test--issue (format "r-%d" n) 1
+                                           (format "Ready issue %d" n))))
+      (beads-test--set-relations '(("t-claimed" "r-3")) nil)
+      (magit-refresh-buffer)
+      (let ((text (buffer-substring-no-properties (point-min) (point-max))))
+        (should (string-match-p "^  ○ r-2 " text))
+        ;; Its blocker is past the cut; the claimed issue under it is not.
+        (should-not (string-match-p "^  ○ r-3 " text))
+        (should (string-match-p "● t-claimed +P2  Being worked on$" text))
+        (should (string-search "…and 1 more" text)))
+      (should (equal (beads-test--section-problems) nil)))))
+
 (ert-deftest beads-test-refresh-in-an-unselected-window ()
   "A refresh of a displayed but unselected window keeps the tree consistent.
 This is dot-emacs-l3y itself.  `window-max-chars-per-line\' is implemented

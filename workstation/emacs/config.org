@@ -1583,7 +1583,9 @@ issue as a tree: an issue sits under the first open issue it waits on, or
 else under its parent, so a chain of blockers and the tasks of an epic read
 as shape rather than as ids to match up.  A glyph before the id gives the
 state -- =●= in progress, =○= ready, =⊘= blocked, =◌= deferred -- and the
-tree is capped at =beads-issue-limit= rows.  =Memories= lists the notes
+tree is capped at =beads-issue-limit= rows, which a claimed issue neither
+counts against nor is cut by -- an issue an agent is working on is exactly
+what should be visible.  =Memories= lists the notes
 stored with =bd remember= by key.  =TAB= unfolds an issue's description or
 a memory's text in place, =RET= opens the full =bd show= output.  Which
 issues are ready and which are blocked by what come from =bd= itself,

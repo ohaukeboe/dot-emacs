@@ -45,7 +45,8 @@
 
 (defcustom beads-issue-limit 40
   "Number of rows of the issue tree to list before summarizing the rest.
-The heading always reports the full count; only the listing is capped.
+The heading always reports the full count; only the listing is capped,
+and a claimed issue is listed whatever the cap.
 Activating the summary line lifts the cap for that buffer."
   :type 'natnum
   :group 'beads)
@@ -638,11 +639,17 @@ child inside a folded parent would be hidden with its description."
 (defun beads--insert-tree (rows limit)
   "Insert ROWS, the tree of the open issues, as the `Issues\=' subsection.
 List at most LIMIT rows, or all of them when LIMIT is nil, and summarize
-the issues left out on a line of its own.  Insert nothing when ROWS is
-empty: an empty heading is permanent furniture for a passing fact."
+the issues left out on a line of its own.  A claimed issue is listed
+whatever the limit and does not count against it: an issue an agent is
+working on is exactly what should be visible.  Insert nothing when ROWS
+is empty: an empty heading is permanent furniture for a passing fact."
   (when rows
     (let* ((issue-row-p (lambda (row) (plist-get row :issue)))
-           (shown (if (and limit (> (length rows) limit)) (take limit rows) rows))
+           (room (or limit (length rows)))
+           (shown (seq-filter (lambda (row)
+                                (or (eq (plist-get row :state) 'in-progress)
+                                    (>= (setq room (1- room)) 0)))
+                              rows))
            (hidden (- (seq-count issue-row-p rows) (seq-count issue-row-p shown)))
            (column (+ 2 (apply #'max
                                (mapcar (lambda (row)
