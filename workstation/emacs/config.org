@@ -880,6 +880,32 @@ Consult is a package that provides a set of commands for searching and navigatin
       (add-to-list 'project-switch-commands '(my/magit-project-status "Magit") t)))
 #+end_src
 
+New worktrees go in =.worktrees/= at the top of the main checkout, named after
+the branch. Inside the project they stay next to the code they belong to, and
+one gitignore entry (=programs.git.ignores= in =home.nix=) keeps them out of
+every repository's status. A worktree made from inside another worktree still
+lands in the main checkout's =.worktrees/=, never nested in the worktree.
+
+#+begin_src elisp
+  (use-package magit
+    :defer t
+    :custom
+    (magit-read-worktree-directory-function #'my/magit-read-worktree-directory)
+    :preface
+    (defun my/magit-read-worktree-directory (prompt commit)
+      "Read a worktree directory under the main checkout's `.worktrees/'.
+  PROMPT is passed on as-is.  The initial input is COMMIT with slashes
+  replaced by dashes, or nothing when COMMIT is nil."
+      (let ((main (car (car (magit-list-worktrees)))))
+        (read-directory-name
+         prompt
+         (file-name-as-directory
+          (expand-file-name ".worktrees"
+                            (concat (file-remote-p default-directory) main)))
+         nil nil
+         (and commit (string-replace "/" "-" commit))))))
+#+end_src
+
 Magit only refreshes its buffers after Emacs itself changes something, so edits
 made outside Emacs (e.g. by an LLM agent) are not shown until =g= is pressed.
 This mode polls visible status and diff buffers and refreshes them when the

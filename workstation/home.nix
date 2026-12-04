@@ -727,6 +727,10 @@ in
     enable = true;
     signing.format = null; # openpgp
 
+    # Linked worktrees live in .worktrees/ at the top of the main checkout
+    # (magit-read-worktree-directory-function in config.org).
+    ignores = [ "/.worktrees/" ];
+
     settings = {
       user = {
         name = "Oskar Haukebøe";
