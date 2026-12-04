@@ -32,8 +32,9 @@ never runs `/clear`: the user does. The SessionStart hook then runs
 the note. The skill carries `disable-model-invocation: true` and is installed
 for Claude Code only (`skills-claude-only/`), because opencode and
 `~/.agents/skills` readers may not honour that key. The status line shows the
-context size, yellow above 200K and bold red above 400K, and
-`autoCompactWindow` summarizes at 400K as the backstop.
+context size, yellow above 200K and bold red above 400K. Claude Code's own
+default decides when it summarizes; `agents.context.autoCompactTokens` sets
+`autoCompactWindow` only when a machine needs a different point.
 
 **Per-repository servers are default-off skills-dir plugins.**
 `agents.mcp.optIn.servers` lists the servers that Claude Code loads only on

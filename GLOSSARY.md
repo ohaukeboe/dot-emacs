@@ -348,7 +348,8 @@ _Avoid_: threshold, limit
 
 **Summarization point**:
 The context size at which the agent automatically summarizes its
-conversation: 400K, set by `agents.context.autoCompactTokens`.
+conversation: Claude Code's default, unless `agents.context.autoCompactTokens`
+sets one.
 _Avoid_: compaction limit, auto-compact window
 
 **Handoff note**:

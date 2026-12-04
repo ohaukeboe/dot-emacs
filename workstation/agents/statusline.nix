@@ -39,11 +39,12 @@ in
       description = "Context size above which the status line turns bold red.";
     };
     autoCompactTokens = lib.mkOption {
-      type = lib.types.ints.between 100000 1000000;
-      default = 400000;
+      type = lib.types.nullOr (lib.types.ints.between 100000 1000000);
+      default = null;
       description = ''
         Context size at which Claude Code summarizes the conversation, or the
-        model's window if that is smaller.
+        model's window if that is smaller. `null` leaves Claude Code's own
+        default.
       '';
     };
   };
@@ -61,7 +62,7 @@ in
           '';
         }
         {
-          assertion = cfg.autoCompactTokens >= cfg.strongTokens;
+          assertion = cfg.autoCompactTokens == null || cfg.autoCompactTokens >= cfg.strongTokens;
           message = ''
             agents.context.autoCompactTokens (${toString cfg.autoCompactTokens}) is below
             strongTokens (${toString cfg.strongTokens}), so the context is summarized before
@@ -71,11 +72,14 @@ in
         }
       ];
 
+    }
+
+    (lib.mkIf (cfg.autoCompactTokens != null) {
       # A settings key, not CLAUDE_CODE_AUTO_COMPACT_WINDOW: the env var
       # outranks `/autocompact` and `--autocompact`, so per-session overrides
       # would stop working (FR-011).
       programs.claude-code.settings.autoCompactWindow = cfg.autoCompactTokens;
-    }
+    })
 
     (lib.mkIf cfg.statusLine.enable {
       programs.claude-code.settings.statusLine = {
