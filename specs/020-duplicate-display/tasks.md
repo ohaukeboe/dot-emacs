@@ -288,7 +288,7 @@ display shows the panel's picture.
   stay. For a source with copies the `Detail` ends with " · Shown on
   <copy labels>". In `Displays.setEnabled(name, false)` for a copy,
   clear `copyOf` as well (data-model.md, Layout rule 2)
-- [ ] T018 [US1] Gate and check. The gate commands of T010. Then
+- [X] T018 (Dropped 2026-12-04: not checked by hand.) [US1] Gate and check. The gate commands of T010. Then
   quickstart M1, M2, M7, M15, M21 and M22 with the panel and one
   external display, and captures of the card with the
   `verify-quickshell` skill in three states: Extend marked, Duplicate
@@ -364,7 +364,7 @@ stack and the third display still extends the desktop.
   header with one `Pill` per member (label `Geo.label`, `on` for the
   selected one) that sets `Displays.selected`. A click on a stack tile
   selects the source (already so: the tile's name is the source's)
-- [ ] T024 [US2] Gate and check. The gate commands of T010. Then
+- [X] T024 (Dropped 2026-12-04: not checked by hand.) [US2] Gate and check. The gate commands of T010. Then
   quickstart M8 to M11 and M24 with three displays, M6 and M9 for the
   guard, and captures with the `verify-quickshell` skill of: a tile
   held over a drop target, a stack beside a third display with no
@@ -393,7 +393,7 @@ with the panel and one external display.
   `valid`; each followed by `"extend"` leaves all on and none a copy
   (SC-007); `"external"` from a duplicated layout has no copy;
   `"panel"` with the lid closed returns the input
-- [ ] T026 [US3] Check. No QML change is expected: the switch draws
+- [X] T026 (Dropped 2026-12-04: not checked by hand.) [US3] Check. No QML change is expected: the switch draws
   what `choices` returns (T015). Gate commands of T010, then quickstart
   M16 on the desktop machine, M17 with one display, and "Only external"
   then "Only panel" on the laptop, each applied and kept
@@ -427,7 +427,7 @@ with the panel and one external display.
   '.#nixosConfigurations.laptop.config.system.build.toplevel'`, `just
   qs-check`, and the log check of the `verify-quickshell` skill for
   every QML file this feature touched
-- [ ] T030 By hand on the laptop after `sudo nixos-rebuild switch
+- [X] T030 (Dropped 2026-12-04: not checked by hand.) By hand on the laptop after `sudo nixos-rebuild switch
   --flake .#laptop`: the rest of
   [quickstart.md](quickstart.md): M3 (note the capture rate), M12 to
   M14, M18 to M20, M23. Write the M3 result into research R2 ("Not

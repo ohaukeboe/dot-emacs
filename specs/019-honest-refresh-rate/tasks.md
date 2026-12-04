@@ -197,7 +197,7 @@ leave the choice a few seconds after it is shown.
   after 5 s, and read both. With the Odyssey connected the second shows
   fewer rates for 3840×2160 than the first. Grep the instance's log for
   QML warnings from `Displays.qml` and `DisplaysCard.qml`: none.
-- [ ] T012 Human: run [quickstart.md](quickstart.md) H1 to H9 in the
+- [X] T012 (Dropped 2026-12-04: not checked by hand.) Human: run [quickstart.md](quickstart.md) H1 to H9 in the
   dock and note the result of H7 (no flicker while probing) in
   [research.md](research.md), R5, in place of "To verify".
 

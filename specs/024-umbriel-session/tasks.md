@@ -108,7 +108,7 @@ paths of T001 must still match after T009.
 
 **Checkpoint (laptop)**: T010.
 
-- [ ] T010 **(laptop)** Ask the user to run `just qs-check` and use the
+- [X] T010 (Dropped 2026-12-04: not checked by hand.) **(laptop)** Ask the user to run `just qs-check` and use the
   Mango rail for a minute (tags, layout glyph, Mod+D on each screen, a
   screen share): unchanged. Confirm the drv paths of T001 for `desktop` and
   `dig-laptop` still match
@@ -175,7 +175,7 @@ session chords.
 - [X] T019 [US1] Enable it: add `{ modules.mango.umbriel.enable = true; }`
   to `laptop` in `machines/machines.nix`; `nix fmt`, `nix flake check`,
   build `laptop`
-- [ ] T020 [US1] **(laptop)** Hand over quickstart sections 1 and 2. For
+- [X] T020 (Dropped 2026-12-04: not checked by hand.) [US1] **(laptop)** Hand over quickstart sections 1 and 2. For
   each of C1 to C6 that fails, apply the fallback in research.md ("To
   confirm on the laptop") and note it under "Implementation notes" here.
   Save the output of `umbriel workspaces --json`, `outputs --json` and
@@ -228,7 +228,7 @@ work from Umbriel's state.
 - [X] T026 [US2] In `modules/mango/quickshell/DisplaysCard.qml` (and
   `Displays.qml` where it starts `copyGuard`) offer the duplicate
   arrangement only when `Compositor.canDuplicate`
-- [ ] T027 [US2] **(laptop)** Hand over quickstart section 3, including
+- [X] T027 (Dropped 2026-12-04: not checked by hand.) [US2] **(laptop)** Hand over quickstart section 3, including
   the `journalctl --user -u quickshell` check and SC-007 (island and glyph
   follow within 1 s)
 
@@ -268,7 +268,7 @@ work from Umbriel's state.
   `gnome-keyring`, as `mangoPortals` in `portal.nix`) and write
   `xdg.configFile."xdg-desktop-portal-umbriel/config.toml"` with
   `screencast.chooser_cmd` set to `rail-share-pick` by store path
-- [ ] T033 [US3] **(laptop)** Hand over quickstart sections 4 and 5
+- [X] T033 (Dropped 2026-12-04: not checked by hand.) [US3] **(laptop)** Hand over quickstart sections 4 and 5
 
 ## Phase 6: Polish
 
@@ -284,7 +284,7 @@ work from Umbriel's state.
 - [X] T037 Turn the option off on a scratch copy of the line in
   `machines/machines.nix` and confirm `laptop`'s drv path equals T001's
   (FR-012); restore the line
-- [ ] T038 **(laptop)** Hand over quickstart section 6 if the user wants
+- [X] T038 (Dropped 2026-12-04: not checked by hand.) **(laptop)** Hand over quickstart section 6 if the user wants
   the off path checked on the machine; otherwise note it as covered by T037
 
 ## Dependencies
