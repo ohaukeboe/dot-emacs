@@ -1,0 +1,18 @@
+#+title: Medicine leftovers
+
+* Background
+Short note on what happens to a partly used unit. This paragraph is long enough to wrap at least once inside the olivetti column so wrapping can be checked.
+
+- I want the comment threads to be more like how it is in code artifacts. I want to use the same session and buffer, and this line wraps.
+- Short item.
+  - Nested item that is also long enough to wrap onto a second line in the column here.
+
+** TODO Check the rules                                               :hw:
+| Form       | Can a partly used unit be kept?                         | Source      |
+|------------+---------------------------------------------------------+-------------|
+| AMPULLE    | No. Engangsbruk (single use); discard the rest          | SI, SSHF    |
+| HETTEGLASS | Preserved: 28 days K. Unpreserved: 12 h RT or 24 h K    | SI, SSHF    |
+| KAPSEL     | Whole, original pack: original expiry date              | SI          |
+|            | Opened: no rule found; open just before the dose        | HB          |
+| TABLETT    | Same as capsule; split just before the dose             | SI, HB      |
+*** DONE Ask the pharmacy

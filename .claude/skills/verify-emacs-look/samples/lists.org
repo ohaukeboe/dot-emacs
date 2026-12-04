@@ -1,0 +1,7 @@
+#+title: List wrapping
+
+- Top-level item that is long enough to wrap onto a second line inside this narrow column for sure.
+  - Nested item that is also long enough to wrap onto a second line inside the narrow column.
+    - Third level item that also wraps onto another line inside the narrow column here.
+- Short.
+1. Numbered item long enough to wrap onto a second line inside the narrow column as well.
