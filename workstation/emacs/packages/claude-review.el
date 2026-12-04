@@ -106,6 +106,17 @@ once the fork has connected, which makes every new thread wait for the
 connection before its prompt is pasted."
   :type 'boolean)
 
+(defcustom claude-review-thread-dropped-flags
+  '("--dangerously-load-development-channels")
+  "Flags of `claude-code-ide-cli-extra-flags' that a thread is started without.
+Each is dropped together with the arguments after it up to the next flag.
+The development-channels flag makes the CLI ask for approval in a dialog
+before anything else; a prompt pasted into a thread would land in that
+dialog, which can pick its Exit item, and the thread's buffer is then
+killed.  A thread has no use for channels: their messages go to the main
+instance."
+  :type '(repeat string))
+
 (defvar claude-review-threads nil
   "The claude-code-ide instances started as review threads, newest first.")
 
@@ -265,7 +276,7 @@ thread's session."
          (slot (claude-code-ide-mcp-session-window-slot main))
          (before (claude-code-ide-mcp--sessions-for-project dir))
          (claude-code-ide-cli-extra-flags
-          (concat claude-code-ide-cli-extra-flags " " flags))
+          (concat (claude-review--thread-extra-flags) " " flags))
          (claude-code-ide-focus-on-open (not submit))
          (current-prefix-arg nil))
     (cl-letf (((symbol-function 'claude-code-ide--read-instance-name)
@@ -284,6 +295,25 @@ thread's session."
       (with-current-buffer (claude-code-ide-mcp-session-buffer session)
         (claude-review-thread-mode 1))
       session)))
+
+(defun claude-review--thread-extra-flags ()
+  "Return `claude-code-ide-cli-extra-flags' without the flags a thread drops.
+See `claude-review-thread-dropped-flags'.  The string is returned as it is
+when it has none of them."
+  (let ((words (split-string-shell-command
+                (or claude-code-ide-cli-extra-flags "")))
+        (kept nil)
+        (dropping nil))
+    (if (not (cl-some (lambda (flag) (member flag words))
+                      claude-review-thread-dropped-flags))
+        (or claude-code-ide-cli-extra-flags "")
+      (dolist (word words)
+        (cond
+         ((member word claude-review-thread-dropped-flags) (setq dropping t))
+         ((and dropping (not (string-prefix-p "-" word))))
+         (t (setq dropping nil)
+            (push word kept))))
+      (mapconcat #'shell-quote-argument (nreverse kept) " "))))
 
 (defun claude-review--remember (id session name)
   "Record that SESSION, named NAME, is the thread with conversation ID."

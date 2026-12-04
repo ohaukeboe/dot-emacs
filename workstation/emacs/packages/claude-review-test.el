@@ -303,6 +303,20 @@ after the prompt's first heading."
       ;; Nothing went to the main instance.
       (should (equal (claude-review-test--input claude-review-test--main) "")))))
 
+(ert-deftest claude-review-test-fork-drops-channels ()
+  "A thread is started without the development-channels flag and its arguments.
+The other extra flags are kept."
+  (claude-review-test--with-project
+    (let ((claude-code-ide-cli-extra-flags
+           "--mcp-config '/a b/mcp.json' --dangerously-load-development-channels server:x server:y --verbose"))
+      (claude-review-paste "## t\n\nWhy?" t 'new)
+      (let ((fork (cadr (claude-review-test--starts))))
+        (should (equal (claude-review-test--flag fork "--mcp-config") "/a b/mcp.json"))
+        (should (member "--verbose" fork))
+        (should-not (member "--dangerously-load-development-channels" fork))
+        (should-not (member "server:x" fork))
+        (should-not (member "server:y" fork))))))
+
 (ert-deftest claude-review-test-fork-pasted ()
   "A prompt that is only pasted waits for the fork and is pasted there."
   (claude-review-test--with-project

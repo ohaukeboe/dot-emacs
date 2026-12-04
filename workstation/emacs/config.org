@@ -5372,7 +5372,11 @@ and its id is read from its own session file once it has connected.  A
 submitted prompt goes in as the CLI's initial prompt; a pasted one, or one
 too long for a command-line argument, waits until the new instance is
 connected and its terminal is quiet, at most =claude-review-thread-timeout=
-seconds, and is pasted there (then submitted if it was to be).
+seconds, and is pasted there (then submitted if it was to be).  A thread
+starts without =--dangerously-load-development-channels= (see
+=claude-review-thread-dropped-flags=): that flag opens an approval dialog
+first, a pasted prompt would land in it and could pick Exit, and channel
+messages go to the main instance anyway.
 
 A thread takes the main instance's side-window slot, so there is one Claude
 window: the thread is shown in it in place of the main instance, on every
