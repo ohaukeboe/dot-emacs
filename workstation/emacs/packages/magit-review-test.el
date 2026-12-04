@@ -420,7 +420,8 @@ Sent items are left out unless INCLUDE-SENT; each sent one is marked
       (should (= 1 (length magit-review-test--sent))))))
 
 (ert-deftest magit-review-test-discard ()
-  "Discarding forgets pending comments after asking; a prefix forgets sent ones."
+  "Discarding forgets pending and sent comments after asking.
+A prefix keeps the sent ones."
   (magit-review-test--with-repo
     (with-current-buffer (magit-review-test--status)
       (magit-review-test--goto "^@@ -7,7 \\+7,7 @@")
@@ -431,15 +432,16 @@ Sent items are left out unless INCLUDE-SENT; each sent one is marked
         (cl-letf (((symbol-function 'y-or-n-p)
                    (lambda (prompt) (push prompt asked) nil)))
           (magit-review-discard))
-        (should (equal asked '("Discard 2 review comment(s)? ")))
+        (should (equal asked '("Discard 3 review comment(s)? ")))
         (should (equal (magit-review-test--texts) '("Pending one" "Pending two"))))
       (cl-letf (((symbol-function 'y-or-n-p) #'always))
-        (magit-review-discard)
+        (magit-review-discard t)
         (should (null (magit-review-test--texts)))
         (should (equal (magit-review-test--texts t) '("Sent (sent)")))
-        (magit-review-discard t)
+        (should-error (magit-review-discard t) :type 'user-error)
+        (magit-review-discard)
         (should (null (magit-review-test--texts t)))
-        (should-error (magit-review-discard t) :type 'user-error)))))
+        (should-error (magit-review-discard) :type 'user-error)))))
 
 (ert-deftest magit-review-test-no-agent ()
   "Without a send function the hand-off says so."
@@ -517,7 +519,7 @@ collapsed, and the text drawn there, with its faces."
       (magit-refresh-buffer)
       (should (= 4 (length (magit-review-test--drawn))))
       (cl-letf (((symbol-function 'y-or-n-p) #'always))
-        (magit-review-discard t))
+        (magit-review-discard))
       (should (null (magit-review-test--drawn))))))
 
 (defun magit-review-test--show (mode command &rest args)

@@ -1131,12 +1131,14 @@ With prefix argument INCLUDE-SENT, show sent ones too."
                     (user-error "No review comments"))))
     (magit-review--show-text "*magit-review*" (magit-review-format items))))
 
-(defun magit-review-discard (&optional all)
-  "Discard this repository's pending review comments.
-With prefix argument ALL, also forget the sent ones."
+(defun magit-review-discard (&optional keep-sent)
+  "Discard this repository's review comments, pending and sent.
+Sent comments are history once handed off, and would otherwise stay
+drawn in the Magit buffers.  With prefix argument KEEP-SENT, discard
+only the pending ones."
   (interactive "P")
   (let* ((repo (or (magit-toplevel) (user-error "Not in a Git repository")))
-         (doomed (magit-review--pending repo all)))
+         (doomed (magit-review--pending repo (not keep-sent))))
     (unless doomed
       (user-error "No review comments to discard"))
     (when (y-or-n-p (format "Discard %d review comment(s)? " (length doomed)))
@@ -1937,7 +1939,7 @@ The option keeps its value for the session once the menu is left;
     ("s" "Hand off (C-u: now)" magit-review-send)
     ("p" "Paste, don't submit" magit-review-paste)
     ("l" "List" magit-review-list)
-    ("k" "Discard" magit-review-discard)
+    ("k" "Discard (C-u: keep sent)" magit-review-discard)
     ("m" "Main instance" magit-review-show-main
      :if (lambda () magit-review-show-main-function))]
    ["Walkthrough"

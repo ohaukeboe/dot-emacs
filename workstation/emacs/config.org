@@ -1325,7 +1325,9 @@ the last of them, and any other below its heading.  Commits are matched by
 their full ids, so a stash comment stays on its stash as others are
 pushed, and a comment on a commit that is later amended or rebased is
 drawn nowhere but stays pending: =@ l= still lists it and the hand-off
-still sends it.
+still sends it.  =@ k= discards the comments after asking, sent ones too,
+so past hand-offs stop cluttering the buffers; =C-u @ k= keeps the sent
+ones.
 
 The loop lives in =magit-review.el= (=packages/=), with its ERT suite
 (=nix build .#test-magit-review -L=).  The package names no agent: the
@@ -1543,6 +1545,7 @@ Highlight TODO keywords
     ("M-s t p" . consult-todo-project)
     ("M-s t d" . consult-todo-dir))
 #+end_src
+
 ** Consult gh
 
 #+begin_src elisp
