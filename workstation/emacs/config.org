@@ -2417,7 +2417,7 @@ For editing =.tsx= files, we'll use =jtsx=.
 ** HTML
 
 #+begin_src elisp
-  (use-package mhtml-mode
+  (use-package mhtml-ts-mode
     :mode "\\.html\\'")
 #+end_src
 
@@ -2788,6 +2788,16 @@ CDLatex makes writing math a pleasure.
 #+begin_src elisp
   (use-package cdlatex
     :hook (LaTeX-mode . cdlatex-mode))
+#+end_src
+
+** Markdown
+
+#+begin_src elisp
+  (use-package markdown-mode
+    :mode "\\.md\\'"
+    :hook (markdown-mode . olivetti-mode)
+    :custom
+    (markdown-hide-markup t))
 #+end_src
 
 ** Dot
@@ -4156,16 +4166,6 @@ Export dispatcher using pandoc
   (use-package org-side-tree
     :ensure t
     :bind ("C-c t w" . org-side-tree))
-#+end_src
-
-** Markdown
-
-#+begin_src elisp
-  (use-package markdown-mode
-    :mode "\\.md\\'"
-    :hook (markdown-mode . olivetti-mode)
-    :custom
-    (markdown-hide-markup t))
 #+end_src
 
 ** Dired
