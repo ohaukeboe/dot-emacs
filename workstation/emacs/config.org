@@ -1692,7 +1692,12 @@ without asking, as long as the command is a plain =git commit -m=.
     :custom
     (diff-hl-flydiff-mode t)
     (diff-hl-flydiff-delay 0)
-    (diff-hl-update-async 'thread)
+    ;; Not `thread': a Lisp thread switch leaves the thread buffer's
+    ;; `display-line-numbers' loaded in the C variable, so redisplay
+    ;; flashes a line-number gutter in windows whose buffer has no local
+    ;; binding (ghostel, Magit, Org) until the next input.  `t' runs the
+    ;; diff process asynchronously on the main thread (Emacs 31+).
+    (diff-hl-update-async t)
 
     ;; (diff-hl-dired-extra-indicators nil))
     :init
