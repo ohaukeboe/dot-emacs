@@ -5481,6 +5481,44 @@ through executeCode."
     (setq claude-code-ide-mcp-tool-descriptions
           (claude-code-ide-mcp--build-tool-descriptions))
 
+    ;; Upstream quotes each argument with `shell-quote-argument' and, for
+    ;; ghostel, splits the line again with `split-string-shell-command'.
+    ;; That split breaks on a quoted newline ('\n'), and the
+    ;; --append-system-prompt value always has one once
+    ;; `claude-code-ide-system-prompt' is set: the program became the
+    ;; prompt's last line ("Searching for program").  Undo exactly the
+    ;; quoting upstream produces: backslash escapes, single-quoted runs
+    ;; and the double-quoted --mcp-config JSON, split on unquoted blanks.
+    (define-advice claude-code-ide--parse-command-string
+        (:override (command-string) my/shell-quote-aware)
+      (let ((args nil) (cur nil) (in-arg nil) (quoted nil)
+            (i 0) (n (length command-string)))
+        (while (< i n)
+          (let ((c (aref command-string i)))
+            (cond
+             ((eq quoted ?') (if (eq c ?') (setq quoted nil) (push c cur)))
+             ((eq quoted ?\")
+              (cond
+               ((eq c ?\") (setq quoted nil))
+               ((and (eq c ?\\) (< (1+ i) n)
+                     (memq (aref command-string (1+ i)) '(?$ ?` ?\" ?\\ ?\n)))
+                (setq i (1+ i))
+                (push (aref command-string i) cur))
+               (t (push c cur))))
+             ((memq c '(?' ?\")) (setq quoted c in-arg t))
+             ((and (eq c ?\\) (< (1+ i) n))
+              (setq i (1+ i) in-arg t)
+              (push (aref command-string i) cur))
+             ((memq c '(?\s ?\t ?\n))
+              (when in-arg
+                (push (apply #'string (nreverse cur)) args)
+                (setq cur nil in-arg nil)))
+             (t (push c cur) (setq in-arg t))))
+          (setq i (1+ i)))
+        (when in-arg (push (apply #'string (nreverse cur)) args))
+        (setq args (nreverse args))
+        (cons (car args) (cdr args))))
+
     ;; Upstream `claude-code-ide' always starts a new instance and prompts
     ;; for a name once the project has one.  These wrappers make the key
     ;; a toggle: hide the whole panel when any Claude window is visible,
