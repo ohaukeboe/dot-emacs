@@ -243,6 +243,14 @@ Welcome to my literate Emacs configuration. It is written in org-mode as I find 
   (push '(tool-bar-lines . 0) default-frame-alist)
   (push '(menu-bar-lines . 0) default-frame-alist)
   (push '(vertical-scroll-bars) default-frame-alist)
+  ;; The first frame is drawn before init.el loads the theme, so it would
+  ;; flash white until then.  Start graphical frames in the theme's colours
+  ;; (keep in sync with the default face in the Theme section).  Only for
+  ;; graphical frames: a tty frame keeps the terminal's own background.
+  (dolist (ws '(pgtk x))
+    (push `(,ws (background-color . "#171717")
+               (foreground-color . "#c5c8c6"))
+          window-system-default-frame-alist))
   ;; The tiling WM owns the frame size: keep font and UI changes from
   ;; resizing the frame, and fill the tile to the pixel.
   (setq frame-inhibit-implied-resize t
