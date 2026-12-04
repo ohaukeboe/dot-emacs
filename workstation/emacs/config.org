@@ -1303,17 +1303,9 @@ the area).
            (string-join (cdr result) "\n"))))))
 #+end_src
 
-Magit-todos for integrating TODO keywords with magit's overview screen
+Highlight TODO keywords
 
 #+begin_src elisp
-  (use-package magit-todos
-    :ensure t
-    :after magit
-    :custom
-    (magit-todos-filename-filter 'file-name-nondirectory)
-    :config
-    (magit-todos-mode 1))
-
   (use-package hl-todo
     :ensure t
     :config
