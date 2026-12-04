@@ -872,7 +872,15 @@ Consult is a package that provides a set of commands for searching and navigatin
     (magit-diff-highlight-indentation '(("" . tabs)))
     (magit-diff-highlight-trailing t)
     (magit-diff-refine-hunk 'all)
+    :hook
+    (magit-diff-visit-file . my/magit-reveal-org-point)
     :preface
+    (defun my/magit-reveal-org-point ()
+      "Unfold the Org headings that hide point after visiting a file from a diff.
+  Without this, `magit-diff-visit-worktree-file' (C-j) lands on a folded
+  heading instead of the changed line."
+      (when (derived-mode-p 'org-mode)
+        (org-fold-show-set-visibility 'lineage)))
     (defun my/magit-project-status ()
         "Run magit-status in the current project's root directory."
         (interactive)
