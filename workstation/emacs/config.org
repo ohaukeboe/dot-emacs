@@ -3394,6 +3394,25 @@ rather than files.  These modes usually use read-only buffers.
     ;; (org-table ((t (:inherit fixed-pitch)))))
 #+end_src
 
+*** Fold marked source blocks
+A source block with the header argument `:fold yes' or `:fold t' starts
+folded, so its results stay in view and the code is one `TAB' away.
+`#+STARTUP: hideblocks' folds every block in a file; this folds only the
+marked ones.  Org does not check header arguments it does not know, but
+`org-lint' warns about `:fold'.
+
+#+begin_src elisp
+  (defun my/org-fold-marked-src-blocks ()
+    "Fold the source blocks whose header arguments include `:fold yes' or `:fold t'."
+    (org-block-map
+     (lambda ()
+       (when (member (format "%s" (cdr (assq :fold (nth 2 (org-babel-get-src-block-info 'no-eval)))))
+                     '("yes" "t"))
+         (org-fold-hide-block-toggle t t)))))
+
+  (add-hook 'org-mode-hook #'my/org-fold-marked-src-blocks)
+#+end_src
+
 *** Org-appear
 Toggle the visibility of emphasis markers when the cursor is on the line.
 
