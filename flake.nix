@@ -382,6 +382,10 @@
           # file. A package for the same reason as test-beads.
           #   nix build .#test-ob-html -L
           test-ob-html = nixpkgsFor.${system}.callPackage ./tests/ob-html.nix { };
+          # The ERT suite of workstation/emacs/packages/design-doc.el; see the
+          # file. A package for the same reason as test-beads.
+          #   nix build .#test-design-doc -L
+          test-design-doc = nixpkgsFor.${system}.callPackage ./tests/design-doc.nix { };
           # The real-render tests of walkthrough.el's Mermaid diagrams, which
           # start Chromium through mermaid-cli; see the file. A package for the
           # same reason as test-beads.

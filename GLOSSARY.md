@@ -215,6 +215,47 @@ paragraph. The item keeps only its id, beside the outcome, and the hand-off
 names it so the agent reads it there.
 _Avoid_: ADR (a lasting decision under `docs/adr/`), spec, design doc
 
+**Design document**:
+One Org file, `docs/design/<slug>/design.org`, that the agent writes from a
+brief for a larger change or a new program and the user reads in Emacs: the
+goal, the parts and flows as diagrams, data shapes, the design decisions, and
+the proposed features. Marked `#+DESIGN_DOC: 1`. The file, not the
+conversation, is the record.
+_Avoid_: design note (an issue), plan (a review plan answers a hand-off),
+walkthrough (of changes already made), ADR (one lasting decision), `spec.md`
+(the specification of one feature)
+
+**Design decision**:
+A question of a design document with two or more workable approaches: its
+options, a comparison against named criteria and a recommendation. OPEN until
+the user chooses; then DECIDED, or MOOT when another decision removed the
+question. Sections that build on it say so with `ASSUMES`.
+_Avoid_: ADR (records a lasting decision of this repository), outcome (what a
+review discussion agreed)
+
+**Option**:
+One workable approach to a design decision, titled with a letter: what it is
+and what it means for the system. An option the user adds says so.
+
+**Remark**:
+The user's input to a design document: a `remark` block written into the file
+after the element it is about, to decide, reopen, add an option or ask. The
+agent removes it once acted on and records it in the change log.
+_Avoid_: review comment (on a diff or an explanation, kept by Magit), reply
+(the user's answer to a finding)
+
+**Display feature**:
+One thing a design document can show (a Mermaid diagram, an executed block, a
+table formula, a folded heading, ...), described once with a working example
+in the design-document skill's `features.org`.
+
+**Proposed feature**:
+A slice of a design document that can be specified and built on its own,
+listed in build order in its last section, `fN`. Handing one off starts a
+feature specification that links back to it.
+_Avoid_: feature (unqualified: a Spec Kit feature is the specification it
+leads to), display feature
+
 **LSP-enabled mode**:
 A major mode for which the user's Emacs config starts a language server,
 through lsp-mode or eglot, directly or through a parent mode. Agents start a

@@ -1525,7 +1525,36 @@ the area).
               (result (walkthrough-install (expand-file-name path))))
          (if (eq (car result) 'ok)
              (format "Opened %s" (cdr result))
-           (string-join (cdr result) "\n"))))))
+           (string-join (cdr result) "\n")))))
+
+    (claude-code-ide-make-tool
+     :name "open_design_doc"
+     :description "Check a design document (an Org file marked #+DESIGN_DOC: 1, written with the design-document skill) and, when it passes, render its diagrams in the user's Emacs, save it and show it. Returns \"Opened <path>: N diagrams, N open decisions, N remarks\"; \"Checked <path>: ...\" with the same counts when show is false; \"Not checked: <path> has unsaved changes in Emacs\" (ask the user to save, do not retry at once); or the errors, one per line as \"<place>: <problem>\" (fix the file and call again). It saves the file, so read it again before the next edit. It executes no code block other than mermaid, plantuml, dot and html: run design-doc-run <path> first for blocks marked :eval yes, table formulas and LaTeX."
+     :args '((:name "path"
+                    :type string
+                    :description "Absolute path of the design.org file, inside the project")
+             (:name "show"
+                    :type boolean
+                    :description "Display the document (default true); false only checks and renders"
+                    :optional t))
+     :function
+     (lambda (path &optional show)
+       (require 'design-doc)
+       (let* ((context (claude-code-ide-mcp-server-get-session-context))
+              (root (file-name-as-directory
+                     (expand-file-name (or (plist-get context :project-dir)
+                                           default-directory))))
+              (file (expand-file-name path root))
+              ;; Absent means true; JSON false arrives as :false.
+              (show (not (memq show '(:false :json-false)))))
+         (if (not (file-in-directory-p file root))
+             (format "Not checked: %s is outside the project %s" file root)
+           (pcase (design-doc-open file show)
+             (`(ok . ,summary)
+              (format "%s %s: %s" (if show "Opened" "Checked") file summary))
+             (`(unsaved . ,_)
+              (format "Not checked: %s has unsaved changes in Emacs" file))
+             (`(errors . ,lines) (string-join lines "\n"))))))))
 #+end_src
 
 Highlight TODO keywords
@@ -2801,6 +2830,9 @@ CDLatex makes writing math a pleasure.
 #+end_src
 
 ** Dot
+Graphviz =dot= blocks execute through Org's own =ob-dot=.  In a design document they get the theme's colours on the command line (see "Design documents").
+
+A change to how this is written or shown is mirrored in =workstation/agents/skills/design-document/features.org=, the one description agents write design documents from.
 
 #+begin_src elisp
   (use-package graphviz-dot-mode
@@ -2808,10 +2840,16 @@ CDLatex makes writing math a pleasure.
     :mode "\\.dot\\'"
     :custom
     (graphviz-dot-indent-width 4))
+
+  (with-eval-after-load 'org
+    (add-to-list 'org-babel-load-languages '(dot . t))
+    (require 'ob-dot))
 #+end_src
 
 ** PlantUML
 PlantUML is a markup language for generating UML diagrams
+
+A change to how this is written or shown is mirrored in =workstation/agents/skills/design-document/features.org=, the one description agents write design documents from.
 
 #+begin_src elisp
   (use-package plantuml-mode
@@ -2835,6 +2873,8 @@ PlantUML is a markup language for generating UML diagrams
 
 ** Mermaid
 Mermaid is a markup language for generating graphs. Pretty similar to PlantUML.
+
+A change to how this is written or shown is mirrored in =workstation/agents/skills/design-document/features.org=, the one description agents write design documents from.
 
 A =mermaid= block needs no =:file=: without one its diagram is an SVG image in
 =~/.cache/ob-mermaid/=, named after the source.  For SVG, =:width= and =:height=
@@ -3115,6 +3155,8 @@ wheel and pointer motion.  =C-g= or a click elsewhere gives the keys back.
 The page is aligned like images, by =org-image-align=, so here it is centred.
 =M-x ob-html-kill= ends all pages and their browser.
 
+A change to how this is written or shown is mirrored in =workstation/agents/skills/design-document/features.org=, the one description agents write design documents from.
+
 =ob-html.el= (=packages/=, ERT suite =nix build .#test-ob-html=) starts one
 headless Chromium for all blocks and reads its screencast over the DevTools
 protocol.  The frames are drawn into a canvas image, which Emacs 32 has and
@@ -3132,6 +3174,35 @@ this off; it is also skipped while =org-confirm-babel-evaluate= would ask.
     :demand t
     :config
     (add-to-list 'org-babel-load-languages '(html . t)))
+#+end_src
+
+** Design documents
+A /design document/ is one Org file, =docs/design/<slug>/design.org=, that Claude writes from a brief with the =design-document= skill and that is refined through remarks written into the file.  =#+DESIGN_DOC: 1= turns on =design-doc-mode=: the decision states OPEN, DECIDED and MOOT get their faces, =remark= blocks get a bar, PlantUML and Graphviz blocks get the theme's colours, and saving rewrites the decision index (a dynamic block) and the =AFFECTS= properties.
+
+Code in a document runs in one of two places.  Claude runs =design-doc-run <path>= in its sandbox: it executes the blocks marked =:eval yes=, in any Babel language, recalculates the tables, Lisp formulas included, and checks the LaTeX fragments with tectonic; it refuses to run outside the sandbox.  This Emacs, through the =open_design_doc= MCP tool below, only draws =mermaid=, =plantuml=, =dot= and =html= blocks, with a fixed set of header arguments, and reads the file with local variables off (=docs/adr/0013-design-document-code-runs-in-the-sandbox.md=). =C-c C-c= on a block, or recalculating a table, still runs it here with your access, as in any Org file.
+
+Keys, under =C-c C-d= (it shadows =org-deadline=, which a design document does not use):
+
+- =r= writes a remark after the element at point (after the drawer on a heading, after the region's end with a region),
+- =d= decides the decision at point: pick an option, the recommended one first, and a reason,
+- =s= saves and sends the remarks to the project's Claude,
+- =f= asks for a specification of the proposed feature at point,
+- =n= moves to the next open decision,
+- =R= renders every diagram anew, =c= runs the checks.
+
+What a document can show, and how each feature is written, is in =workstation/agents/skills/design-document/features.org=.  The package is =packages/design-doc.el= (ERT suite =nix build .#test-design-doc=); the command =design-doc-run= is built in =workstation/agents/design-doc.nix=.
+
+#+begin_src elisp
+  (use-package design-doc
+    :after org
+    :demand t
+    :hook (org-mode . design-doc-maybe-enable)
+    :custom
+    ;; No thread: the prompt goes to the project's main instance.
+    (design-doc-send-function
+     (lambda (prompt)
+       (require 'claude-review)
+       (claude-review-paste prompt t))))
 #+end_src
 
 ** biblatex
@@ -3659,6 +3730,8 @@ folded, so its results stay in view and the code is one `TAB' away.
 marked ones.  Org does not check header arguments it does not know, but
 `org-lint' warns about `:fold'.
 
+A change to how this is written or shown is mirrored in `workstation/agents/skills/design-document/features.org', the one description agents write design documents from.
+
 #+begin_src elisp
   (defun my/org-fold-marked-src-blocks ()
     "Fold the source blocks whose header arguments include `:fold yes' or `:fold t'."
@@ -3712,6 +3785,8 @@ keeps the name =dvisvgm=: Org picks the per-page SVG pipeline by that name, one 
   is off.
 - The old =:scale= adjustment for display DPI is gone: Org now sizes previews
   relative to the surrounding font, and =:scale= only sets the pixel density.
+
+A change to how this is written or shown is mirrored in =workstation/agents/skills/design-document/features.org=, the one description agents write design documents from.
 
 #+begin_src elisp
   (use-package org-latex-preview

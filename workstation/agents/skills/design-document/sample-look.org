@@ -1,0 +1,36 @@
+#+TITLE: Reading collector
+:SETTINGS:
+#+DESIGN_DOC: 1
+#+TODO: OPEN | DECIDED MOOT
+:END:
+
+* Decisions at a glance
+:PROPERTIES:
+:CUSTOM_ID: index
+:END:
+#+BEGIN: design-decisions
+Status: draft, 1 open of 3
+
+| id          | decision                   | state   | option | depends on |
+|-------------+----------------------------+---------+--------+------------|
+| [[#d1][D1]] | Where are readings stored? | OPEN    | B      |            |
+| [[#d2][D2]] | How are devices found?     | DECIDED | A      |            |
+| [[#d3][D3]] | Which push protocol?       | MOOT    |        | D2=B       |
+#+END:
+
+* Overview
+:PROPERTIES:
+:CUSTOM_ID: overview
+:ASSUMES: d1=B
+:END:
+Assumes [[#d1][D1]]: B.
+
+Devices post readings to the collector, which stores them.
+#+begin_remark
+Why not let the devices write to the store directly?
+#+end_remark
+
+* Decisions
+** OPEN D1 Where are readings stored?
+** DECIDED D2 How are devices found?
+** MOOT D3 Which push protocol?

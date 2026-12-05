@@ -1,0 +1,325 @@
+#+TITLE: Display features of a design document
+:SETTINGS:
+#+DESIGN_DOC: sample
+#+TODO: OPEN | DECIDED MOOT
+#+PROPERTY: header-args :eval no
+#+PROPERTY: header-args:mermaid :eval yes
+#+PROPERTY: header-args:plantuml :eval yes
+#+PROPERTY: header-args:dot :eval yes
+#+PROPERTY: header-args:html :eval yes
+:END:
+
+This file is the one description of what a design document can show and how each feature is written.  Agents read it before writing a design document; it is its own example, so every feature below renders when the file is opened in Emacs and =M-x design-doc-render= is run.  Change it together with the =config.org= section that implements the feature.
+
+Rules that hold for every feature:
+
+- A diagram block (=mermaid=, =plantuml=, =dot=) has a =#+name:= and =:file img/<name>.svg=, and may add only =:width= (at most 700), =:height=, =:exports=, =:results=, =:eval= and =:fold=; Mermaid also =:theme=.  No =:cmdline=, =:var=, =:dir=, no =#+HEADER:= line, no =header-args= property. The user's Emacs draws it in the theme's colours.
+- Any other block is code.  It runs only when it says =:eval yes=, and then only through =design-doc-run <path>= in the agent's sandbox, never in Emacs. Blocks that only show code stay unmarked.
+- A block longer than 40 lines has =:fold yes=.  A table row is at most 90 columns wide.
+
+* Mermaid flowchart
+:PROPERTIES:
+:CUSTOM_ID: mermaid-flowchart
+:END:
+For: the overview of a system and each main flow, with the existing parts marked as existing.  Written as a =mermaid= block.  Mark an existing part in its label, "(existing)": a dashed outline from =classDef= is not drawn by the SVG library of Emacs.  Limits: about 15 nodes before it is too small to read at the text width; split a larger one into an overview and one diagram per area.  Labels stay short; HTML labels are off.
+
+#+name: mermaid-flowchart
+#+begin_src mermaid :file img/mermaid-flowchart.svg :width 640
+flowchart LR
+  device["Device (existing)"] --> collector[Collector]
+  collector --> store[(Store)]
+  web[Web page] --> store
+#+end_src
+
+#+RESULTS: mermaid-flowchart
+[[file:img/mermaid-flowchart.svg]]
+
+* Mermaid sequence diagram
+:PROPERTIES:
+:CUSTOM_ID: mermaid-sequence
+:END:
+For: one interaction over time between named parties, such as a request and its replies or a retry.  Limits: one scenario per diagram.
+
+#+name: mermaid-sequence
+#+begin_src mermaid :file img/mermaid-sequence.svg :width 640
+sequenceDiagram
+  participant D as Device
+  participant C as Collector
+  participant S as Store
+  D->>C: POST /readings
+  C->>S: insert
+  S-->>C: ok
+  C-->>D: 202 Accepted
+#+end_src
+
+#+RESULTS: mermaid-sequence
+[[file:img/mermaid-sequence.svg]]
+
+* Mermaid state diagram
+:PROPERTIES:
+:CUSTOM_ID: mermaid-state
+:END:
+For: the life cycle of one entity.  Limits: states and transitions only; put conditions in the transition labels.
+
+#+name: mermaid-state
+#+begin_src mermaid :file img/mermaid-state.svg :width 480
+stateDiagram-v2
+  [*] --> Pending
+  Pending --> Stored: written
+  Pending --> Rejected: invalid
+  Stored --> [*]
+#+end_src
+
+#+RESULTS: mermaid-state
+[[file:img/mermaid-state.svg]]
+
+* Mermaid entity-relationship diagram
+:PROPERTIES:
+:CUSTOM_ID: mermaid-er
+:END:
+For: the schema of the proposed storage, beside its code form (see "Source blocks").  Limits: the main attributes only; the code form is the full one.
+
+#+name: mermaid-er
+#+begin_src mermaid :file img/mermaid-er.svg :width 560
+erDiagram
+  DEVICE ||--o{ READING : sends
+  DEVICE {
+    text id PK
+    text name
+  }
+  READING {
+    text device FK
+    timestamp at
+    real value
+  }
+#+end_src
+
+#+RESULTS: mermaid-er
+[[file:img/mermaid-er.svg]]
+
+* PlantUML component diagram
+:PROPERTIES:
+:CUSTOM_ID: plantuml-component
+:END:
+For: components, their interfaces and what depends on what.  Written as a =plantuml= block.  Limits: no =!include=, =!import= or remote =!theme=; the theme's colours are passed on the command line, so set no =skinparam= colours.
+
+#+name: plantuml-component
+#+begin_src plantuml :file img/plantuml-component.svg :width 560
+@startuml
+component Collector
+component Viewer
+database Store
+interface "HTTP" as http
+Collector - http
+Collector --> Store
+Viewer --> Store
+@enduml
+#+end_src
+
+#+RESULTS: plantuml-component
+[[file:img/plantuml-component.svg]]
+
+* PlantUML class diagram
+:PROPERTIES:
+:CUSTOM_ID: plantuml-class
+:END:
+For: types and their relations when the target language is object-oriented. Data shapes as such are written as code (see "Source blocks").
+
+#+name: plantuml-class
+#+begin_src plantuml :file img/plantuml-class.svg :width 480
+@startuml
+class Reading {
+  device: DeviceId
+  at: Timestamp
+  value: f64
+}
+class Device {
+  id: DeviceId
+  name: String
+}
+Device "1" -- "*" Reading
+@enduml
+#+end_src
+
+#+RESULTS: plantuml-class
+[[file:img/plantuml-class.svg]]
+
+* PlantUML deployment diagram
+:PROPERTIES:
+:CUSTOM_ID: plantuml-deployment
+:END:
+For: where the parts run: hosts, containers, services.
+
+#+name: plantuml-deployment
+#+begin_src plantuml :file img/plantuml-deployment.svg :width 480
+@startuml
+node "Home server" {
+  component Collector
+  database Store
+}
+node Device
+Device --> Collector
+@enduml
+#+end_src
+
+#+RESULTS: plantuml-deployment
+[[file:img/plantuml-deployment.svg]]
+
+* Graphviz dot
+:PROPERTIES:
+:CUSTOM_ID: dot
+:END:
+For: dependency graphs and other free-form graphs that the layouts of Mermaid and PlantUML draw badly.  Written as a =dot= block.  Limits: no =image= or =imagepath= attribute; colours come from the theme.
+
+#+name: dot
+#+begin_src dot :file img/dot.svg :width 480
+digraph {
+  rankdir=LR
+  collector -> store
+  viewer -> store
+  collector -> config
+}
+#+end_src
+
+#+RESULTS: dot
+[[file:img/dot.svg]]
+
+* Source blocks
+:PROPERTIES:
+:CUSTOM_ID: source-blocks
+:END:
+For: data shapes, schemas and interface signatures, in the target language; never implementations.  A block is shown, not run, unless it says =:eval yes=.  Limits: longer than 40 lines needs =:fold yes=, which shows it folded with its results in view; =TAB= on its first line opens it.
+
+#+begin_src rust
+struct Reading {
+    device: DeviceId,
+    at: Timestamp,
+    value: f64,
+}
+#+end_src
+
+#+begin_src sql :fold yes
+CREATE TABLE device (
+  id   TEXT PRIMARY KEY,
+  name TEXT NOT NULL
+);
+CREATE TABLE reading (
+  device TEXT NOT NULL REFERENCES device (id),
+  at     TIMESTAMP NOT NULL,
+  value  REAL NOT NULL
+);
+#+end_src
+
+* Executed code
+:PROPERTIES:
+:CUSTOM_ID: executed-code
+:END:
+For: a figure the design rests on, computed rather than asserted: a volume, a size, a cost.  Any Babel language.  Written with =:eval yes= and a =#+name:=; the agent runs =design-doc-run <path>=, which writes the result below the block.  Limits: runs in the agent's sandbox, from the document's directory; it can write there and in the temp directory, nowhere else.  A block whose result is missing is an error until =design-doc-run= has run.
+
+#+name: volume
+#+begin_src python :eval yes :results output
+devices, per_second = 40, 0.1
+print(int(devices * per_second * 86400), "readings a day")
+#+end_src
+
+#+RESULTS: volume
+: 345600 readings a day
+
+* Executed code that draws a plot
+:PROPERTIES:
+:CUSTOM_ID: plot
+:END:
+For: a measured or modelled curve.  Written with =:results output raw=: the block saves its figure under =img/= and prints an Org link to it, which becomes its result.  Limits: as for executed code; the image goes under =img/=.
+
+#+name: load
+#+begin_src python :eval yes :results output raw
+import matplotlib
+matplotlib.use("svg")
+import matplotlib.pyplot as plt
+# Grey reads on light and dark themes alike.
+plt.rcParams.update({"text.color": "gray", "axes.labelcolor": "gray",
+                     "axes.edgecolor": "gray", "xtick.color": "gray",
+                     "ytick.color": "gray"})
+plt.figure(figsize=(6, 2.5))
+plt.plot(range(24), [40 + 25 * (8 <= h <= 18) for h in range(24)])
+plt.xlabel("hour")
+plt.ylabel("readings per minute")
+plt.savefig("img/load.svg", transparent=True)
+print("[[file:img/load.svg]]")
+#+end_src
+
+#+RESULTS: load
+[[file:img/load.svg]]
+
+* Tables with formulas
+:PROPERTIES:
+:CUSTOM_ID: tables
+:END:
+For: comparisons and small calculations.  Formulas are Calc or Lisp; only =design-doc-run= recalculates them.  Limits: at most 90 columns; a wider comparison becomes one list per option.  A cell =#ERROR= is an error.
+
+A Calc formula:
+
+| devices | per minute | per day |
+|---------+------------+---------|
+|      40 |          6 |  345600 |
+#+TBLFM: $3=$1*$2*60*24
+
+A Lisp formula:
+
+| option | parts | label   |
+|--------+-------+---------|
+| A      |     3 | 3 parts |
+| B      |     5 | 5 parts |
+#+TBLFM: $3='(format "%s parts" $2)
+
+* LaTeX
+:PROPERTIES:
+:CUSTOM_ID: latex
+:END:
+For: a formula the design rests on.  Inline as \( r = n / t \), displayed as
+
+\[ S = n \cdot f \cdot 86400 \cdot b \]
+
+Limits: =design-doc-run= compiles each fragment with tectonic and reports one that fails; packages beyond amsmath and amssymb are not loaded.  Keep display math to plain symbols: the preview in Emacs drew a display fragment with =\text{}= as the image of the fragment before it.
+
+* Interface sketch
+:PROPERTIES:
+:CUSTOM_ID: html
+:END:
+For: a rough sketch of a screen, live in the document.  Written as an =html= block with =:width= and =:height= in pixels.  Limits: a sketch, not a mockup; plain HTML and CSS with absolute URLs only.  It runs in headless Chromium when the document is opened.
+
+#+begin_src html :width 640 :height 200
+<div style="font-family: sans-serif; padding: 1em">
+  <h3>Readings</h3>
+  <table style="border-collapse: collapse">
+    <tr><th>Device</th><th>Last</th><th>Value</th></tr>
+    <tr><td>kitchen</td><td>12:04</td><td>21.5</td></tr>
+  </table>
+</div>
+#+end_src
+
+#+RESULTS:
+: live page
+
+* Links and targets
+:PROPERTIES:
+:CUSTOM_ID: links
+:END:
+For: pointing from one part of the document to another.  Every section and decision has a =CUSTOM_ID=; link to it as =[[#d1][D1]]= or =[[#overview][the overview]]=.  For example: see [[#mermaid-flowchart][the flowchart]].  A section that builds on a decision says so in a visible line, "Assumes [[#links][D1]]: B.", beside its =:ASSUMES: d1=B= property.
+
+* Folded headings
+:PROPERTIES:
+:CUSTOM_ID: folded
+:VISIBILITY: folded
+:END:
+For: what the reader needs rarely: the brief, the options not chosen. Written as =:VISIBILITY: folded= in the heading's property drawer; the heading stays visible and =TAB= opens it.
+
+This text is hidden until the heading is opened.
+
+* Footnotes for sources
+:PROPERTIES:
+:CUSTOM_ID: footnotes
+:END:
+For: the source of every outside claim.  Written as =[fn:name]= in the text and a definition in the "Sources" section.  A claim no source could confirm ends in "(unverified)".  Mermaid's flowcharts lay out left to right with =flowchart LR=.[fn:mermaid]
+
+[fn:mermaid] Mermaid, "Flowcharts - Basic Syntax", https://mermaid.js.org/syntax/flowchart.html, read 2026-12-05.

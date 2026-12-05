@@ -1,0 +1,124 @@
+#+TITLE: <Name of what is designed>
+:SETTINGS:
+#+DATE: [<today>]
+#+DESIGN_DOC: 1
+#+TODO: OPEN | DECIDED MOOT
+#+PROPERTY: header-args :eval no
+#+PROPERTY: header-args:mermaid :eval yes
+#+PROPERTY: header-args:plantuml :eval yes
+#+PROPERTY: header-args:dot :eval yes
+#+PROPERTY: header-args:html :eval yes
+:END:
+
+* Brief
+:PROPERTIES:
+:CUSTOM_ID: brief
+:VISIBILITY: folded
+:END:
+# The user's words, verbatim, in a quote block.  Never edited afterwards.
+
+* Goal and scope
+:PROPERTIES:
+:CUSTOM_ID: goal
+:END:
+# What the system is for, who uses it, what is in scope and what is not. When no outside source could be read, say so in the first line here.
+
+* Decisions at a glance
+:PROPERTIES:
+:CUSTOM_ID: index
+:END:
+#+BEGIN: design-decisions
+#+END:
+
+* Overview
+:PROPERTIES:
+:CUSTOM_ID: overview
+:END:
+# The parts and how they connect: prose and one diagram, existing parts marked as existing.  If it builds on a decision: :ASSUMES: d1=B in the drawer and a visible line "Assumes [[#d1][D1]]: B."
+
+* Main flows
+:PROPERTIES:
+:CUSTOM_ID: flows
+:END:
+# One subsection and one diagram per main flow.  Left out when the overview already shows the only flow.
+
+* Data
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+# Data shapes as code in the target language, never implementations. Left out when the system holds no data of its own.
+
+* Storage
+:PROPERTIES:
+:CUSTOM_ID: storage
+:END:
+# The proposed storage: schema as code and an ER diagram.  When there is no storage, leave the section out and say why in one line under Overview.
+
+* Interfaces
+:PROPERTIES:
+:CUSTOM_ID: interfaces
+:END:
+# Interface signatures, endpoints or commands, and at most a sketch of a screen (an html block).  Left out when the system has no interface of note.
+
+* Decisions
+:PROPERTIES:
+:CUSTOM_ID: decisions
+:END:
+# One second-level heading per question with two or more workable approaches, in the form of the decision below.  A question with one workable approach is plain design, with one sentence on what was ruled out.
+
+** OPEN D1 <The question>
+:PROPERTIES:
+:CUSTOM_ID: d1
+:RECOMMENDED: B
+:END:
+# What has to be decided and why it matters here.  Add :DEPENDS: d2=A when it hinges on another decision.  Never write :AFFECTS: or the index by hand.
+
+*** A: <First option>
+# What it is and what it means for this system; a diagram or data shape where it differs in structure.
+
+*** B: <Second option>
+# As for A.
+
+*** Comparison
+| criterion   | A | B |
+|-------------+---+---|
+| <criterion> |   |   |
+
+*** Recommendation
+# The recommended option and why, or "none" and what would settle it.
+
+* Risks
+:PROPERTIES:
+:CUSTOM_ID: risks
+:END:
+# What could make the design fail, and what would show it early.  Left out when there is nothing beyond the decisions.
+
+* Assumptions
+:PROPERTIES:
+:CUSTOM_ID: assumptions
+:END:
+# What the design takes for granted that the brief did not say.
+
+* Proposed features
+:PROPERTIES:
+:CUSTOM_ID: features
+:END:
+# One second-level heading per independently specifiable slice, in build order.
+
+** F1 <First feature>
+:PROPERTIES:
+:CUSTOM_ID: f1
+:END:
+# What it delivers and links to the sections it covers.  :ASSUMES: as for a section.  :SPEC: is set once a specification is written.
+
+* Sources
+:PROPERTIES:
+:CUSTOM_ID: sources
+:END:
+# The footnote definitions: a URL with its title and the date read, or a project path.
+
+* Change log
+:PROPERTIES:
+:CUSTOM_ID: log
+:END:
+# One line per processed remark: date, place, the remark's text, what changed. Left out of a new document: Refine adds it with the first processed remark.

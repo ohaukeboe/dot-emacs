@@ -313,6 +313,7 @@ in
     ./claude-pointer.nix
     ./code-review-graph.nix
     ./commit-gate.nix
+    ./design-doc.nix
     ./format-on-edit.nix
     ./mcp-servers.nix
     ./memory-cap.nix
