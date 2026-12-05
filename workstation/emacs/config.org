@@ -2899,7 +2899,7 @@ Mermaid diagrams are drawn by [[https://github.com/LuciusChen/pele.el][pele.el]]
 A change to how this is written or shown is mirrored in =workstation/agents/skills/design-document/features.org=, the one description agents write design documents from.
 
 - =.mmd= and =.mermaid= files open in =pele-mode=: =C-c C-p= previews, =C-c C-e= exports SVG.
-- In Org, =pele-org-mode= shows a live preview below every =mermaid= block, redrawn as it is edited, in place of the block's result image. =RET= on a preview opens it at full size.
+- In Org, =pele-org-mode= shows a live preview below a =mermaid= block that has no result yet, redrawn as it is edited; =RET= on a preview opens it at full size. A block with a result shows only Org's result image, and no preview: pele would otherwise hide the result image instead.
 - =C-c C-c= on a =mermaid= block writes the SVG its =:file= names; =:file= is required and ends in =.svg=. =:width= is the largest width in pixels, =:font-size= the label size.
 - The background is transparent and the colours are those of the Emacs theme (=pele-theme= =auto=).
 - Pele follows Mermaid's syntax with small differences in layout; icons such as =fa:fa-car= and HTML in labels are drawn as text. Walkthroughs draw their Mermaid diagrams with pele too (=walkthrough.el=).
@@ -2913,7 +2913,20 @@ A change to how this is written or shown is mirrored in =workstation/agents/skil
     :hook (org-mode . pele-org-mode)
     :custom
     ;; The module comes from Nix; never download one.
-    (pele-module-auto-install nil))
+    (pele-module-auto-install nil)
+    :config
+    (defun my/pele-org-blocks-without-results (blocks)
+      "Run BLOCKS, `pele--org-blocks', leaving out blocks that have a result.
+  A block with a result shows Org's own result image, and only a block
+  without one gets pele's live preview.  `pele--org-images' returns
+  nothing here, so pele never hides a result image."
+      (cl-letf (((symbol-function 'pele--org-images) #'ignore))
+        (seq-remove (lambda (block)
+                      (save-excursion
+                        (goto-char (plist-get block :begin))
+                        (org-babel-where-is-src-block-result)))
+                    (funcall blocks))))
+    (advice-add 'pele--org-blocks :around #'my/pele-org-blocks-without-results))
 
   (use-package ob-pele
     :after org
