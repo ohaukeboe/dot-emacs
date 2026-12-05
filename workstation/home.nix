@@ -279,6 +279,12 @@ in
               src = pkgs.nvSources.lsp-ltex-plus.src;
               packageRequires = [ lspModePlist ];
             })
+            # Mermaid in Org and Markdown; see emacs/pele.nix.
+            (pkgs.callPackage ./emacs/pele.nix {
+              inherit (epkgs) trivialBuild markdown-mode;
+              src = inputs.pele-src;
+              version = inputs.pele-src.shortRev or "unstable";
+            })
             # For ob-html.el (emacs/packages/), with websocket.
             (pkgs.callPackage ./emacs/embr-canvas.nix {
               inherit (epkgs) emacs;
@@ -443,8 +449,6 @@ in
       ### plantuml ###
       plantuml
       graphviz
-
-      mermaid-cli
 
       ### nix ###
       nixfmt

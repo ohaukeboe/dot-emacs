@@ -71,7 +71,7 @@
 A constant, so a file or a directory-local variable cannot widen it.")
 
 (defconst design-doc-drawn-header-args
-  '(:file :width :height :exports :results :eval :fold (:theme "mermaid"))
+  '(:file :width :height :exports :results :eval :fold (:font-size "mermaid"))
   "Header arguments a block of a drawn language may have.
 An element (ARG LANG...) is allowed only for those languages.")
 
@@ -961,7 +961,7 @@ A block the user executes by hand is then themed like a rendered one."
   "The stamp hash of block plist B under COLOURS."
   ;; The leading number changes when the renderer's command line does, so
   ;; images made by an older one are drawn again.
-  (sha1 (prin1-to-string (list 2 (plist-get b :language) (plist-get b :value)
+  (sha1 (prin1-to-string (list 3 (plist-get b :language) (plist-get b :value)
                                (plist-get b :own) colours))))
 
 (defun design-doc--image (b)

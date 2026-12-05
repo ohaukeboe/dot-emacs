@@ -435,12 +435,12 @@ None yet.
     (should (equal (design-doc-test--errors text)
                    (list (format "line %d: header argument :cmdline is not allowed on a html block"
                                  (design-doc-test--line-of text "#+begin_src html"))))))
-  ;; :theme is Mermaid's only.
-  (should-not (design-doc-test--errors (design-doc-test--sub ":width 640" ":width 640 :theme dark")))
+  ;; :font-size is Mermaid's only.
+  (should-not (design-doc-test--errors (design-doc-test--sub ":width 640" ":width 640 :font-size 14")))
   (should (equal (design-doc-test--errors
                   (design-doc-test--with-block
-                   "#+name: p\n#+begin_src plantuml :file img/p.svg :theme dark\nA -> B\n#+end_src\n"))
-                 '("p: header argument :theme is not allowed on a plantuml block"))))
+                   "#+name: p\n#+begin_src plantuml :file img/p.svg :font-size 14\nA -> B\n#+end_src\n"))
+                 '("p: header argument :font-size is not allowed on a plantuml block"))))
 
 (ert-deftest design-doc-test-b2-header-lines-and-properties ()
   "B2: a #+HEADER: line or a header-args property cannot add an argument."

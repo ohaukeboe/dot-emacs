@@ -35,9 +35,9 @@
 ;; A larger walkthrough opens with a design step, a step of `kind' "design"
 ;; that owns no files and holds a diagram of the change and the decisions
 ;; behind it.  A diagram in an explanation is a fenced `text' block, or a
-;; fenced `mermaid' block that is rendered to an SVG image when the
-;; walkthrough is installed and shown in place of its source on a graphical
-;; frame (`walkthrough-render-diagram-function').
+;; fenced `mermaid' block that is rendered to an SVG image by pele.el when
+;; the walkthrough is installed and shown in place of its source on a
+;; graphical frame (`walkthrough-render-diagram-function').
 ;;
 ;; Findings are marked accepted or dismissed in place, and the marks are
 ;; written back to the file, as is the user's reply to a finding
@@ -929,21 +929,7 @@ than this are wrapped."
   :type '(choice (integer :tag "Columns")
                  (const :tag "As wide as the window" nil)))
 
-(defcustom walkthrough-mermaid-command "mmdc"
-  "Program that renders a Mermaid diagram to an SVG image.
-It is called like the `mmdc' of mermaid-cli.  When it is not found,
-Mermaid blocks are shown as their source."
-  :type 'string)
-
-(defcustom walkthrough-mermaid-browser-args nil
-  "Extra arguments for the browser that `walkthrough-mermaid-command' starts.
-A list of strings, added to the browser's private profile directory.
-The source of a diagram is written by an agent, so the browser's own
-sandbox is left on by default.  Add \"--no-sandbox\" only where that
-sandbox cannot start, such as inside another sandbox."
-  :type '(repeat string))
-
-(defvar walkthrough-render-diagram-function #'walkthrough--mmdc-render
+(defvar walkthrough-render-diagram-function #'walkthrough--pele-render
   "Function that renders a Mermaid diagram to an SVG file.
 Called as (SOURCE FILE) with the diagram's source and the file to write.
 It returns nil when FILE was written, or else one line saying why the
@@ -991,127 +977,54 @@ value of `walkthrough--diagram-directory'."
              ".svg")
      (or directory (walkthrough--diagram-directory)))))
 
-(defun walkthrough--mmdc-prepare (file)
-  "Set up a run of `walkthrough-mermaid-command' that writes FILE.
-Return (DIRECTORY . ARGUMENTS).  DIRECTORY is a new temporary directory
-for the caller to delete afterwards.  It holds the Mermaid configuration,
-with the theme's colours, and the browser's configuration, which gives
-the browser a profile directory of its own there."
-  (let* ((dir (file-name-as-directory (make-temp-file "walkthrough-mermaid" t)))
-         (config (expand-file-name "config.json" dir))
-         (puppeteer (expand-file-name "puppeteer.json" dir))
-         (profile (expand-file-name "profile" dir))
-         (colours (walkthrough--diagram-colours))
-         (background (plist-get colours :background))
-         (text (plist-get colours :text))
-         (coding-system-for-write 'utf-8))
-    (make-directory profile)
-    (with-temp-file config
-      (json-insert
-       `((theme . "base")
-         ;; Labels as SVG text.  The default is HTML in a foreignObject,
-         ;; which the SVG library of Emacs leaves blank.
-         (htmlLabels . :false)
-         (flowchart . ((htmlLabels . :false)))
-         (themeVariables
-          . ,(seq-filter #'cdr
-                         `((background . ,background)
-                           (primaryColor . ,background)
-                           (primaryTextColor . ,text)
-                           (textColor . ,text)
-                           (lineColor . ,(plist-get colours :lines))
-                           (primaryBorderColor . ,(plist-get colours :borders))))))))
-    (with-temp-file puppeteer
-      (json-insert
-       `((args . ,(vconcat (list (concat "--user-data-dir=" profile))
-                           walkthrough-mermaid-browser-args)))))
-    (cons dir (list "-i" "-" "-o" file "-b" "transparent"
-                    "-c" config "-p" puppeteer))))
+(defun walkthrough--pele-load ()
+  "Load pele.el, the renderer.  Signal `file-missing' when it is not there."
+  (unless (require 'pele nil t)
+    (signal 'file-missing (list "Loading pele" "No such file or directory" "pele"))))
 
-(defun walkthrough--mmdc-environment (dir)
-  "Return the environment of a renderer whose temporary directory is DIR.
-The browser would otherwise write its configuration and cache to the
-user's home directory."
-  (let ((dir (directory-file-name dir)))
-    (append (list (concat "XDG_CONFIG_HOME=" dir)
-                  (concat "XDG_CACHE_HOME=" dir))
-            process-environment)))
+(declare-function pele-render "pele" (source &optional options))
+(declare-function pele-render-async "pele" (source callback &optional options))
 
-(defun walkthrough--mmdc-error (status)
-  "Return the first error line of the renderer's output in the current buffer.
-STATUS is what the renderer exited with, named when the output holds no
-error line."
-  (goto-char (point-min))
-  (let ((case-fold-search t))
-    (if (re-search-forward "^.*\\berror\\b.*$" nil t)
-        (replace-regexp-in-string "\\`[ \t]*Error:[ \t]*\\|:?[ \t]*\\'" ""
-                                  (match-string 0))
-      (format "%s exited with %s" walkthrough-mermaid-command status))))
+(defun walkthrough--pele-error-line (message)
+  "The first line of MESSAGE, a renderer's error, without a trailing colon."
+  (replace-regexp-in-string
+   ":?[ \t]*\\'" ""
+   (car (split-string (string-trim (format "%s" message)) "\n"))))
 
-(defun walkthrough--mmdc-render (source file)
-  "Render the Mermaid diagram SOURCE to the SVG file FILE.
-Return nil when FILE was written, or else the first error line of
-`walkthrough-mermaid-command', and leave no FILE behind then.  Signal
-`file-missing' when that program is not found."
-  (let ((command (or (executable-find walkthrough-mermaid-command)
-                     (signal 'file-missing
-                             (list "Searching for program"
-                                   "No such file or directory"
-                                   walkthrough-mermaid-command)))))
-    (pcase-let ((`(,dir . ,args) (walkthrough--mmdc-prepare file)))
-      (unwind-protect
-          (with-temp-buffer
-            (let* ((process-environment (walkthrough--mmdc-environment dir))
-                   (coding-system-for-write 'utf-8)
-                   (status (apply #'call-process-region source nil command
-                                  nil t nil args)))
-              (unless (and (eql status 0) (file-exists-p file))
-                (when (file-exists-p file)
-                  (delete-file file))
-                (walkthrough--mmdc-error status))))
-        (delete-directory dir t)))))
+(defun walkthrough--write-svg (svg file)
+  "Write the SVG text SVG to FILE."
+  (let ((coding-system-for-write 'utf-8))
+    (with-temp-file file (insert svg))))
 
-(defvar walkthrough--diagram-renders (make-hash-table :test #'equal)
-  "Hash table from a diagram's cache file to the process rendering it.")
+(defun walkthrough--pele-render (source file)
+  "Render the Mermaid diagram SOURCE to the SVG file FILE with pele.el.
+Return nil when FILE was written, or else the first line of the
+renderer's error, and leave no FILE behind then.  Signal `file-missing'
+when pele.el or its native module is not there.  The diagram is drawn in
+the colours of the Emacs theme."
+  (walkthrough--pele-load)
+  (condition-case err
+      (progn (walkthrough--write-svg (plist-get (pele-render source) :svg) file)
+             nil)
+    (pele-error
+     (when (file-exists-p file) (delete-file file))
+     (walkthrough--pele-error-line (cadr err)))
+    (user-error
+     ;; No native module: pele.el is there but cannot render.
+     (signal 'file-missing (list "Loading the pele module" (cadr err) "pele")))))
 
-(defun walkthrough--mmdc-render-async (source file callback)
+(defun walkthrough--pele-render-async (source file callback)
   "Start rendering the Mermaid diagram SOURCE to FILE without waiting.
 Call CALLBACK with no arguments once FILE is written.  A failed render
-leaves no FILE and calls nothing.  When FILE is being rendered already,
-CALLBACK is added to that render.  Return the process, or nil when
-`walkthrough-mermaid-command' is not found."
-  (if-let* ((running (gethash file walkthrough--diagram-renders))
-            ((process-live-p running)))
-      (progn (process-put running 'callbacks
-                          (cons callback (process-get running 'callbacks)))
-             running)
-    (when-let* ((command (executable-find walkthrough-mermaid-command)))
-      (pcase-let* ((`(,dir . ,args) (walkthrough--mmdc-prepare file))
-                   (process-environment (walkthrough--mmdc-environment dir))
-                   (process
-                    (make-process
-                     :name "walkthrough-mermaid"
-                     :buffer nil
-                     :command (cons command args)
-                     :connection-type 'pipe
-                     :coding 'utf-8
-                     :noquery t
-                     :sentinel
-                     (lambda (process _event)
-                       (unless (process-live-p process)
-                         (remhash file walkthrough--diagram-renders)
-                         (delete-directory dir t)
-                         (if (and (eq (process-status process) 'exit)
-                                  (zerop (process-exit-status process))
-                                  (file-exists-p file))
-                             (mapc #'funcall (process-get process 'callbacks))
-                           (when (file-exists-p file)
-                             (delete-file file))))))))
-        (process-put process 'callbacks (list callback))
-        (puthash file process walkthrough--diagram-renders)
-        (process-send-string process source)
-        (process-send-eof process)
-        process))))
+leaves no FILE and calls nothing.  Nothing here signals."
+  (ignore-errors
+    (walkthrough--pele-load)
+    (pele-render-async
+     source
+     (lambda (result)
+       (when (plist-get result :ok)
+         (walkthrough--write-svg (plist-get result :svg) file)
+         (funcall callback))))))
 
 (defun walkthrough--ensure-diagram (source)
   "Render the Mermaid diagram SOURCE into the cache unless it is there.
@@ -1185,9 +1098,9 @@ buffer's blocks are redrawn when it is done; until then they show their
 source.  Another renderer is called at once.  Nothing here signals."
   (ignore-errors
     (make-directory (file-name-directory file) t)
-    (if (eq walkthrough-render-diagram-function #'walkthrough--mmdc-render)
+    (if (eq walkthrough-render-diagram-function #'walkthrough--pele-render)
         (let ((buffer (current-buffer)))
-          (walkthrough--mmdc-render-async
+          (walkthrough--pele-render-async
            source file
            (lambda ()
              (when (buffer-live-p buffer)

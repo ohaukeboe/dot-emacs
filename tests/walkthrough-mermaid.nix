@@ -3,33 +3,35 @@
 #   nix build .#test-walkthrough-mermaid -L
 #
 # Run it after any change to how walkthrough.el calls the Mermaid renderer, and
-# after a mermaid-cli bump.  tests/walkthrough.nix stubs the renderer; this
-# suite calls the real `mmdc`, which starts Chromium, and guards what the stub
-# cannot show: that the arguments and the two configuration files are accepted,
-# that the output is an SVG image Emacs loads, that a syntax error comes back
-# as one line and leaves no file, and that a cached diagram starts no process.
-#
-# Chromium's own sandbox needs user namespaces, which the Nix build sandbox
-# does not give it, so the suite passes `--no-sandbox` through
-# `walkthrough-mermaid-browser-args`.  The diagrams it renders are constants
-# of the suite.  The build needs no network and no agent.
+# after a pele.el bump.  tests/walkthrough.nix stubs the renderer; this suite
+# calls the real pele.el with its native module (workstation/emacs/pele.nix),
+# and guards what the stub cannot show: that pele accepts the call, that the
+# output is an SVG image Emacs loads, that a syntax error comes back as one
+# line and leaves no file, that the render started without waiting calls back,
+# and that a cached diagram renders nothing.  The build needs no network and
+# no browser.
 #
 # Deliberately a package rather than a check: it builds an Emacs closure and
-# pulls in Chromium, and `nix flake check` runs before every commit.
+# the native module, and `nix flake check` runs before every commit.
 {
   runCommand,
   emacs,
   emacsPackagesFor,
+  callPackage,
   git,
-  mermaid-cli,
-  fontconfig,
   dejavu_fonts,
   makeFontsConf,
+  peleSrc,
 }:
 
 let
   emacsWithPackages = (emacsPackagesFor emacs).emacsWithPackages (epkgs: [
     epkgs.magit
+    (callPackage ../workstation/emacs/pele.nix {
+      inherit (epkgs) trivialBuild markdown-mode;
+      src = peleSrc;
+      version = peleSrc.shortRev or "unstable";
+    })
   ]);
 in
 runCommand "test-walkthrough-mermaid"
@@ -37,10 +39,8 @@ runCommand "test-walkthrough-mermaid"
     nativeBuildInputs = [
       emacsWithPackages
       git
-      mermaid-cli
-      fontconfig
     ];
-    # Chromium measures labels with a real font; without one it logs errors.
+    # Pango measures labels with a real font.
     FONTCONFIG_FILE = makeFontsConf { fontDirectories = [ dejavu_fonts ]; };
   }
   ''

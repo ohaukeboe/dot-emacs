@@ -1,6 +1,7 @@
 # ADR 0012: A walkthrough diagram is a text block or rendered Mermaid
 
-**Status:** Accepted (2026-12-04). Amends ADR 0011.
+**Status:** Accepted (2026-12-04). Amends ADR 0011. Amended 2026-12-05: the
+renderer is pele.el, not `mmdc`; see the end.
 
 A diagram in a step's explanation is one of two fenced blocks. A fenced `text`
 block is shown as it is and may be at most 90 columns wide, as ADR 0011 said.
@@ -39,3 +40,15 @@ We rejected three alternatives:
   start.
 - Labels are rendered as SVG text, not HTML, because the SVG library of Emacs
   leaves HTML labels blank. HTML in a label is therefore shown as text.
+
+## Amendment (2026-12-05): pele.el renders the diagrams
+
+The diagrams are now rendered by [pele.el](https://github.com/LuciusChen/pele.el),
+which runs the Pele engine (Obsidian's Mermaid renderer) in a native Emacs
+module built by `workstation/emacs/pele.nix`. It starts no browser, so a
+render takes milliseconds instead of about 2 s, and the browser-sandbox
+consequence above no longer applies. Org's `mermaid` blocks use the same
+renderer, so both kinds of diagram look alike. Pele's layout differs slightly
+from Mermaid.js, and icons and HTML in labels are drawn as text. Without
+pele.el or its module the block's source is shown, as without `mmdc` before;
+mermaid-cli is no longer installed.

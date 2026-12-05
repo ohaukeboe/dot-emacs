@@ -209,6 +209,14 @@
       flake = false;
     };
 
+    # pele.el from main: 0.0.1 shows a mermaid block's Babel result image
+    # beside its live preview; main hides it. Back to nvfetcher (a release)
+    # once one ships with the fix.
+    pele-src = {
+      url = "github:LuciusChen/pele.el";
+      flake = false;
+    };
+
     # Org's main branch, for the new LaTeX preview system (org-latex-preview)
     # that ships in Org 10.0. Built by workstation/emacs/org-main.nix; an
     # expiring override in workstation/home.nix warns once nixpkgs has Org 10.0,
@@ -387,10 +395,12 @@
           #   nix build .#test-design-doc -L
           test-design-doc = nixpkgsFor.${system}.callPackage ./tests/design-doc.nix { };
           # The real-render tests of walkthrough.el's Mermaid diagrams, which
-          # start Chromium through mermaid-cli; see the file. A package for the
-          # same reason as test-beads.
+          # run pele.el's native module; see the file. A package for the same
+          # reason as test-beads.
           #   nix build .#test-walkthrough-mermaid -L
-          test-walkthrough-mermaid = nixpkgsFor.${system}.callPackage ./tests/walkthrough-mermaid.nix { };
+          test-walkthrough-mermaid = nixpkgsFor.${system}.callPackage ./tests/walkthrough-mermaid.nix {
+            peleSrc = inputs.pele-src;
+          };
           # The ERT suite of workstation/emacs/packages/magit-review.el; see
           # the file. A package for the same reason as test-beads.
           #   nix build .#test-magit-review -L

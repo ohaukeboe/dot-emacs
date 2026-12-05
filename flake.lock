@@ -821,6 +821,22 @@
         "url": "https://github.com/oslokommune/claude-marketplace"
       }
     },
+    "pele-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796171899,
+        "narHash": "sha256-a+hX3c68X5TIfh3RWeZxDv/b4W9hNDwq3YH/NeFP1ak=",
+        "owner": "LuciusChen",
+        "repo": "pele.el",
+        "rev": "93fed53c6bda66505767daa14912066672d64cde",
+        "type": "github"
+      },
+      "original": {
+        "owner": "LuciusChen",
+        "repo": "pele.el",
+        "type": "github"
+      }
+    },
     "ponytail": {
       "flake": false,
       "locked": {
@@ -939,6 +955,7 @@
         "nixpkgs": "nixpkgs_6",
         "org-src": "org-src",
         "oslokommune-claude-marketplace": "oslokommune-claude-marketplace",
+        "pele-src": "pele-src",
         "ponytail": "ponytail",
         "privacy-data-protection-skills": "privacy-data-protection-skills",
         "rex": "rex",

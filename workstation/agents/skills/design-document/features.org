@@ -13,7 +13,7 @@ This file is the one description of what a design document can show and how each
 
 Rules that hold for every feature:
 
-- A diagram block (=mermaid=, =plantuml=, =dot=) has a =#+name:= and =:file img/<name>.svg=, and may add only =:width= (at most 700; the largest it is shown at, a smaller diagram keeping its own size), =:height=, =:exports=, =:results=, =:eval= and =:fold=; Mermaid also =:theme=.  No =:cmdline=, =:var=, =:dir=, no =#+HEADER:= line, no =header-args= property. The user's Emacs draws it in the theme's colours.
+- A diagram block (=mermaid=, =plantuml=, =dot=) has a =#+name:= and =:file img/<name>.svg=, and may add only =:width= (at most 700; the largest it is shown at, a smaller diagram keeping its own size), =:height=, =:exports=, =:results=, =:eval= and =:fold=; Mermaid also =:font-size=.  No =:cmdline=, =:var=, =:dir=, no =#+HEADER:= line, no =header-args= property. The user's Emacs draws it in the theme's colours.
 - Any other block is code.  It runs only when it says =:eval yes=, and then only through =design-doc-run <path>= in the agent's sandbox, never in Emacs. Blocks that only show code stay unmarked.
 - A block whose result matters more than its source has =:fold t=: every diagram, executed code whose output is the point, an interface sketch.  It opens folded with its result in view; =TAB= on its first line shows the source.  A block that is there to be read, such as a data shape, stays unfolded.
 - A block longer than 40 lines has =:fold yes=.  A table row is at most 90 columns wide.
@@ -22,7 +22,7 @@ Rules that hold for every feature:
 :PROPERTIES:
 :CUSTOM_ID: mermaid-flowchart
 :END:
-For: the overview of a system and each main flow, with the existing parts marked as existing.  Written as a =mermaid= block.  Mark an existing part in its label, "(existing)": a dashed outline from =classDef= is not drawn by the SVG library of Emacs.  Limits: about 15 nodes before it is too small to read at the text width; split a larger one into an overview and one diagram per area.  Labels stay short; HTML labels are off.
+For: the overview of a system and each main flow, with the existing parts marked as existing.  Written as a =mermaid= block; Emacs draws it with Pele, whose syntax and layout differ from Mermaid.js in small ways.  Mark an existing part in its label, "(existing)".  Limits: about 15 nodes before it is too small to read at the text width; split a larger one into an overview and one diagram per area.  Labels stay short; icons and HTML in labels show as text.
 
 #+name: mermaid-flowchart
 #+begin_src mermaid :file img/mermaid-flowchart.svg :width 640 :fold t
