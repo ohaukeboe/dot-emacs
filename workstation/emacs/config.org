@@ -2836,6 +2836,19 @@ PlantUML is a markup language for generating UML diagrams
 ** Mermaid
 Mermaid is a markup language for generating graphs. Pretty similar to PlantUML.
 
+A =mermaid= block needs no =:file=: without one its diagram is an SVG image in
+=~/.cache/ob-mermaid/=, named after the source.  For SVG, =:width= and =:height=
+are the size the diagram is shown at, in pixels; one alone keeps its
+proportions.  For PNG and PDF the first of them is the length of the longer
+side.  The background is transparent and the colours are those of the Emacs
+theme, unless =:background-color= or =:theme= say otherwise.
+
+=ob-mermaid= and =mermaid-mode= both define =org-babel-execute:mermaid=, and
+both pass =-w= and =-H=, which mermaid-cli 12 no longer has, so the function
+below replaces it.  It also turns HTML labels off for SVG, since Emacs leaves
+them blank, so an icon such as =fa:fa-car= is drawn there as a character of the
+Font Awesome font, which =workstation/home.nix= installs.
+
 #+begin_src elisp
   (use-package mermaid-mode
     :ensure t
@@ -2847,7 +2860,251 @@ Mermaid is a markup language for generating graphs. Pretty similar to PlantUML.
     :after org
     :ensure t
     :config
-    (add-to-list 'org-babel-load-languages '(mermaid . t)))
+    (add-to-list 'org-babel-load-languages '(mermaid . t))
+
+    (defvar oh/ob-mermaid-directory
+      (expand-file-name "ob-mermaid/" (progn (require 'xdg) (xdg-cache-home)))
+      "Directory of the diagrams of `mermaid' blocks that name no :file.")
+
+    (defvar oh/ob-mermaid-icon-fonts
+      '("Font Awesome 7 Free, Font Awesome 6 Free" . "Font Awesome 7 Brands, Font Awesome 6 Brands")
+      "The font-family of the icons of an SVG diagram, and that of brand icons.")
+
+    (defvar oh/ob-mermaid--brands (make-hash-table :test #'equal)
+      "Hash table whose keys are the characters of the brand icons.")
+
+    (defvar oh/ob-mermaid--icons nil
+      "Hash table from a Font Awesome icon name to its character, or `none'.")
+
+    (defun oh/ob-mermaid--icons (mmdc)
+      "Return the table of the Font Awesome icons that MMDC ships, or nil.
+  The names and characters are read from the style sheet in mermaid-cli."
+      (when (null oh/ob-mermaid--icons)
+        (setq oh/ob-mermaid--icons 'none)
+        (when-let* ((css "node_modules/@fortawesome/fontawesome-free/css/all.min.css")
+                    ;; From the package's own directory, or from the root
+                    ;; of an installation, which is where bin/mmdc is.
+                    (places (list css (concat "lib/node_modules/@mermaid-js/mermaid-cli/"
+                                              css)))
+                    (found (lambda (dir)
+                             (seq-find #'file-exists-p
+                                       (mapcar (lambda (place) (expand-file-name place dir))
+                                               places))))
+                    (root (locate-dominating-file (file-truename mmdc) found))
+                    (table (make-hash-table :test #'equal)))
+          (with-temp-buffer
+            (insert-file-contents (funcall found root))
+            (while (re-search-forward
+                    "\\(\\(?:\\.fa-[a-z0-9-]+,?\\)+\\){--fa:\"\\\\\\([0-9a-f]+\\)\"}" nil t)
+              (let ((char (string (string-to-number (match-string 2) 16))))
+                (dolist (name (split-string (match-string 1) "[.,]+" t))
+                  (puthash (string-remove-prefix "fa-" name) char table))))
+            ;; The brand icons are in a font of their own.
+            (erase-buffer)
+            (insert-file-contents
+             (expand-file-name "brands.min.css" (file-name-directory (funcall found root))))
+            (while (re-search-forward "{--fa:\"\\\\\\([0-9a-f]+\\)\"}" nil t)
+              (puthash (string (string-to-number (match-string 1) 16)) t
+                       oh/ob-mermaid--brands)))
+          (setq oh/ob-mermaid--icons table)))
+      (and (hash-table-p oh/ob-mermaid--icons) oh/ob-mermaid--icons))
+
+    (defun oh/ob-mermaid--icon-characters (body mmdc)
+      "Return BODY with each icon, such as fa:fa-car, as its character.
+  Mermaid draws an icon only in an HTML label.  As a character it is text,
+  which `oh/ob-mermaid--fit-svg' gives a font.  An icon that MMDC does not
+  ship stays as it is."
+      (if-let* ((icons (oh/ob-mermaid--icons mmdc)))
+          (replace-regexp-in-string
+           "\\bfa[a-z]?:fa-\\([a-z0-9-]+\\)"
+           (lambda (icon) (gethash (match-string 1 icon) icons icon))
+           body t t)
+        body))
+
+    (defun oh/ob-mermaid--colour (face attribute)
+      "Return ATTRIBUTE of FACE as \"#rrggbb\", or nil when it names no colour."
+      (when-let* ((name (face-attribute face attribute nil 'default))
+                  ((stringp name))
+                  (rgb (color-values name)))
+        (apply #'format "#%02x%02x%02x" (mapcar (lambda (value) (ash value -8)) rgb))))
+
+    (defun oh/ob-mermaid--config (svg theme)
+      "Return a new Mermaid configuration file, for the caller to delete.
+  With SVG non-nil labels are drawn as SVG text: the default is HTML in a
+  foreignObject, which the SVG library of Emacs leaves blank.  Unless THEME
+  names a Mermaid theme, the diagram is drawn in the colours of the faces
+  `default' and `shadow', so that it shows on the background of Emacs."
+      (let ((file (make-temp-file "ob-mermaid" nil ".json"))
+            (background (oh/ob-mermaid--colour 'default :background))
+            (text (oh/ob-mermaid--colour 'default :foreground))
+            (border (oh/ob-mermaid--colour 'shadow :foreground))
+            (coding-system-for-write 'utf-8))
+        (with-temp-file file
+          (json-insert
+           (append
+            (and svg '((htmlLabels . :false)
+                       (flowchart . ((htmlLabels . :false)))))
+            (unless theme
+              ;; The look `neo', the default, gives nodes a light drop shadow.
+              `((look . "classic")
+                (theme . "base")
+                ;; The colours Mermaid derives from these suit a dark page.
+                (darkMode . ,(if (eq (frame-parameter nil 'background-mode) 'dark)
+                                 t
+                               :false))
+                (themeVariables
+                 . ,(seq-filter #'cdr
+                                `((background . ,background)
+                                  (primaryColor . ,background)
+                                  (primaryTextColor . ,text)
+                                  (textColor . ,text)
+                                  (lineColor . ,text)
+                                  (primaryBorderColor . ,border)
+                                  (noteBkgColor . ,background)
+                                  (noteTextColor . ,text)
+                                  (noteBorderColor . ,border)))))))))
+        file))
+
+    (defun oh/ob-mermaid--number (value)
+      "Return the header argument VALUE as a number, or nil when it is none."
+      (cond ((numberp value) value)
+            ((and (stringp value) (string-match-p "\\`[0-9.]+\\(px\\)?\\'" value))
+             (string-to-number value))))
+
+    (defun oh/ob-mermaid--fit-svg (file width height)
+      "Give the SVG image FILE a size in pixels and a drawn background.
+  WIDTH and HEIGHT are numbers or nil.  One of them alone keeps the
+  proportions of the diagram, and neither gives the diagram's own size.
+  mermaid-cli writes a width of 100% and the background as a CSS property,
+  and Emacs draws neither.  The spaces between the words of a label are
+  kept too, which the SVG library of Emacs otherwise drops, and the icons
+  of `oh/ob-mermaid--icon-characters' get `oh/ob-mermaid-icon-fonts'."
+      (with-temp-buffer
+        (insert-file-contents file)
+        ;; The characters of the icons are in the private use area.
+        (while (re-search-forward ">\\([ ]*\\)\\([\ue000-\uf8ff]\\)</tspan>" nil t)
+          (let ((brand (gethash (match-string 2) oh/ob-mermaid--brands)))
+            (replace-match
+             (format ">\\1<tspan font-family=\"%s\" font-weight=\"%s\">\\2</tspan></tspan>"
+                     (if brand (cdr oh/ob-mermaid-icon-fonts) (car oh/ob-mermaid-icon-fonts))
+                     (if brand "400" "900"))
+             t)))
+        (goto-char (point-min))
+        (when (re-search-forward "<svg[^>]*>" nil t)
+          (let* ((beg (match-beginning 0))
+                 (tag (match-string 0))
+                 (box (and (string-match "viewBox=\"\\([^\"]*\\)\"" tag)
+                           (mapcar #'string-to-number
+                                   (split-string (match-string 1 tag) "[ ,]+" t))))
+                 (colour (and (string-match "background-color:[ ]*\\([^;\"]+\\)" tag)
+                              (string-trim (match-string 1 tag)))))
+            (pcase box
+              (`(,x ,y ,box-width ,box-height)
+               (let* ((ratio (/ (float box-width) box-height))
+                      (width (or width (if height (* height ratio) box-width)))
+                      (height (or height (/ width ratio))))
+                 (dolist (regexp '(" \\(?:width\\|height\\)=\"[^\"]*\""
+                                   "max-width:[^;\"]*;?[ ]*"))
+                   (setq tag (replace-regexp-in-string regexp "" tag)))
+                 ;; Words are `tspan' elements that start with their space.
+                 (setq tag (format "<svg width=\"%d\" height=\"%d\" xml:space=\"preserve\"%s"
+                                   (round width) (round height) (substring tag 4)))
+                 (delete-region beg (point))
+                 (insert tag)
+                 (when (and colour (not (equal colour "transparent")))
+                   (insert (format "<rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\" fill=\"%s\"/>"
+                                   x y box-width box-height colour)))
+                 (let ((coding-system-for-write 'utf-8))
+                   (write-region nil nil file nil 'silent)))))))))
+
+    (defun oh/ob-mermaid-execute (body params)
+      "Render the Mermaid diagram BODY as the header arguments PARAMS say.
+  This replaces `org-babel-execute:mermaid', which ob-mermaid and
+  mermaid-mode both define, for mermaid-cli 12, which has no -w and -H.
+
+  Without :file the diagram is an SVG image in `oh/ob-mermaid-directory',
+  named after its source.  For an SVG image, :width and :height are the
+  size it is shown at, in pixels.  For other formats the first of them is
+  the length of the image's longer side, the --size of mermaid-cli.
+
+  The background is transparent unless :background-color names one, and
+  the colours are those of the Emacs theme unless :theme names a Mermaid
+  theme.  :scale, :mermaid-config-file, :puppeteer-config-file and
+  :cmdline are passed on."
+      (let* ((given (cdr (assq :file params)))
+             (file (or given
+                       (expand-file-name
+                        (concat (substring (secure-hash 'sha1 (format "%S" (list body params)))
+                                           0 16)
+                                ".svg")
+                        oh/ob-mermaid-directory)))
+             (svg (string-suffix-p ".svg" file t))
+             (width (oh/ob-mermaid--number (cdr (assq :width params))))
+             (height (oh/ob-mermaid--number (cdr (assq :height params))))
+             (size (and (not svg) (or width height)))
+             (theme (cdr (assq :theme params)))
+             (scale (cdr (assq :scale params)))
+             (puppeteer (cdr (assq :puppeteer-config-file params)))
+             (own-config (cdr (assq :mermaid-config-file params)))
+             (config (or own-config (oh/ob-mermaid--config svg theme)))
+             (mmdc (or (executable-find "mmdc")
+                       (user-error "mmdc, of mermaid-cli, is not in `exec-path'"))))
+        (unless given
+          (make-directory oh/ob-mermaid-directory t))
+        (unwind-protect
+            (with-temp-buffer
+              (let* ((coding-system-for-write 'utf-8)
+                     (status
+                      (apply #'call-process-region
+                             (if svg (oh/ob-mermaid--icon-characters body mmdc) body)
+                             nil mmdc nil t nil
+                             "-i" "-" "-o" (expand-file-name file)
+                             "-b" (format "%s" (or (cdr (assq :background-color params))
+                                                   "transparent"))
+                             "-c" (expand-file-name config)
+                             (append
+                              (and theme (list "-t" (format "%s" theme)))
+                              (and size (list "--size" (format "%d" size)))
+                              (and scale (list "-s" (format "%s" scale)))
+                              (and puppeteer (list "-p" (expand-file-name puppeteer)))
+                              (and (cdr (assq :cmdline params))
+                                   (split-string-and-unquote
+                                    (cdr (assq :cmdline params))))))))
+                (unless (eql status 0)
+                  (error "mmdc exited with %s: %s" status (string-trim (buffer-string))))))
+          (unless own-config
+            (delete-file config)))
+        (when svg
+          (oh/ob-mermaid--fit-svg file width height))
+        ;; Org makes the link from :file, or else from what is returned.
+        (unless given file)))
+
+    ;; An advice and not a definition: whichever of the two packages loads
+    ;; last would define the function again.
+    (advice-add 'org-babel-execute:mermaid :override #'oh/ob-mermaid-execute)
+
+    (defun oh/ob-mermaid-result-p (link)
+      "Return non-nil when LINK is the result of a `mermaid' source block."
+      (when-let* ((paragraph (org-element-lineage link 'paragraph))
+                  ((org-element-property :results paragraph))
+                  (result (org-element-begin paragraph)))
+        (org-with-wide-buffer
+         (goto-char result)
+         (let ((case-fold-search t))
+           (and (re-search-backward "^[ \t]*#\\+begin_src[ \t]+mermaid\\_>" nil t)
+                (eql (org-babel-where-is-src-block-result) result))))))
+
+    (defun oh/ob-mermaid-image-width (width link)
+      "Run WIDTH, `org-display-inline-image--width', on LINK.
+  A Mermaid diagram is shown at its own size, which the block's :width
+  and :height set, and not at the default of `org-image-actual-width'.
+  A :width in #+attr_org still counts."
+      (if (and (listp org-image-actual-width) (oh/ob-mermaid-result-p link))
+          (let ((org-image-actual-width '(nil)))
+            (funcall width link))
+        (funcall width link)))
+
+    (advice-add 'org-display-inline-image--width :around #'oh/ob-mermaid-image-width))
 #+end_src
 
 ** Live HTML

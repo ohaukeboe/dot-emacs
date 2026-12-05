@@ -472,6 +472,7 @@ in
       ### fonts ###
       nerd-fonts.roboto-mono
       nerd-fonts.symbols-only
+      font-awesome # the icons of Mermaid diagrams in Org
       noto-fonts-color-emoji
       (callPackage ./packages/oslo-sans.nix { })
 
