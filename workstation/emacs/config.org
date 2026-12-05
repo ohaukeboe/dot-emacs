@@ -2979,7 +2979,7 @@ Keys, under =C-c C-d= (it shadows =org-deadline=, which a design document does n
 - =n= moves to the next open decision,
 - =R= renders every diagram anew, =c= runs the checks.
 
-What a document can show, and how each feature is written, is in =workstation/agents/skills/design-document/features.org=.  The package is =packages/design-doc.el= (ERT suite =nix build .#test-design-doc=); the command =design-doc-run= is built in =workstation/agents/design-doc.nix=.
+Start a document with =/design <brief>= in Claude; the usage guide is =docs/design-documents.md=.  What a document can show, and how each feature is written, is in =workstation/agents/skills/design-document/features.org=.  The package is =packages/design-doc.el= (ERT suite =nix build .#test-design-doc=); the command =design-doc-run= is built in =workstation/agents/design-doc.nix=.
 
 #+begin_src elisp
   (use-package design-doc
