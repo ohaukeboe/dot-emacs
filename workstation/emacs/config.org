@@ -3698,6 +3698,7 @@ Two more things belong to the look and are undone with it:
 - *Heading stars* are hidden behind an empty =display= string. org-modern's own hiding (=org-modern-hide-stars= t) makes them =invisible=, and Org 9.8's =org-back-to-heading= treats a heading that starts invisible as no heading at all, so =TAB= on a level-1 heading failed with "Before first headline".
 - *Source block ends.* The =#+end_src= line is hidden behind an empty =display= string, together with the newline before it rather than its own, so a folded block, whose fold stops before that newline, keeps the line after it. The block's background already shows where it ends. Edit the block with =C-c '= to change that line.
 - *Link targets* (=<<name>>=) fold to a grey =↪= with the name as tooltip, and unfold while the cursor is on them, so they can be edited. org-appear does not cover targets.
+- *Source block end lines* (=#+end_src=) are hidden with the newline before them, so a block ends at its last line of code. While the cursor is in the block its end line shows: the hidden newline sits where typing at the end of the last line goes, and Emacs moved the cursor past it.
 
 #+begin_src elisp
   (defvar my/org-document-look-modes
@@ -3843,6 +3844,34 @@ Two more things belong to the look and are undone with it:
         (when old (font-lock-flush (car old) (cdr old)))
         (when bounds (font-lock-flush (car bounds) (cdr bounds))))))
 
+  (defvar-local my/org-document-look--open-block nil
+    "Bounds (BEG . END) of the source block the cursor is in, end line shown.")
+
+  (defun my/org-document-look--block-bounds (pos)
+    "Return (BEG . END) of the source block that holds POS, or nil.
+  BEG is the start of its begin line, END the end of its end line."
+    (save-excursion
+      (goto-char pos)
+      (let ((element (org-element-at-point)))
+        (when (eq (org-element-type element) 'src-block)
+          (let ((beg (org-element-property :begin element))
+                (end (progn (goto-char (org-element-property :end element))
+                            (skip-chars-backward " \t\n")
+                            (pos-eol))))
+            (when (<= beg pos end)
+              (cons beg end)))))))
+
+  (defun my/org-document-look--reveal-block ()
+    "Show the end line of the source block the cursor is in, hide the one it left.
+  Buffer-local `post-command-hook' of the document look."
+    (let ((bounds (my/org-document-look--block-bounds (point)))
+          (old my/org-document-look--open-block))
+      (unless (equal bounds old)
+        (setq my/org-document-look--open-block bounds)
+        (when old
+          (font-lock-flush (min (car old) (point-max)) (min (cdr old) (point-max))))
+        (when bounds (font-lock-flush (car bounds) (cdr bounds))))))
+
   (defconst my/org-document-look--keywords
     '(("^\\([ \t]*\\)\\([-+]\\|[0-9]+[.)]\\|[A-Za-z][.)]\\)\\([ \t]+\\)"
        (0 (progn
@@ -3859,13 +3888,25 @@ Two more things belong to the look and are undone with it:
                  nil)))
       ;; A source block's end line, with the newline before it: a folded
       ;; block's fold ends before the line's own newline, which must stay.
-      ;; `font-lock-multiline' refontifies both lines together.
+      ;; `font-lock-multiline' refontifies both lines together.  The
+      ;; newline stays when the line before is blank or the begin line, as
+      ;; in a new block: hiding it would hide the line typing goes to, and
+      ;; point would jump past the end line.
       ("^[ \t]*#\\+[Ee][Nn][Dd]_[Ss][Rr][Cc][ \t]*$"
-       (0 (let ((beg (if (eq (char-before (match-beginning 0)) ?\n)
-                         (1- (match-beginning 0))
-                       (match-beginning 0))))
-            (add-text-properties beg (match-end 0)
-                                 '(display "" font-lock-multiline t))
+       (0 (let ((open my/org-document-look--open-block))
+            ;; The block the cursor is in keeps its end line.
+            (unless (and open (<= (car open) (match-beginning 0) (cdr open)))
+              (let ((beg (if (and (eq (char-before (match-beginning 0)) ?\n)
+                                  (save-excursion
+                                    (goto-char (1- (match-beginning 0)))
+                                    (save-match-data
+                                      (not (looking-back
+                                            "^[ \t]*\\(?:#\\+[Bb][Ee][Gg][Ii][Nn]_[Ss][Rr][Cc].*\\)?"
+                                            (pos-bol))))))
+                             (1- (match-beginning 0))
+                           (match-beginning 0))))
+                (add-text-properties beg (match-end 0)
+                                     '(display "" font-lock-multiline t))))
             nil)))
       ;; org-modern hides "#+title:" but not the space after it.
       ("^#\\+title: "
@@ -3946,11 +3987,17 @@ Two more things belong to the look and are undone with it:
                 (cl-union '(composition wrap-prefix display help-echo
                                         my/org-target)
                           font-lock-extra-managed-props))
-    (setq my/org-document-look--open-target nil)
+    (setq my/org-document-look--open-target nil
+          my/org-document-look--open-block nil)
     (if on
-        (add-hook 'post-command-hook #'my/org-document-look--reveal-target
-                  nil t)
+        (progn
+          (add-hook 'post-command-hook #'my/org-document-look--reveal-target
+                    nil t)
+          (add-hook 'post-command-hook #'my/org-document-look--reveal-block
+                    nil t))
       (remove-hook 'post-command-hook #'my/org-document-look--reveal-target
+                   t)
+      (remove-hook 'post-command-hook #'my/org-document-look--reveal-block
                    t))
     (if on
         (font-lock-add-keywords nil my/org-document-look--keywords 'append)
