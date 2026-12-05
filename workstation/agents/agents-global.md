@@ -23,6 +23,13 @@
 - Always align table columns: pad cells so every pipe lines up in plain text.
 - Keep each table row at most 90 characters wide, the `olivetti-body-width` the user reads these files at. If a table would be wider, shorten cell text, split the table, or use a list instead.
 
+## Org files
+
+Whenever you write or edit an Org file:
+
+- Write each paragraph, list item and comment as one line. The user wraps lines with `visual-line-mode`, so never hard-wrap or fill them. Leave paragraphs you do not change as they are.
+- Keep `#+TITLE:` at the top and put every other in-buffer setting before the first heading (`#+PROPERTY:`, `#+TODO:`, `#+STARTUP:`, `#+DATE:`, and the like) inside one `:SETTINGS:` drawer right below it, so they fold away. Org reads keywords inside a drawer. A file-level `:PROPERTIES:` drawer is no substitute: Org ignores it unless it is the very first element of the file, above `#+TITLE:`.
+
 ## Sandbox
 
 - Shell commands run in Claude Code's sandbox. Credentials, the container and VM sockets, the main ssh-agent, the keyring and the session bus are hidden on purpose. Project policy cannot lift those.
