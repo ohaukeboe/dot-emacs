@@ -2359,6 +2359,17 @@ According to the =treesit-auto= documentation, Emacs 30 will ship with better de
     ;;                    :cargo (:targetDir t)))))))
 #+end_src
 
+Rust source blocks run with =ob-rust= and are edited in =rust-ts-mode=.
+
+#+begin_src elisp
+  (use-package ob-rust
+    :ensure t
+    :after org
+    :config
+    (add-to-list 'org-babel-load-languages '(rust . t))
+    (add-to-list 'org-src-lang-modes '("rust" . rust-ts)))
+#+end_src
+
 ** go
 
 #+begin_src elisp
@@ -2368,6 +2379,17 @@ According to the =treesit-auto= documentation, Emacs 30 will ship with better de
      :custom
      (go-ts-mode-indent-offset 4))
 
+#+end_src
+
+Go source blocks run with =ob-go= (=go run=) and are edited in =go-ts-mode=.
+
+#+begin_src elisp
+  (use-package ob-go
+    :ensure t
+    :after org
+    :config
+    (add-to-list 'org-babel-load-languages '(go . t))
+    (add-to-list 'org-src-lang-modes '("go" . go-ts)))
 #+end_src
 
 ** C

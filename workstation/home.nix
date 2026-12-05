@@ -11,6 +11,25 @@ let
   isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
   system = pkgs.stdenv.hostPlatform.system;
 
+  # ob-rust runs a Rust block with rust-script, which needs cargo. rustup
+  # here has no default toolchain, so this rust-script brings Nix's cargo and
+  # rustc for itself and leaves the rustup proxies on PATH alone. In the agent
+  # sandbox ~/.cache is read-only; it then caches under the temp directory.
+  rustScript = pkgs.writeShellApplication {
+    name = "rust-script";
+    runtimeInputs = [
+      pkgs.cargo
+      pkgs.rustc
+    ];
+    text = ''
+      cache="''${XDG_CACHE_HOME:-$HOME/.cache}"
+      if ! mkdir -p "$cache/rust-script" 2>/dev/null || [ ! -w "$cache/rust-script" ]; then
+        export XDG_CACHE_HOME="''${TMPDIR:-/tmp}/rust-script-cache"
+      fi
+      exec ${lib.getExe pkgs.rust-script} "$@"
+    '';
+  };
+
   # Emacs 31 with the canvas image type of Emacs 32: an image whose pixels a
   # dynamic module writes, which ob-html.el shows live HTML results in. The
   # patch's etc/NEWS hunk does not apply to 31.2 and is left out. From Emacs
@@ -411,6 +430,7 @@ in
 
       ### rust ###
       rustup
+      rustScript # for ob-rust
 
       ### go ###
       go

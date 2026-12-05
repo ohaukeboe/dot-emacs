@@ -16,6 +16,12 @@ let
     name = "design-doc-run";
     runtimeInputs = [ pkgs.tectonic ];
     text = ''
+      # In the sandbox ~/.cache is read-only; go (ob-go) then caches its
+      # builds under the temp directory.
+      cache="''${XDG_CACHE_HOME:-$HOME/.cache}"
+      if ! mkdir -p "$cache/go-build" 2>/dev/null || [ ! -w "$cache/go-build" ]; then
+        export GOCACHE="''${TMPDIR:-/tmp}/go-build"
+      fi
       exec "${config.programs.emacs.finalPackage}/bin/emacs" --batch \
         -l ${../emacs/packages/design-doc.el} -f design-doc-batch-run "$@"
     '';
