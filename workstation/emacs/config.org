@@ -4085,25 +4085,54 @@ Show pdf previews as inline images.
 #+end_src
 
 *** Download
+=C-y= pastes an image when the clipboard holds one. The file goes to =images/<org-file-name>/= beside the Org file, and a relative =file:= link to it goes at point. With a prefix argument =C-y= always yanks text.
+
+The clipboard is asked through =wl-paste= under Wayland. pgtk can keep answering =TARGETS= with Emacs's own last kill (see [[*Wayland clipboard]]), and then it would never see an image another program copied.
 
 #+begin_src elisp
   (use-package org-download
     :ensure t
     :after org
     :custom
-    (org-download-method 'attach)
+    (org-download-method #'oh/org-download-file)
     :config
-    (defun oh/clipboard-has-image-p ()
-      "Return non-nil if the system clipboard holds a PNG image."
-      (when (display-graphic-p)
-        (let ((targets (ignore-errors (gui-get-selection 'CLIPBOARD 'TARGETS))))
-          (and (vectorp targets)
-               (seq-contains-p targets 'image/png)))))
+    (defun oh/org-download-file (link)
+      "Return where to save LINK: images/<org-file-name>/ beside the Org file."
+      (let* ((file (buffer-file-name (buffer-base-buffer)))
+             (org-download-heading-lvl nil)
+             (org-download-image-dir
+              (expand-file-name
+               (file-name-concat "images"
+                                 (file-name-base (or file (buffer-name)))))))
+        (make-directory org-download-image-dir t)
+        (org-download--fullname link)))
+
+    (defun oh/clipboard-image-type ()
+      "Return the image MIME type the clipboard offers, or nil."
+      (let ((types
+             (if (and (getenv "WAYLAND_DISPLAY") (executable-find "wl-paste"))
+                 (ignore-errors
+                   (process-lines "wl-paste" "--no-newline" "--list-types"))
+               (when (display-graphic-p)
+                 (let ((targets (ignore-errors
+                                  (gui-get-selection 'CLIPBOARD 'TARGETS))))
+                   (and (vectorp targets)
+                        (mapcar #'symbol-name targets)))))))
+        (seq-find (lambda (type) (member type types)) '("image/png"))))
+
+    (defun oh/org-paste-image ()
+      "Save the clipboard image beside the Org file and link it at point."
+      (interactive)
+      (let ((org-download-screenshot-method
+             (if (getenv "WAYLAND_DISPLAY")
+                 "wl-paste --no-newline --type image/png > %s"
+               "xclip -selection clipboard -t image/png -o > %s")))
+        (org-download-screenshot)))
 
     (defun oh/org-yank-image-a (orig-fn &optional arg)
-      "Paste a clipboard image with `org-download-clipboard', else call ORIG-FN."
-      (if (and (null arg) (oh/clipboard-has-image-p))
-          (org-download-clipboard)
+      "Paste a clipboard image with `oh/org-paste-image', else call ORIG-FN."
+      (if (and (null arg) (oh/clipboard-image-type))
+          (oh/org-paste-image)
         (funcall orig-fn arg)))
 
     (advice-add 'org-yank :around #'oh/org-yank-image-a))
