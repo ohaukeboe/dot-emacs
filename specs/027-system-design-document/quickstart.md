@@ -152,8 +152,16 @@ Fixed on the way:
   record a reason that contradicts the comparison and say so; a dependent
   decision stays OPEN on a reopen; a subsection counts its parent's ASSUMES.
 
-Not done: the ten single-remark updates of SC-009 (three updates kept the
-user's line unchanged), and section 7 after the user's answer.
+SC-009: ten single-remark updates, each by a fresh agent on one remark (a
+question, a change, decide, reopen, add an option, decide again, a source,
+an assumption, a split feature, a new decision). The user's own line in
+"Goal and scope" and the brief were unchanged after every round; the change
+log had ten lines; the document opened after each. Two fixes came of it:
+`design-doc-remark` in a heading's property drawer now puts the remark after
+the drawer, and the skill forbids renumbering a `CUSTOM_ID` (one round had
+renumbered F2 to F3 when splitting a feature).
+
+Not done: section 7 after the user's answer.
 
 Research V2 repeated with the tool itself: `features.org` with eight new
 diagrams came back from `open_design_doc` in about 9 s, not cut off.

@@ -1414,8 +1414,11 @@ region, after the element that holds the region's end."
   (let* ((at (if (use-region-p) (max (point-min) (1- (region-end))) (point)))
          (pos (save-excursion
                 (goto-char at)
-                (if (org-at-heading-p)
-                    (progn (org-end-of-meta-data) (point))
+                (if (or (org-at-heading-p)
+                        ;; In a heading's drawer or planning line: after them.
+                        (memq (org-element-type (org-element-at-point))
+                              '(node-property property-drawer planning drawer)))
+                    (progn (org-back-to-heading t) (org-end-of-meta-data) (point))
                   (org-element-property :end (org-element-at-point))))))
     (deactivate-mark)
     (design-doc--insert-remark pos "")))

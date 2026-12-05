@@ -220,6 +220,7 @@ needs only the path: read the document and continue from it.
 - Diagram blocks have a `#+name:` and `:file img/<name>.svg` and no header
   arguments beyond those `features.org` lists.
 - Tables are at most 90 columns wide.
+- Never renumber a `CUSTOM_ID`: links and `:SPEC:` paths point at it. A new decision or feature takes the next unused number; one that is split keeps its id for one part and gives the other the next number.
 - Org layout: each paragraph, list item and comment is one line, never hard-wrapped (the user reads with `visual-line-mode`); `#+TITLE:` stays at the top and every other setting line sits in the `:SETTINGS:` drawer below it, as in `template.org`.
 - If the `open_design_doc` tool does not exist, Emacs is not connected: say so
   and give the document's path. The file is still the record.

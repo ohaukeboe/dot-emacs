@@ -1160,6 +1160,16 @@ print(3)
     (should (string-search ":CUSTOM_ID: goal\n:END:\n#+begin_remark\nScope?\n#+end_remark\n"
                            (buffer-string)))))
 
+(ert-deftest design-doc-test-remark-in-drawer ()
+  "In a heading's property drawer the remark goes after the drawer."
+  (design-doc-test--in design-doc-test--valid
+    (search-forward ":ASSUMES: d1=B")
+    (design-doc-remark)
+    (insert "Why B?")
+    (should (string-search ":ASSUMES: d1=B\n:END:\n#+begin_remark\nWhy B?\n#+end_remark\n"
+                           (buffer-string)))
+    (should-not (design-doc-validate))))
+
 (ert-deftest design-doc-test-remark-after-region ()
   "With a region, the remark goes after the element holding its end."
   (design-doc-test--in design-doc-test--valid
