@@ -3112,6 +3112,7 @@ Font Awesome font, which =workstation/home.nix= installs.
 animates, and a click on it goes to the page and gives it the keyboard, the
 wheel and pointer motion.  =C-g= or a click elsewhere gives the keys back.
 =:width= and =:height= size the page in pixels (640 by 360 without them).
+The page is aligned like images, by =org-image-align=, so here it is centred.
 =M-x ob-html-kill= ends all pages and their browser.
 
 =ob-html.el= (=packages/=, ERT suite =nix build .#test-ob-html=) starts one

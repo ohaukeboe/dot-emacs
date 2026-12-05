@@ -75,6 +75,18 @@ blank line after it, and the header arguments size it."
                                    300 ob-html-height)))
         (should-not ob-html--pending)))))
 
+(ert-deftest ob-html-test-align ()
+  "A page is aligned like an image, by `org-image-align'."
+  (let ((canvas '(image :type canvas :data-width 640 :data-height 360)))
+    (let ((org-image-align 'center))
+      (should (equal (get-text-property 0 'display (ob-html--align-string canvas))
+                     `(space :align-to (- center (0.5 . ,canvas))))))
+    (let ((org-image-align 'right))
+      (should (equal (get-text-property 0 'display (ob-html--align-string canvas))
+                     `(space :align-to (- right ,canvas)))))
+    (let ((org-image-align 'left))
+      (should-not (ob-html--align-string canvas)))))
+
 (ert-deftest ob-html-test-frame-out-of-sight-is-kept ()
   "A frame of a page no window shows is kept, and not acknowledged."
   (let (drawn)

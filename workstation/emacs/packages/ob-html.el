@@ -19,6 +19,7 @@
 ;; back to Emacs.
 ;;
 ;; Header arguments: :width and :height, the size of the page in pixels.
+;; The page is aligned like an image, by `org-image-align'.
 ;;
 ;; A page out of sight is not drawn, and Chromium stops sending its frames
 ;; until it shows again; its scripts keep running.  A page ends when its
@@ -739,6 +740,16 @@ PARAMS are the header arguments; :width and :height size the page."
             (`(,beg . ,end) (ob-html--display beg end body width height)))))
       (set-marker marker nil))))
 
+(defun ob-html--align-string (canvas)
+  "Return the string that aligns CANVAS as `org-image-align' aligns images.
+Nil when images are not aligned, or aligned left.  Org puts the same
+string before an aligned image; it is displayed before the page."
+  (let ((align-to (pcase (bound-and-true-p org-image-align)
+                    ('center `(- center (0.5 . ,canvas)))
+                    ('right `(- right ,canvas)))))
+    (when align-to
+      (propertize " " 'face 'default 'display `(space :align-to ,align-to)))))
+
 (defun ob-html--display (beg end body width height)
   "Show the HTML document BODY live over the text from BEG to END.
 WIDTH and HEIGHT are the size of the page in pixels."
@@ -758,6 +769,7 @@ WIDTH and HEIGHT are the size of the page in pixels."
       (write-region body nil file nil 'silent))
     (overlay-put ov 'ob-html-view view)
     (overlay-put ov 'display canvas)
+    (overlay-put ov 'before-string (ob-html--align-string canvas))
     (overlay-put ov 'keymap ob-html-view-map)
     (overlay-put ov 'evaporate t)
     (overlay-put ov 'pointer 'arrow)
