@@ -189,6 +189,22 @@
         "type": "github"
       }
     },
+    "emacs-canvas-patch": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790787106,
+        "narHash": "sha256-1HtbkkrwPAdt7z8oDp6Hn+8NlJDArzZcA468EsSX5aQ=",
+        "owner": "minad",
+        "repo": "emacs-canvas-patch",
+        "rev": "0a614cdc8df1d30442615c0ef4ffc7d5148ea983",
+        "type": "github"
+      },
+      "original": {
+        "owner": "minad",
+        "repo": "emacs-canvas-patch",
+        "type": "github"
+      }
+    },
     "emacs-overlay": {
       "inputs": {
         "nixpkgs": [
@@ -904,6 +920,7 @@
         "consult-mu-src": "consult-mu-src",
         "cosmic-pass": "cosmic-pass",
         "disko": "disko",
+        "emacs-canvas-patch": "emacs-canvas-patch",
         "emacs-overlay": "emacs-overlay",
         "flatpaks": "flatpaks",
         "gptel-quick-src": "gptel-quick-src",

@@ -2850,6 +2850,32 @@ Mermaid is a markup language for generating graphs. Pretty similar to PlantUML.
     (add-to-list 'org-babel-load-languages '(mermaid . t)))
 #+end_src
 
+** Live HTML
+=C-c C-c= on an =html= source block shows the page as its result, live: it
+animates, and a click on it goes to the page and gives it the keyboard, the
+wheel and pointer motion.  =C-g= or a click elsewhere gives the keys back.
+=:width= and =:height= size the page in pixels (640 by 360 without them).
+=M-x ob-html-kill= ends all pages and their browser.
+
+=ob-html.el= (=packages/=, ERT suite =nix build .#test-ob-html=) starts one
+headless Chromium for all blocks and reads its screencast over the DevTools
+protocol.  The frames are drawn into a canvas image, which Emacs 32 has and
+Emacs 31 gets from the canvas patch in =workstation/home.nix=, by the
+=embr-canvas= module (=workstation/emacs/embr-canvas.nix=).  The result in the
+file is only a placeholder line.  When one comes into sight, as after the file
+is reopened, its page starts again without executing the block: jit-lock notes
+the placeholders redisplay draws, so only the pages looked at start.  Chromium
+starts in the background and nothing waits for it.  =ob-html-restore= turns
+this off; it is also skipped while =org-confirm-babel-evaluate= would ask.
+
+#+begin_src elisp
+  (use-package ob-html
+    :after org
+    :demand t
+    :config
+    (add-to-list 'org-babel-load-languages '(html . t)))
+#+end_src
+
 ** biblatex
 
 #+begin_src elisp

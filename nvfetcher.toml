@@ -34,6 +34,13 @@ src.cmd = "npm view chrome-devtools-mcp version"
 fetch.github = "tirth8205/code-review-graph"
 src.github_tag = "tirth8205/code-review-graph"
 
+# embr: only its native/embr-canvas.c is used, the module ob-html.el blits
+# Chromium frames into a canvas image with. Tags only, no GitHub releases.
+# Built by workstation/emacs/embr-canvas.nix.
+[embr]
+fetch.github = "emacs-os/embr.el"
+src.github_tag = "emacs-os/embr.el"
+
 # lsp-ltex-plus publishes GitHub releases -> github (latest release).
 [lsp-ltex-plus]
 fetch.github = "emacs-languagetool/lsp-ltex-plus"

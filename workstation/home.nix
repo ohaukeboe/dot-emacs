@@ -11,9 +11,26 @@ let
   isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
   system = pkgs.stdenv.hostPlatform.system;
 
+  # Emacs 31 with the canvas image type of Emacs 32: an image whose pixels a
+  # dynamic module writes, which ob-html.el shows live HTML results in. The
+  # patch's etc/NEWS hunk does not apply to 31.2 and is left out. From Emacs
+  # 32 on the patch is not applied: then delete this, the emacs-canvas-patch
+  # input and the version check in emacs/embr-canvas.nix.
+  emacsBase =
+    if lib.versionOlder pkgs.emacs-unstable-pgtk.version "32" then
+      pkgs.emacs-unstable-pgtk.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [
+          (pkgs.runCommand "canvas-31-without-news.patch" { nativeBuildInputs = [ pkgs.patchutils ]; } ''
+            filterdiff -x '*/etc/NEWS' ${inputs.emacs-canvas-patch}/canvas-31.patch > $out
+          '')
+        ];
+      })
+    else
+      lib.warn "emacs-unstable is Emacs 32 and has canvas images: delete emacsBase's patch in workstation/home.nix and the emacs-canvas-patch input" pkgs.emacs-unstable-pgtk;
+
   # The ghostel the Emacs below is built with; its shell scripts are sourced
   # in Rex terminals.
-  ghostelPkg = (pkgs.emacsPackagesFor pkgs.emacs-unstable-pgtk).ghostel;
+  ghostelPkg = (pkgs.emacsPackagesFor emacsBase).ghostel;
 
   # $EDITOR wrapper: reuse the current Emacs frame when launched from a
   # terminal living inside Emacs (vterm, ghostel or a rexel block); otherwise
@@ -77,7 +94,7 @@ in
     # package = pkgs.emacs-pgtk;
     package = (
       pkgs.emacsWithPackagesFromUsePackage {
-        package = pkgs.emacs-unstable-pgtk;
+        package = emacsBase;
         config = ./emacs/config.org;
         alwaysEnsure = false;
         alwaysTangle = true;
@@ -243,6 +260,12 @@ in
               src = pkgs.nvSources.lsp-ltex-plus.src;
               packageRequires = [ lspModePlist ];
             })
+            # For ob-html.el (emacs/packages/), with websocket.
+            (pkgs.callPackage ./emacs/embr-canvas.nix {
+              inherit (epkgs) emacs;
+              inherit (pkgs) nvSources;
+            })
+            websocket
             rexelPkg
             (epkgs.trivialBuild {
               pname = "consult-rexel";

@@ -55,6 +55,17 @@
       sha256 = "sha256-prDngvKn/a4V6iegxqiZMrC+OmO+ywM9yNE/mf8BKN4=";
     };
   };
+  embr = {
+    pname = "embr";
+    version = "0.99-2";
+    src = fetchFromGitHub {
+      owner = "emacs-os";
+      repo = "embr.el";
+      rev = "0.99-2";
+      fetchSubmodules = false;
+      sha256 = "sha256-xxrcVPsSMe3RkkWieo7Vxa4m62AP8feJbkOJJ/2pFbQ=";
+    };
+  };
   lsp-ltex-plus = {
     pname = "lsp-ltex-plus";
     version = "0.3.0";

@@ -185,6 +185,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # The canvas image type of Emacs 32, backported to Emacs 31 as a patch;
+    # applied in workstation/home.nix for ob-html.el. No tags; track HEAD.
+    # Goes when emacs-unstable is Emacs 32.
+    emacs-canvas-patch = {
+      url = "github:minad/emacs-canvas-patch";
+      flake = false;
+    };
+
     # Emacs packages previously installed via use-package :vc
     claude-code-ide-src = {
       url = "github:manzaltu/claude-code-ide.el";
@@ -370,6 +378,10 @@
           # file. A package for the same reason as test-beads.
           #   nix build .#test-walkthrough -L
           test-walkthrough = nixpkgsFor.${system}.callPackage ./tests/walkthrough.nix { };
+          # The ERT suite of workstation/emacs/packages/ob-html.el; see the
+          # file. A package for the same reason as test-beads.
+          #   nix build .#test-ob-html -L
+          test-ob-html = nixpkgsFor.${system}.callPackage ./tests/ob-html.nix { };
           # The real-render tests of walkthrough.el's Mermaid diagrams, which
           # start Chromium through mermaid-cli; see the file. A package for the
           # same reason as test-beads.
