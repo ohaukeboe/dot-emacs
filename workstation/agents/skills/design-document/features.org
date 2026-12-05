@@ -15,6 +15,7 @@ Rules that hold for every feature:
 
 - A diagram block (=mermaid=, =plantuml=, =dot=) has a =#+name:= and =:file img/<name>.svg=, and may add only =:width= (at most 700; the largest it is shown at, a smaller diagram keeping its own size), =:height=, =:exports=, =:results=, =:eval= and =:fold=; Mermaid also =:theme=.  No =:cmdline=, =:var=, =:dir=, no =#+HEADER:= line, no =header-args= property. The user's Emacs draws it in the theme's colours.
 - Any other block is code.  It runs only when it says =:eval yes=, and then only through =design-doc-run <path>= in the agent's sandbox, never in Emacs. Blocks that only show code stay unmarked.
+- A block whose result matters more than its source has =:fold t=: every diagram, executed code whose output is the point, an interface sketch.  It opens folded with its result in view; =TAB= on its first line shows the source.  A block that is there to be read, such as a data shape, stays unfolded.
 - A block longer than 40 lines has =:fold yes=.  A table row is at most 90 columns wide.
 
 * Mermaid flowchart
@@ -24,7 +25,7 @@ Rules that hold for every feature:
 For: the overview of a system and each main flow, with the existing parts marked as existing.  Written as a =mermaid= block.  Mark an existing part in its label, "(existing)": a dashed outline from =classDef= is not drawn by the SVG library of Emacs.  Limits: about 15 nodes before it is too small to read at the text width; split a larger one into an overview and one diagram per area.  Labels stay short; HTML labels are off.
 
 #+name: mermaid-flowchart
-#+begin_src mermaid :file img/mermaid-flowchart.svg :width 640
+#+begin_src mermaid :file img/mermaid-flowchart.svg :width 640 :fold t
 flowchart LR
   device["Device (existing)"] --> collector[Collector]
   collector --> store[(Store)]
@@ -41,7 +42,7 @@ flowchart LR
 For: one interaction over time between named parties, such as a request and its replies or a retry.  Limits: one scenario per diagram.
 
 #+name: mermaid-sequence
-#+begin_src mermaid :file img/mermaid-sequence.svg :width 640
+#+begin_src mermaid :file img/mermaid-sequence.svg :width 640 :fold t
 sequenceDiagram
   participant D as Device
   participant C as Collector
@@ -62,7 +63,7 @@ sequenceDiagram
 For: the life cycle of one entity.  Limits: states and transitions only; put conditions in the transition labels.
 
 #+name: mermaid-state
-#+begin_src mermaid :file img/mermaid-state.svg :width 480
+#+begin_src mermaid :file img/mermaid-state.svg :width 480 :fold t
 stateDiagram-v2
   [*] --> Pending
   Pending --> Stored: written
@@ -80,7 +81,7 @@ stateDiagram-v2
 For: the schema of the proposed storage, beside its code form (see "Source blocks").  Limits: the main attributes only; the code form is the full one.
 
 #+name: mermaid-er
-#+begin_src mermaid :file img/mermaid-er.svg :width 560
+#+begin_src mermaid :file img/mermaid-er.svg :width 560 :fold t
 erDiagram
   DEVICE ||--o{ READING : sends
   DEVICE {
@@ -104,7 +105,7 @@ erDiagram
 For: components, their interfaces and what depends on what.  Written as a =plantuml= block.  Limits: no =!include=, =!import= or remote =!theme=; the theme's colours are passed on the command line, so set no =skinparam= colours.
 
 #+name: plantuml-component
-#+begin_src plantuml :file img/plantuml-component.svg :width 560
+#+begin_src plantuml :file img/plantuml-component.svg :width 560 :fold t
 @startuml
 component Collector
 component Viewer
@@ -126,7 +127,7 @@ Viewer --> Store
 For: types and their relations when the target language is object-oriented. Data shapes as such are written as code (see "Source blocks").
 
 #+name: plantuml-class
-#+begin_src plantuml :file img/plantuml-class.svg :width 480
+#+begin_src plantuml :file img/plantuml-class.svg :width 480 :fold t
 @startuml
 class Reading {
   device: DeviceId
@@ -151,7 +152,7 @@ Device "1" -- "*" Reading
 For: where the parts run: hosts, containers, services.
 
 #+name: plantuml-deployment
-#+begin_src plantuml :file img/plantuml-deployment.svg :width 480
+#+begin_src plantuml :file img/plantuml-deployment.svg :width 480 :fold t
 @startuml
 node "Home server" {
   component Collector
@@ -172,7 +173,7 @@ Device --> Collector
 For: dependency graphs and other free-form graphs that the layouts of Mermaid and PlantUML draw badly.  Written as a =dot= block.  Limits: no =image= or =imagepath= attribute; colours come from the theme.
 
 #+name: dot
-#+begin_src dot :file img/dot.svg :width 480
+#+begin_src dot :file img/dot.svg :width 480 :fold t
 digraph {
   rankdir=LR
   collector -> store
@@ -217,7 +218,7 @@ CREATE TABLE reading (
 For: a figure the design rests on, computed rather than asserted: a volume, a size, a cost.  Any Babel language.  Written with =:eval yes= and a =#+name:=; the agent runs =design-doc-run <path>=, which writes the result below the block.  Limits: runs in the agent's sandbox, from the document's directory; it can write there and in the temp directory, nowhere else.  A block whose result is missing is an error until =design-doc-run= has run.
 
 #+name: volume
-#+begin_src python :eval yes :results output
+#+begin_src python :eval yes :results output :fold t
 devices, per_second = 40, 0.1
 print(int(devices * per_second * 86400), "readings a day")
 #+end_src
@@ -232,7 +233,7 @@ print(int(devices * per_second * 86400), "readings a day")
 For: a measured or modelled curve.  Written with =:results output raw=: the block saves its figure under =img/= and prints an Org link to it, which becomes its result.  Limits: as for executed code; the image goes under =img/=.
 
 #+name: load
-#+begin_src python :eval yes :results output raw
+#+begin_src python :eval yes :results output raw :fold t
 import matplotlib
 matplotlib.use("svg")
 import matplotlib.pyplot as plt
@@ -288,7 +289,7 @@ Limits: =design-doc-run= compiles each fragment with tectonic and reports one th
 :END:
 For: a rough sketch of a screen, live in the document.  Written as an =html= block with =:width= and =:height= in pixels.  Limits: a sketch, not a mockup; plain HTML and CSS with absolute URLs only.  It runs in headless Chromium when the document is opened.
 
-#+begin_src html :width 640 :height 200
+#+begin_src html :width 640 :height 200 :fold t
 <div style="font-family: sans-serif; padding: 1em">
   <h3>Readings</h3>
   <table style="border-collapse: collapse">

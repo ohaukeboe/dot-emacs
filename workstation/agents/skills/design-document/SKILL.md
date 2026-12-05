@@ -208,6 +208,11 @@ needs only the path: read the document and continue from it.
   directory, except the specification that **Specify** writes.
 - Code in a document: data shapes, schemas, interface signatures, short
   excerpts. A block longer than 40 lines has `:fold yes`.
+- A block whose result matters more than its source gets `:fold t`, so it
+  opens folded with the result in view: every diagram block, a block marked
+  `:eval yes` whose output is the point (a figure, a plot), an `html`
+  sketch. A block that is itself the content (a data shape, a schema) stays
+  unfolded.
 - A document may compute: a Python (or other) block marked `:eval yes` for a
   figure or a plot, a table formula in Calc or Lisp. Blocks that only show code
   stay unmarked and are never run. Never ask the user to execute a block, and

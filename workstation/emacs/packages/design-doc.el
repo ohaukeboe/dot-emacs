@@ -1164,8 +1164,21 @@ scales PlantUML and Graphviz diagrams up."
 
 ;;;; Opening a document (the open_design_doc tool)
 
+(defvar-local design-doc--refold nil
+  "Non-nil when the buffer was reverted or rendered and needs folding again.")
+
 (defvar-local design-doc--shown nil
   "Non-nil once `design-doc-open' has displayed this buffer.")
+
+(defun design-doc--refold ()
+  "Fold the drawers and the source blocks marked :fold yes or :fold t.
+Reverting and rendering lose the folds Org made when the file was opened."
+  (org-fold-hide-drawer-all)
+  (org-block-map
+   (lambda ()
+     (when (design-doc--yes-p
+            (cdr (assq :fold (nth 2 (org-babel-get-src-block-info 'no-eval)))))
+       (org-fold-hide-block-toggle t t)))))
 
 (defun design-doc--show (buffer)
   "Display BUFFER in a window that is not a side window."
@@ -1205,18 +1218,23 @@ no table."
                  (buffer (or existing (find-file-noselect path))))
             (with-current-buffer buffer
               (unless (verify-visited-file-modtime buffer)
-                (revert-buffer t t nil))
+                (revert-buffer t t nil)
+                (setq design-doc--refold t))
               (unless (derived-mode-p 'org-mode) (org-mode))
               (let ((errors (design-doc-validate)))
                 (if errors
                     (cons 'errors errors)
                   (design-doc--update-derived)
                   (let ((rendered (design-doc--render)))
+                    (when (> (car rendered) 0) (setq design-doc--refold t))
                     ;; The tool's own save leaves no backup file beside the document.
                     (when (buffer-modified-p)
                       (let ((make-backup-files nil)) (save-buffer)))
                     (if (cdr rendered)
                         (cons 'errors (cdr rendered))
+                      (when design-doc--refold
+                        (setq design-doc--refold nil)
+                        (design-doc--refold))
                       (when show (design-doc--show buffer))
                       (cons 'ok (design-doc--summary))))))))))))))
 
@@ -1616,6 +1634,8 @@ on save.
         (when (fboundp 'org-display-inline-image--width)
           (advice-add 'org-display-inline-image--width :around #'design-doc--image-width))
         (add-hook 'before-save-hook #'design-doc--before-save nil t)
+        ;; Auto-revert follows the agent's edits and drops the folds.
+        (add-hook 'after-revert-hook #'design-doc--refold nil t)
         (add-hook 'after-change-functions #'design-doc--schedule-remarks nil t)
         (design-doc--remark-overlays)
         (when (bound-and-true-p font-lock-mode) (font-lock-flush))
@@ -1632,6 +1652,7 @@ on save.
     (kill-local-variable 'org-babel-default-header-args:plantuml)
     (kill-local-variable 'org-babel-default-header-args:dot)
     (remove-hook 'before-save-hook #'design-doc--before-save t)
+    (remove-hook 'after-revert-hook #'design-doc--refold t)
     (remove-hook 'after-change-functions #'design-doc--schedule-remarks t)
     (when design-doc--remark-timer (cancel-timer design-doc--remark-timer))
     (setq design-doc--remark-timer nil)

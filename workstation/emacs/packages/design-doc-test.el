@@ -901,6 +901,15 @@ print(3)
       (should (string-search "Status: draft, 1 open of 1" saved))
       (should (string-search "[[file:img/overview.svg]]" saved)))))
 
+(ert-deftest design-doc-test-open-folds-marked-blocks ()
+  "After rendering, a block marked :fold t is folded again."
+  (design-doc-test--with-file (design-doc-test--sub ":width 640" ":width 640 :fold t")
+    (design-doc-test--stubbed
+      (should (eq (car (design-doc-open file)) 'ok)))
+    (goto-char (point-min))
+    (search-forward "flowchart LR")
+    (should (org-fold-folded-p (point)))))
+
 (ert-deftest design-doc-test-open-refuses-unsaved ()
   "A modified buffer is left alone."
   (design-doc-test--with-file design-doc-test--valid
@@ -1081,7 +1090,9 @@ print(3)
     (should design-doc-mode)
     (should (eq (cdr (assoc "OPEN" org-todo-keyword-faces)) 'design-doc-open))
     (should (memq #'design-doc--before-save before-save-hook))
+    (should (memq #'design-doc--refold after-revert-hook))
     (design-doc-mode -1)
+    (should-not (memq #'design-doc--refold after-revert-hook))
     (should-not (local-variable-p 'org-todo-keyword-faces))
     (should-not (memq #'design-doc--before-save before-save-hook)))
   (design-doc-test--in "#+TITLE: Notes\n\n* A\n#+DESIGN_DOC: 1 is not a keyword here\n"
