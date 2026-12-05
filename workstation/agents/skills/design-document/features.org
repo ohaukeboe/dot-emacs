@@ -13,7 +13,7 @@ This file is the one description of what a design document can show and how each
 
 Rules that hold for every feature:
 
-- A diagram block (=mermaid=, =plantuml=, =dot=) has a =#+name:= and =:file img/<name>.svg=, and may add only =:width= (at most 700), =:height=, =:exports=, =:results=, =:eval= and =:fold=; Mermaid also =:theme=.  No =:cmdline=, =:var=, =:dir=, no =#+HEADER:= line, no =header-args= property. The user's Emacs draws it in the theme's colours.
+- A diagram block (=mermaid=, =plantuml=, =dot=) has a =#+name:= and =:file img/<name>.svg=, and may add only =:width= (at most 700; the largest it is shown at, a smaller diagram keeping its own size), =:height=, =:exports=, =:results=, =:eval= and =:fold=; Mermaid also =:theme=.  No =:cmdline=, =:var=, =:dir=, no =#+HEADER:= line, no =header-args= property. The user's Emacs draws it in the theme's colours.
 - Any other block is code.  It runs only when it says =:eval yes=, and then only through =design-doc-run <path>= in the agent's sandbox, never in Emacs. Blocks that only show code stay unmarked.
 - A block longer than 40 lines has =:fold yes=.  A table row is at most 90 columns wide.
 

@@ -727,9 +727,11 @@ A, as the list is short.
   "PlantUML and Graphviz get the theme's colours on the command line."
   (let ((colours '("#111111" "#eeeeee" "#808080")))
     (let ((args (design-doc--plantuml-args colours)))
-      (should (equal (seq-take args 6)
-                     '("-tsvg" "-SbackgroundColor=transparent" "-SdefaultFontColor=#eeeeee"
+      (should (equal (seq-take args 5)
+                     '("-SbackgroundColor=transparent" "-SdefaultFontColor=#eeeeee"
                        "-SarrowColor=#eeeeee" "-SarrowFontColor=#eeeeee" "-Sshadowing=false")))
+      ;; ob-plantuml adds -tsvg itself; a second one makes PlantUML write PNG.
+      (should-not (member "-tsvg" args))
       (should (member "-ScomponentBackgroundColor=#111111" args))
       (should (member "-SnodeBorderColor=#808080" args)))
     (should (equal (design-doc--dot-args colours)
@@ -871,6 +873,19 @@ print(3)
     (cl-letf (((symbol-function 'design-doc--load-language) (lambda (_) nil)))
       (should (equal (cdr (design-doc--render))
                      '("overview: no Babel support for mermaid"))))))
+
+(ert-deftest design-doc-test-diagram-shown-at-its-width ()
+  "A diagram result is shown at its block's :width."
+  (design-doc-test--in (design-doc-test--sub
+                        "#+end_src\n\n* Decisions"
+                        "#+end_src\n\n#+RESULTS: overview\n[[file:img/overview.svg]]\n\n* Decisions")
+    (search-forward "[[file:img/overview.svg")
+    (let ((link (org-element-context)))
+      (should (equal (design-doc--result-width link) 640))
+      (design-doc-mode 1)
+      (should (equal (design-doc--image-width (lambda (_) 999) link) 640))
+      (design-doc-mode -1)
+      (should (equal (design-doc--image-width (lambda (_) 999) link) 999)))))
 
 ;;;; Opening (the tool's body)
 

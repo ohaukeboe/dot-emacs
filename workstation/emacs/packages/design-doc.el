@@ -894,7 +894,9 @@ nothing and evaluates nothing."
   "PlantUML command-line arguments for COLOURS (background fg border)."
   (pcase-let ((`(,bg ,fg ,border) colours))
     (append
-     (list "-tsvg" "-SbackgroundColor=transparent"
+     ;; No -tsvg: ob-plantuml adds it from the :file extension, and PlantUML
+     ;; given -tsvg twice writes PNG.
+     (list "-SbackgroundColor=transparent"
            (concat "-SdefaultFontColor=" fg) (concat "-SarrowColor=" fg)
            (concat "-SarrowFontColor=" fg) "-Sshadowing=false")
      (mapcan (lambda (e) (list (format "-S%sBackgroundColor=%s" e bg)
@@ -957,7 +959,9 @@ A block the user executes by hand is then themed like a rendered one."
 
 (defun design-doc--block-hash (b colours)
   "The stamp hash of block plist B under COLOURS."
-  (sha1 (prin1-to-string (list (plist-get b :language) (plist-get b :value)
+  ;; The leading number changes when the renderer's command line does, so
+  ;; images made by an older one are drawn again.
+  (sha1 (prin1-to-string (list 2 (plist-get b :language) (plist-get b :value)
                                (plist-get b :own) colours))))
 
 (defun design-doc--image (b)
@@ -1120,6 +1124,43 @@ Return (EXECUTED . ERRORS).  Executes no other block and no table."
         (setq design-doc--queue
               (mapcar (lambda (b) (copy-marker (plist-get b :begin))) stale))
         (run-with-idle-timer 1 nil #'design-doc--render-next (current-buffer))))))
+
+;;;; Showing diagrams at their :width
+
+(defun design-doc--result-width (link)
+  "The :width of the drawn block whose result LINK is, as a number, or nil."
+  (when-let* ((paragraph (org-element-lineage link 'paragraph))
+              ((org-element-property :results paragraph))
+              (result (org-element-begin paragraph)))
+    (org-with-wide-buffer
+     (goto-char result)
+     (let ((case-fold-search t))
+       (when (re-search-backward "^[ \t]*#\\+begin_src[ \t]+\\(mermaid\\|plantuml\\|dot\\)\\_>"
+                                 nil t)
+         (let ((info (org-babel-get-src-block-info 'no-eval)))
+           (and (eql (org-babel-where-is-src-block-result nil info) result)
+                (let ((width (cdr (assq :width (nth 2 info)))))
+                  (cond ((numberp width) width)
+                        ((stringp width) (string-to-number width)))))))))))
+
+(defun design-doc--natural-width (link)
+  "The width in pixels LINK's image has of its own, or nil."
+  (ignore-errors
+    (let ((file (expand-file-name (org-element-property :path link))))
+      (and (display-graphic-p) (file-readable-p file)
+           (car (image-size (create-image file) t))))))
+
+(defun design-doc--image-width (width link)
+  "Run WIDTH, `org-display-inline-image--width', on LINK.
+In a design document a diagram is shown at its block's :width, or at its
+own size when that is smaller, never at `org-image-actual-width', which
+scales PlantUML and Graphviz diagrams up."
+  (or (and (bound-and-true-p design-doc-mode)
+           (let ((w (design-doc--result-width link)))
+             (and w (> w 0)
+                  (let ((own (design-doc--natural-width link)))
+                    (if (and own (> own 0)) (min w own) w)))))
+      (funcall width link)))
 
 ;;;; Opening a document (the open_design_doc tool)
 
@@ -1572,6 +1613,8 @@ on save.
                 (cons (local-variable-p 'org-modern-todo-faces) old))
           (setq-local org-modern-todo-faces (append design-doc--modern-faces old)))
         (design-doc--apply-theme)
+        (when (fboundp 'org-display-inline-image--width)
+          (advice-add 'org-display-inline-image--width :around #'design-doc--image-width))
         (add-hook 'before-save-hook #'design-doc--before-save nil t)
         (add-hook 'after-change-functions #'design-doc--schedule-remarks nil t)
         (design-doc--remark-overlays)
