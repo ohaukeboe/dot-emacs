@@ -3665,7 +3665,7 @@ The switch itself. Each part is a buffer-local minor mode that cleans up after i
 Two more things belong to the look and are undone with it:
 
 - *Text size.* The sans face looks much smaller than RobotoMono at the same size, so prose is scaled by =my/org-document-look-text-height=. Everything mixed-pitch keeps monospace is scaled back, so tables and code keep their size. Font-lock faces are left out: in a source block they sit on top of =org-block=, and the two relative heights would multiply, shrinking keywords, strings and comments below the rest of the code. olivetti widens its body by the same factor, as it does for =text-scale-mode=, so the look divides =olivetti-body-width= by it to keep the column's width.
-- *List items.* Org gives the continuation lines of an item a prefix of plain spaces, and =visual-wrap-prefix-mode= uses it as it is; in a proportional face that is narrower than the =• = on the first line. visual-wrap also takes heading stars, =#+= keywords and table bars for a prefix and pads them, which indents headings and shifts table columns. So in the document look visual-wrap leaves Org buffers alone, and the look lays out list items itself: indentation and bullet take whole columns, and continuation lines are indented by the same columns. Bullets are compositions rather than org-modern display strings (=org-modern-list= is nil), so they are real text the layout can measure. The space after a bullet stretches to the item's text column with =:align-to=. (Padding the bullet with a minimum width instead drew the padding in the face of the text after it, so an item that starts with a link was underlined from the bullet on.)
+- *List items.* Org gives the continuation lines of an item a prefix of plain spaces, and =visual-wrap-prefix-mode= uses it as it is; in a proportional face that is narrower than the =• = on the first line. visual-wrap also takes heading stars, =#+= keywords and table bars for a prefix and pads them, which indents headings and shifts table columns. So in the document look visual-wrap leaves Org buffers alone, and the look lays out list items itself: indentation and bullet take whole columns, and continuation lines are indented by the same columns. Bullets are compositions rather than org-modern display strings (=org-modern-list= is nil), so they are real text the layout can measure. The space after a bullet stretches to the item's text column with =:align-to=. Bullets are dim, like the section numbers. (Padding the bullet with a minimum width instead drew the padding in the face of the text after it, so an item that starts with a link was underlined from the bullet on.)
 - *Links* have the prose's weight; the theme makes them bold.
 - *Colon blocks* (Org's fixed-width lines, =: text=) show a grey bar in place of the colon, unbroken from line to line, and their text in the default colour. They and inline code (=~code~=) share the =org-code= face, which loses its background and grows to =my/org-document-look-code-height=; source blocks keep theirs, which comes from =org-block=.
 - *Tags* are quiet lower-case text joined by " · "; the ones Org sets itself (=my/org-document-look-tag-icons=) become icons.
@@ -3695,6 +3695,10 @@ Two more things belong to the look and are undone with it:
   The names are nerd-icons Material Design icons.  Org sets these tags
   itself; add more as you like.  Other tags show as lower-case text.")
 
+  (defface my/org-document-look-bullet '((t :inherit shadow))
+    "Bullet of a plain list item in the Org document look.
+  Dim like the section numbers, so the item's text leads.")
+
   (defface my/org-document-look-bar '((t :inherit shadow :inverse-video t))
     "Bar the Org document look draws in place of a colon block's colon.")
 
@@ -3717,7 +3721,9 @@ Two more things belong to the look and are undone with it:
           (char (match-string 2)))
       (when (member char '("-" "+"))
         (compose-region (match-beginning 2) (match-end 2)
-                        (aref (if (equal char "-") "•" "‣") 0)))
+                        (aref (if (equal char "-") "•" "‣") 0))
+        (font-lock-prepend-text-property (match-beginning 2) (match-end 2)
+                                         'face 'my/org-document-look-bullet))
       (when (> indent 0)
         (put-text-property (match-beginning 1) (match-end 1)
                            'display `(space :width (,indent . width))))
