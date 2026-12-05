@@ -3828,6 +3828,18 @@ A change to how this is written or shown is mirrored in =workstation/agents/skil
             (concat org-latex-preview-preamble
                     "\n\\PassOptionsToPackage{xetex}{preview}")))
 
+    ;; Org leaves the colour out of a fragment whose colours match the one
+    ;; before it (:continue-color), expecting it to carry over. Here every
+    ;; fragment is its own PDF page, and a page starts black, so such a
+    ;; fragment came out black on a dark theme. Always write the colour.
+    (defun my/org-latex-preview-always-color (args)
+      "Drop :continue-color from the appearance options in ARGS."
+      (append (seq-take args 2)
+              (list (plist-put (copy-sequence (nth 2 args)) :continue-color nil))
+              (nthcdr 3 args)))
+    (advice-add 'org-latex-preview--tex-styled :filter-args
+                #'my/org-latex-preview-always-color)
+
     ;; `org-latex-preview-mode' only notices fragments as they are typed when
     ;; it sees \( \) \[ \] or \begin/\end; a typed $...$ got no preview until
     ;; the whole buffer was previewed again. Do for each typed `$' what Org

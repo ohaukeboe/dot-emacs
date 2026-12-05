@@ -24,6 +24,8 @@
   (push '("#+end_quote" . ?) prettify-symbols-alist)
 
   ;; Drawers
+  (push '(":SETTINGS:" . "") prettify-symbols-alist)
+  (push '(":settings:" . "") prettify-symbols-alist)
   (push '(":PROPERTIES:" . "") prettify-symbols-alist)
   (push '(":properties:" . "") prettify-symbols-alist)
   (push '(":options:" . "") prettify-symbols-alist)
