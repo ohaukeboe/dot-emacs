@@ -1,0 +1,548 @@
+#+TITLE: Remote Claude sessions from the laptop's Emacs
+:SETTINGS:
+#+DATE: [2026-12-06 Sun]
+#+DESIGN_DOC: 1
+#+TODO: OPEN | DECIDED MOOT
+#+PROPERTY: header-args :eval no
+#+PROPERTY: header-args:mermaid :eval yes
+#+PROPERTY: header-args:plantuml :eval yes
+#+PROPERTY: header-args:dot :eval yes
+#+PROPERTY: header-args:html :eval yes
+:END:
+
+* Brief
+:PROPERTIES:
+:CUSTOM_ID: brief
+:VISIBILITY: folded
+:END:
+#+begin_quote
+I find that I often use a laptop and ssh into the machine 'desktop' in order to have a claude code session that can run without the laptop having to be on, and that has more compute power. Right now I just open up a terminal and ssh into the machine then run emacsclient in the terminal. But I would prefer if I could use my gui emacs session and connect over tramp, and then make use of the Rex multiplexer via https://github.com/dakra/rexel in order to have the terminal and claude sessions persistent. This would however require the claude sesison to connect to the host computers running emacs session for its MCP connections instead of my laptop's
+#+end_quote
+
+* Goal and scope
+:PROPERTIES:
+:CUSTOM_ID: goal
+:END:
+The goal is to run Claude instances on =desktop= from the GUI Emacs on the laptop. The project is opened over TRAMP (=/ssh:desktop:...=). Claude runs in a Rex tab on desktop's Rex server, so it keeps running while the laptop sleeps or is off. When the laptop comes back, its Emacs takes the instance up again: the Claude side window, the review hand-off and the Emacs tools work as they do for a local instance.
+
+In scope:
+- starting a Claude instance for a TRAMP project in a Rex tab on desktop;
+- connecting every channel from Claude to Emacs: the IDE connection, the =emacs-tools= server, the Emacs stdio MCP servers (=elisp-dev-mcp=, =lsp-mcp=) and the hooks that call =emacsclient= (commit gate, format on edit, =EDITOR=);
+- mapping file paths between desktop's view (=/home/oskar/...=) and the laptop's TRAMP view (=/ssh:desktop:/home/oskar/...=);
+- taking an instance up again after the laptop's Emacs detached, slept or restarted;
+- moving an instance between Emacs sessions: started on desktop and continued from a laptop, started from one laptop and continued from another, or continued on desktop itself. For this every Claude instance, local ones included, runs in a Rex tab.
+
+Out of scope: other hosts than =desktop= beyond what falls out of the design for free; changes to upstream claude-code-ide or rexel (the design works through their public functions and advice in =config.org=, and names what an upstream change would simplify).
+
+Terms:
+
+- UI Emacs :: the Emacs the user looks at, here the laptop's GUI Emacs.
+- Host Emacs :: an Emacs daemon on the machine where Claude runs, here desktop.
+- Remote instance :: a Claude instance (see =GLOSSARY.md=) whose process runs on another machine than its UI Emacs.
+- Owner :: the one Emacs that has taken up an instance now; it holds the instance's forwards and answers its tool calls.
+
+* Decisions at a glance
+:PROPERTIES:
+:CUSTOM_ID: index
+:END:
+#+BEGIN: design-decisions
+Status: settled
+
+| id | decision                                 | state   | option | depends on |
+|----+------------------------------------------+---------+--------+------------|
+| [[#d1][D1]] | Which Emacs serves a remote instance's … | DECIDED | C      |            |
+| [[#d2][D2]] | How do the UI Emacs's ports reach deskt… | DECIDED | A      | D1=C       |
+| [[#d3][D3]] | How is a remote instance started and ow… | DECIDED | A      |            |
+| [[#d4][D4]] | How do desktop's emacsclient callers re… | DECIDED | A      | D1=C       |
+| [[#d5][D5]] | What happens when an Emacs takes up an … | DECIDED | A      | D2=A D3=A  |
+#+END:
+
+* Overview
+:PROPERTIES:
+:CUSTOM_ID: overview
+:ASSUMES: d1=C d2=A d3=A d4=A
+:END:
+Assumes [[#d1][D1]]: C, [[#d2][D2]]: A, [[#d3][D3]]: A, [[#d4][D4]]: A.
+
+Claude talks to Emacs over four channels today, all on one machine:
+
+1. the *IDE connection*: a WebSocket server in Emacs (=claude-code-ide-mcp.el=), announced by a lockfile =~/.claude/ide/<port>.lock= and the variable =CLAUDE_CODE_SSE_PORT= that claude-code-ide sets when it starts Claude[fn:ide-src]; it carries open-file, diff and selection calls;
+2. the *=emacs-tools= server*: an HTTP MCP server in Emacs at =http://localhost:<port>/mcp/<session>=, passed to Claude with =--mcp-config=[fn:ide-src]; it carries the tools defined with =claude-code-ide-make-tool=, such as =open_design_doc= and =magit_review_comments=;
+3. the *Emacs stdio MCP servers* (=elisp-dev-mcp=, =lsp-mcp=): =emacs-mcp-stdio.sh= relays each JSON-RPC message through =emacsclient= to the default server socket[fn:mcp-nix];
+4. *=emacsclient= hooks*: the commit gate in =emacs= mode, format on edit, and =EDITOR=emacsclient= in ghostel buffers[fn:gate].
+
+Both Emacs servers of channels 1 and 2 listen on =127.0.0.1= only[fn:ide-src]. A Claude process on desktop therefore reaches none of the laptop's channels without a forward, and channels 3 and 4 reach whatever Emacs listens on desktop's default socket.
+
+The design splits the channels by what they are for. Channels 1 and 2 and the user-facing hooks (commit gate, =EDITOR=) go to the UI Emacs on the laptop, through reverse forwards that rexel opens in the project's Rex session. Channel 3 and format on edit stay on desktop and go to the host Emacs, a daemon that is always there, so code navigation and diagnostics keep working while the laptop is off. Paths are mapped in the UI Emacs only.
+
+#+name: overview
+#+begin_src mermaid :file img/overview.svg :width 880 :fold t
+flowchart LR
+  subgraph laptop[Laptop]
+    ui["UI Emacs (existing)"]
+    ws[IDE server]
+    tools[emacs-tools server]
+    tcp[Emacs TCP server]
+    ui --- ws & tools & tcp
+  end
+  subgraph desktop[Desktop]
+    rex["Rex server (existing)"]
+    claude[Claude in Rex tab]
+    host["Host Emacs daemon (existing)"]
+    stdio["stdio MCP servers (existing)"]
+    hooks[commit gate, EDITOR]
+    fmt["format on edit (existing)"]
+  end
+  rex --> claude
+  claude -->|forward| ws
+  claude -->|forward| tools
+  hooks -->|forward| tcp
+  claude --> stdio --> host
+  fmt --> host
+#+end_src
+
+#+RESULTS: overview
+[[file:img/overview.svg]]
+
+Existing parts the design builds on: the personal Rex server (=services.rex= in =workstation/home.nix=), which runs on every Linux host; rexel's ssh servers, which pick desktop's Rex server from a TRAMP directory and reach its socket through ssh[fn:rexel-readme]; rexel's reverse port forwards[fn:rexel-pf]; claude-code-ide with the ghostel backend; and the Emacs daemon desktop already runs for the current =emacsclient -t= workflow.
+
+There is no storage beyond one small JSON file per remote instance on desktop, shown under [[#data][Data]].
+
+* Main flows
+:PROPERTIES:
+:CUSTOM_ID: flows
+:ASSUMES: d2=A d3=A d5=A
+:END:
+Assumes [[#d2][D2]]: A, [[#d3][D3]]: A, [[#d5][D5]]: A.
+
+** Start a remote instance
+:PROPERTIES:
+:CUSTOM_ID: flow-start
+:END:
+The user is in a buffer under =/ssh:desktop:~/projects/x/= and starts Claude as usual. claude-code-ide uses the rexel backend for every instance; the Rex server is that of the project's machine, desktop's for this TRAMP directory and the local one for a local directory. The Emacs that starts the instance is its first owner. Desktop-side ports are picked once per instance and never change: Claude is started with them in its environment and its =--mcp-config=, and cannot learn new ones.
+
+#+name: flow-start
+#+begin_src mermaid :file img/flow-start.svg :width 680 :fold t
+sequenceDiagram
+  participant U as UI Emacs
+  participant R as Rex server
+  participant D as Desktop files
+  participant C as Claude
+  U->>U: start IDE and tools servers on L1, L2
+  U->>R: reverse forward P1 to L1, P2 to L2
+  R-->>U: listening on P1, P2
+  U->>D: write ide/P1.lock and instance record
+  U->>R: new tab in project session: claude
+  R->>C: start with SSE_PORT=P1, mcp-config P2
+  C->>R: connect 127.0.0.1:P1 and P2
+  R->>U: relay to L1, L2
+#+end_src
+
+#+RESULTS: flow-start
+[[file:img/flow-start.svg]]
+
+** Laptop goes away
+:PROPERTIES:
+:CUSTOM_ID: flow-detach
+:END:
+When the UI Emacs detaches, exits or loses the network, rexel closes its forwards on a detach or exit and keeps them over a redial[fn:rexel-pf]. Claude keeps running in its Rex tab. Its IDE connection and =emacs-tools= calls fail until the UI Emacs is back; Claude Code retries an HTTP MCP server five times with backoff and then marks it failed[fn:cc-mcp]. The stdio MCP servers and format on edit keep working against the host Emacs. The commit gate finds no UI Emacs and falls back to =ask=.
+
+** Take an instance up from any Emacs
+:PROPERTIES:
+:CUSTOM_ID: flow-resume
+:END:
+Any Emacs attaches to the Rex server of the instance's machine (=M-z= in the project, or =C-c z=): the same laptop after sleep, another laptop, or desktop's own GUI Emacs. rexel does not rebuild forwards that a former Emacs opened[fn:rexel-pf], so the new owner does it from the instance records. When another Emacs still holds the instance, it is taken over as [[#d5][D5]] decides.
+
+#+name: flow-resume
+#+begin_src mermaid :file img/flow-resume.svg :width 680 :fold t
+sequenceDiagram
+  participant U as UI Emacs
+  participant D as Desktop files
+  participant R as Rex server
+  participant C as Claude (running)
+  U->>R: attach project session
+  U->>D: read instance records of the session
+  U->>D: write itself as owner (take over, D5)
+  U->>U: register session id, new servers on L1', L2'
+  U->>R: reverse forward P1 to L1', P2 to L2'
+  U->>D: rewrite ide/P1.lock
+  U->>U: adopt the Rex tab as the instance buffer
+  C->>R: reconnect P1, P2 (or user runs /ide, /mcp)
+  R->>U: relay
+#+end_src
+
+#+RESULTS: flow-resume
+[[file:img/flow-resume.svg]]
+
+On the instance's own machine (desktop's GUI Emacs for a desktop instance) the same steps run: the path mapping is the identity, the record and lockfile are local files, and the forwards still go through rexel, so there is one code path. If =P1= or =P2= is taken by then, rexel listens on another port[fn:rexel-readme] and the instance cannot be reached over that channel; the UI Emacs says so and offers to restart Claude with =claude --resume=.
+
+* Data
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+The code is Emacs Lisp, the language of the existing integration; the instance record is JSON so that a shell script on desktop (the commit gate) can read it too.
+
+The *instance record*, one file per instance on the machine Claude runs on, =~/.local/state/claude-rex/<session-id>.json=. The owner writes it on start and on take-over, and every Emacs that takes the instance up reads it; it holds everything that must outlive the owner.
+
+#+begin_src json
+{
+  "sessionId": "x-1733480000-ab12",
+  "name": "main",
+  "projectDir": "/home/oskar/projects/x",
+  "rexSession": "x",
+  "rexTab": "claude: main",
+  "idePort": 41231,
+  "toolsPort": 41232,
+  "emacsServerPort": 41233,
+  "owner": {"host": "laptop", "pid": 4242},
+  "started": "2026-12-06T12:00:00Z"
+}
+#+end_src
+
+The lockfile Claude reads, =~/.claude/ide/<idePort>.lock= on desktop, has the content claude-code-ide writes today[fn:ide-src], with =workspaceFolders= in desktop's form:
+
+#+begin_src json
+{"pid": 12345, "workspaceFolders": ["/home/oskar/projects/x"],
+ "ideName": "Emacs", "transport": "ws"}
+#+end_src
+
+In the UI Emacs, a remote instance's session carries its TRAMP prefix, from which every path is mapped:
+
+#+begin_src elisp
+(cl-defstruct (my/claude-remote (:constructor my/claude-remote-make))
+  "The remote side of a Claude instance whose process runs on another host."
+  prefix        ; "/ssh:desktop:", as file-remote-p returns it
+  record        ; the instance record, as an alist
+  forwards)     ; the rexel forwards of the IDE, tools and Emacs server ports
+#+end_src
+
+* Interfaces
+:PROPERTIES:
+:CUSTOM_ID: interfaces
+:ASSUMES: d3=A d4=A
+:END:
+Assumes [[#d3][D3]]: A, [[#d4][D4]]: A.
+
+Path mapping, at the boundary of the IDE and =emacs-tools= servers. Every path argument that comes from Claude goes through =my/claude-remote-to-emacs=; every path Emacs sends to Claude (selection, open buffers, diagnostics) through =my/claude-remote-to-claude=. A local instance has no =my/claude-remote= and both are the identity. The mapping uses only the TRAMP prefix: =my/claude-remote-to-claude= is =file-local-name=, and =my/claude-remote-to-emacs= prepends the prefix to an absolute path, so it holds for any user name and home directory on either machine. Paths on the instance's machine (the instance record, the lockfile directory) are resolved there, through TRAMP's =~= and that machine's =CLAUDE_CONFIG_DIR= (read once with =process-file=), never derived from the local home. Each Emacs adds its own prefix, so two laptops that reach desktop as =/ssh:desktop:= and =/ssh:oskar@desktop.lan:= share one record. Ruled out: rewriting the JSON in a proxy on desktop, which would have to know which argument of every tool is a path.
+
+#+begin_src elisp
+(defun my/claude-remote-to-emacs (session path)
+  "Return PATH, as Claude on SESSION's host names it, as Emacs reaches it.")
+(defun my/claude-remote-to-claude (session file)
+  "Return FILE, an Emacs file name, as Claude on SESSION's host names it.")
+#+end_src
+
+The rexel backend of claude-code-ide, beside =vterm=, =eat= and =ghostel=:
+
+#+begin_src elisp
+(defun my/claude-rexel-start (session-id directory env args)
+  "Start Claude for SESSION-ID in a new tab of DIRECTORY's Rex session.
+ENV and ARGS are those claude-code-ide gives the other backends, with
+ports and paths already in the remote host's form.  Return the block buffer.")
+
+(defun my/claude-remote-resume (&optional rex-session)
+  "Take up the instances of REX-SESSION, by default the current project's.
+Read their instance records, become their owner (taking them over from another
+Emacs), register their sessions, open their forwards on the recorded ports and
+rewrite their lockfiles.  Return the instances taken up.")
+#+end_src
+
+The UI Emacs server for desktop's =emacsclient= callers: a TCP server on the laptop's =127.0.0.1=, reverse forwarded to =emacsServerPort=, and a server file on desktop at =~/.local/state/claude-rex/<session-id>.server= naming =127.0.0.1:<emacsServerPort>= and the key. A wrapper on desktop picks the target:
+
+#+begin_src sh
+# claude-ui-emacsclient ARGS... : emacsclient for the UI Emacs of the
+# instance in CLAUDE_REMOTE_SESSION, exit 3 when none is attached.
+#+end_src
+
+* Decisions
+:PROPERTIES:
+:CUSTOM_ID: decisions
+:END:
+
+** DECIDED D1 Which Emacs serves a remote instance's channels?
+:PROPERTIES:
+:CUSTOM_ID: d1
+:RECOMMENDED: C
+:AFFECTS:  d2 d4
+:CHOSEN: C
+:DECIDED: [2026-12-06 Sun]
+:END:
+
+The brief asks that Claude on desktop use desktop's running Emacs for its MCP connections. That keeps the tools working while the laptop is off, but the IDE channel and tools such as =open_design_doc= or the commit review open things in Emacs for the user to see, and the user looks at the laptop. Which Emacs serves which channel decides what works with the laptop off and where things appear with it on.
+
+*** A: The UI Emacs for every channel
+:PROPERTIES:
+:VISIBILITY: folded
+:END:
+All four channels go to the laptop's Emacs through forwards; desktop's Emacs takes no part. Everything appears where the user looks, and the stdio servers see the buffers the user has open. With the laptop off, Claude has no Emacs tools at all: =lsp-mcp= and =elisp-dev-mcp= calls fail, and format on edit is skipped.
+
+#+name: d1-a
+#+begin_src mermaid :file img/d1-a.svg :width 420 :fold t
+flowchart LR
+  claude[Claude on desktop] -->|forward| ui[UI Emacs]
+  hooks[hooks on desktop] -->|forward| ui
+#+end_src
+
+#+RESULTS: d1-a
+[[file:img/d1-a.svg]]
+
+*** B: The host Emacs for every channel
+:PROPERTIES:
+:VISIBILITY: folded
+:END:
+Claude is started by claude-code-ide in desktop's Emacs daemon, as today, only displayed in the laptop's GUI. Every channel is local to desktop and nothing is forwarded or mapped. But the UI Emacs is then a thin view: diffs, design documents and commit reviews open in a desktop frame the user does not see unless the laptop shows that frame (=emacsclient -c= over ssh, which is the current workflow), and the laptop's own buffers, theme and windows play no part.
+
+#+name: d1-b
+#+begin_src mermaid :file img/d1-b.svg :width 420 :fold t
+flowchart LR
+  claude[Claude on desktop] --> host[Host Emacs]
+  hooks[hooks on desktop] --> host
+  ui[UI Emacs] -.->|only shows the Rex tab| claude
+#+end_src
+
+#+RESULTS: d1-b
+[[file:img/d1-b.svg]]
+
+*** C: Split: interactive channels to the UI Emacs, the rest to the host Emacs
+The IDE connection, =emacs-tools=, the commit gate and =EDITOR= go to the laptop; the stdio MCP servers and format on edit stay on desktop's daemon. What the user must see appears on the laptop; what Claude needs to work runs on desktop and survives the laptop. The two Emacs sessions can disagree: =lsp-mcp= on desktop does not see an unsaved buffer on the laptop.
+
+*** Comparison
+| criterion                  | A        | B       | C           |
+|----------------------------+----------+---------+-------------|
+| Code tools with laptop off | none     | all     | stdio, fmt  |
+| Diffs and documents appear | laptop   | desktop | laptop      |
+| Forwards and path mapping  | all four | none    | IDE, tools  |
+| Unsaved laptop buffers     | seen     | unseen  | by IDE only |
+| Change to the workflow     | large    | small   | large       |
+
+*** Recommendation
+C. The brief's two aims pull apart: Claude should keep working unattended (the host Emacs) and the user should work in the GUI Emacs (the UI Emacs). C gives each channel to the Emacs that serves that aim. B is what the brief's last sentence literally asks, but it brings back the desktop frame the brief wants to leave.
+*** Outcome
+C: the IDE connection, =emacs-tools=, the commit gate and =EDITOR= go to the UI Emacs; the stdio MCP servers and format on edit go to the host Emacs. Chosen as recommended, with no further reason given.
+
+** DECIDED D2 How do the UI Emacs's ports reach desktop?
+:PROPERTIES:
+:CUSTOM_ID: d2
+:RECOMMENDED: A
+:DEPENDS: d1=C
+:CHOSEN: A
+:DECIDED: [2026-12-06 Sun]
+:AFFECTS:  d5
+:END:
+
+The IDE and =emacs-tools= servers, and the Emacs TCP server of [[#d4][D4]], listen on the laptop's =127.0.0.1=. Claude on desktop connects to fixed ports on desktop's =127.0.0.1=. Something has to listen there and relay to the laptop, and it has to come back on the same port after the laptop was away.
+
+*** A: rexel reverse forwards
+=rexel-port-forward-reverse= makes a tunnel block in the project's Rex session that listens on =127.0.0.1= on desktop and relays every connection to the laptop through rexel's existing connection[fn:rexel-pf]. It asks for a port and takes another when that one is taken[fn:rexel-readme]. It survives a redial, closes on a detach or exit, and is not rebuilt by a later Emacs[fn:rexel-pf], so [[#flow-resume][resuming]] reopens it. No ssh process or key beyond what rexel already uses.
+
+*** B: An ssh process with -R forwards
+:PROPERTIES:
+:VISIBILITY: folded
+:END:
+The UI Emacs starts =ssh -N -o ExitOnForwardFailure=yes -R P1:127.0.0.1:L1 ... desktop= per instance and restarts it when it exits. Standard and independent of rexel, but one more long-lived ssh connection per host to watch, which must run without prompts, and a port taken on desktop fails the whole forward.
+
+*** C: A relay that always listens on desktop
+:PROPERTIES:
+:VISIBILITY: folded
+:END:
+A systemd socket unit on desktop listens on the fixed ports permanently and relays to a laptop-side endpoint when one is registered, refusing otherwise. Claude's ports never disappear, so its connections fail fast and cleanly while the laptop is away. It needs a way back to the laptop anyway (A or B) and a new service on desktop.
+
+*** Comparison
+| criterion                   | A            | B            | C             |
+|-----------------------------+--------------+--------------+---------------|
+| New moving parts            | none         | ssh per host | service + A/B |
+| Survives a network drop     | yes (redial) | by restart   | yes           |
+| Port kept while laptop away | no           | no           | yes           |
+
+*** Recommendation
+A. It reuses the connection rexel already holds for the Rex tab, and resuming must reopen state in any option. C is worth adding only if Claude handles a vanished port worse than a refused one, which [[#risks][the first risk]] would show.
+*** Outcome
+A: rexel reverse forwards, reopened by the Emacs that takes the instance up. Chosen as recommended, with no further reason given.
+
+** DECIDED D3 How is a remote instance started and owned?
+:PROPERTIES:
+:CUSTOM_ID: d3
+:RECOMMENDED: A
+:CHOSEN: A
+:DECIDED: [2026-12-06 Sun]
+:AFFECTS:  d5
+:END:
+
+Today claude-code-ide starts Claude in a ghostel buffer and keeps the session registry that the Claude side window, threads and the review hand-off use. A Claude in a Rex tab must be a Claude instance in the same sense, or those features do not reach it.
+
+*** A: A rexel backend for claude-code-ide
+A fourth terminal backend, used for every instance, local or remote (see Outcome). It opens the Rex tab instead of a ghostel process and maps the ports and paths it is handed; the rest of claude-code-ide (registry, side window, =claude-review-paste=) is unchanged. Rexel blocks are ghostel buffers already, so sending text and keys works as for the ghostel backend. Written as advice in =config.org= first; worth offering upstream once it works.
+
+*** B: A separate command beside claude-code-ide
+:PROPERTIES:
+:VISIBILITY: folded
+:END:
+=my/claude-remote= opens the Rex tab and starts the servers itself, registering a session by hand. Fewer hooks into claude-code-ide's internals, but every feature built on the registry (side window, threads, review hand-off, =beads-agent=) has to be taught about remote instances one by one.
+
+*** Comparison
+| criterion                   | A                | B                |
+|-----------------------------+------------------+------------------|
+| Existing features work      | yes              | one by one       |
+| Coupling to claude-code-ide | backend dispatch | session registry |
+| Upstreamable                | yes              | no               |
+
+*** Recommendation
+A. The value of the setup is that a remote instance behaves like a local one; a backend gets that from claude-code-ide's one dispatch point.
+*** Outcome
+A: a rexel backend for claude-code-ide, and the default for every Claude instance wherever it runs, not only for a TRAMP directory. The user wants to start an instance on desktop and continue it from a laptop, start it from one laptop and continue from another, or continue it on desktop itself. Every instance therefore lives in a Rex tab with an instance record, and any Emacs that reaches its Rex server can take it up; [[#d5][D5]] decides what happens when another Emacs still holds it.
+
+** DECIDED D4 How do desktop's emacsclient callers reach the UI Emacs?
+:PROPERTIES:
+:CUSTOM_ID: d4
+:RECOMMENDED: A
+:DEPENDS: d1=C
+:CHOSEN: A
+:DECIDED: [2026-12-06 Sun]
+:END:
+
+Under [[#d1][D1]] C the commit gate (in =emacs= mode) and =EDITOR= should open in the UI Emacs. They run on desktop and call =emacsclient=, which reaches desktop's socket. The Emacs server can listen on TCP with a key and a server file, which the manual names as the way to reach it from another machine[fn:emacs-tcp].
+
+*** A: A forwarded TCP Emacs server
+The UI Emacs runs a second, TCP server on =127.0.0.1= with a random key. Its port is reverse forwarded as in [[#d2][D2]], and the server file on desktop names the forwarded port. =claude-ui-emacsclient= uses it, with =--tramp= so paths are mapped[fn:emacs-tcp], and exits 3 when the UI Emacs is away; the commit gate then falls back to =ask=.
+
+*** B: No forward: the gate asks, EDITOR uses the host Emacs
+:PROPERTIES:
+:VISIBILITY: folded
+:END:
+The commit gate uses =ask= for remote instances, and =EDITOR= opens in the host Emacs. Nothing to build, but the commit review in Magit, which the user chose as a mode, is lost for remote work.
+
+*** Comparison
+| criterion                  | A              | B          |
+|----------------------------+----------------+------------|
+| Commit review in Magit     | yes            | no         |
+| New listener on the laptop | TCP, localhost | none       |
+| With the laptop away       | ask            | always ask |
+
+*** Recommendation
+A. The forward exists anyway for the other channels, the listener stays on the laptop's loopback behind a key, and the commit review is one of the main reasons to work in the UI Emacs.
+
+*** Outcome
+A: a forwarded TCP Emacs server, with the commit gate falling back to =ask= while no Emacs holds the instance. Chosen as recommended, with no further reason given.
+
+** DECIDED D5 What happens when an Emacs takes up an instance another Emacs holds?
+:PROPERTIES:
+:CUSTOM_ID: d5
+:RECOMMENDED: A
+:DEPENDS: d2=A d3=A
+:CHOSEN: A
+:DECIDED: [2026-12-06 Sun]
+:END:
+
+Any Emacs can continue an instance ([[#d3][D3]]). The former owner may still hold it: a laptop left open elsewhere, a laptop asleep whose rexel connection the server has not yet given up, or desktop's own GUI Emacs. Claude's ports are fixed, so only one Emacs can hold the forwards on them, and Claude's IDE connection talks to one Emacs at a time.
+
+*** A: The new Emacs takes over
+The instance record names its owner (host and Emacs pid). Taking up an instance another Emacs holds asks once, writes the new owner into the record and has the Rex server close the former owner's tunnel blocks, which frees the ports. The former Emacs sees its forwards end; its buffer for the instance stays a view of the Rex tab, marked "taken over by <host>", and it takes no further tool calls. Whether a Rex client may close another client's tunnel block is not documented (unverified); if not, the former owner is asked to release through its own rexel connection, and a sleeping one is waited out until the server drops it.
+
+*** B: Release first
+:PROPERTIES:
+:VISIBILITY: folded
+:END:
+Taking up a held instance is refused with the owner's name. The user releases it in the former Emacs (=M-x my/claude-release=) or detaches that Emacs, then takes it up. Never surprising, but continuing from another laptop then needs the first one at hand or shut down, which is the case the decision on D3 is about.
+
+*** Comparison
+| criterion                          | A                | B          |
+|------------------------------------+------------------+------------|
+| Continue without the former Emacs  | yes              | no         |
+| Relies on an undocumented request  | maybe            | no         |
+| What the former Emacs sees         | a marked buffer  | nothing    |
+
+*** Recommendation
+A. Moving between machines without going back to the first one is the point of the remark on D3. Build B first, as the fallback A needs anyway, and add the take-over once a test shows whether the Rex server allows it.
+
+*** Outcome
+A: the new Emacs takes over, after asking once; release-first is built first as its fallback. Chosen as recommended, with no further reason given.
+
+* Risks
+:PROPERTIES:
+:CUSTOM_ID: risks
+:END:
+- *Claude Code may not reconnect the IDE connection by itself.* The docs say nothing about reconnecting after the IDE WebSocket drops, and open issues suggest it is fragile[fn:cc-ide]. Shows early: detach and resume a test instance, see whether the IDE tools come back without =/ide=. If not, resuming sends =/ide= to the tab, or [[#d2][D2]] C keeps the port.
+- *An HTTP MCP server marked failed may stay failed.* Claude Code retries five times, then the user needs =/mcp=[fn:cc-mcp]; an open issue reports a server that never retried. Shows early: as above, for =emacs-tools=.
+- *The lockfile format may change.* Claude Code's docs do not list the lockfile's fields and name an authorization token (=X-Claude-Code-Ide-Authorization=) that claude-code-ide does not write[fn:cc-ide]. The design writes what claude-code-ide writes; when that changes upstream, the remote copy must follow.
+- *Two Emacs sessions disagree.* Under [[#d1][D1]] C, =lsp-mcp= on desktop sees files on disk, not unsaved laptop buffers. Saving before handing work to Claude is the existing habit; a stale diagnostic is the symptom.
+- *Path mapping misses a tool.* A path that skips the mapping opens a desktop path on the laptop (a non-existent file). The mapping sits in the server dispatch, not in each tool, so a new tool gets it; a test per channel shows misses.
+
+* Assumptions
+:PROPERTIES:
+:CUSTOM_ID: assumptions
+:END:
+- The brief's "host computer's running emacs session" means desktop's Emacs daemon; [[#d1][D1]] weighs that reading against using the laptop's Emacs.
+- Desktop keeps an Emacs daemon running with this repository's config, as the current =emacsclient -t= workflow needs.
+- The laptop reaches desktop by ssh without prompts (a key in the agent and a known host key), which rexel's ssh servers need anyway[fn:rexel-readme].
+- Claude Code's own sandbox on desktop is unchanged: the Claude process, not its Bash commands, opens the MCP connections, so the sandbox's private network does not block them.
+- Emacs Lisp for the Emacs side, JSON for the instance record, shell for the desktop-side wrapper.
+
+* Proposed features
+:PROPERTIES:
+:CUSTOM_ID: features
+:END:
+
+** F1 Path mapping for remote sessions
+:PROPERTIES:
+:CUSTOM_ID: f1
+:SPEC: specs/028-remote-claude-sessions/spec.md
+:END:
+The =my/claude-remote= session field and the two mapping functions, applied in the dispatch of the IDE and =emacs-tools= servers; the identity for local instances. Testable without desktop, with a fake prefix. Covers [[#interfaces][Interfaces]] and [[#data][Data]].
+
+** F2 Start a remote instance in a Rex tab
+:PROPERTIES:
+:CUSTOM_ID: f2
+:SPEC: specs/028-remote-claude-sessions/spec.md
+:ASSUMES: d1=C d2=A d3=A
+:END:
+The rexel backend of claude-code-ide, used for every instance; buildable and testable with local instances first. Fixed ports on the instance's machine, reverse forwards, the lockfile and instance record on desktop, and the Rex tab running Claude. Covers [[#flow-start][Start a remote instance]] and [[#overview][Overview]].
+Assumes [[#d1][D1]]: C, [[#d2][D2]]: A, [[#d3][D3]]: A.
+
+** F3 Take remote instances up again
+:PROPERTIES:
+:CUSTOM_ID: f3
+:SPEC: specs/028-remote-claude-sessions/spec.md
+:ASSUMES: d2=A d3=A d5=A
+:END:
+=my/claude-remote-resume=, run when the project's Rex session is attached from any Emacs: read the records, become owner (release first, then take-over as [[#d5][D5]] says), re-register, reopen the forwards on the recorded ports, rewrite the lockfiles, adopt the tabs. Covers [[#flow-resume][Take an instance up again]] and [[#flow-detach][Laptop goes away]].
+Assumes [[#d2][D2]]: A, [[#d3][D3]]: A, [[#d5][D5]]: A.
+
+** F4 Commit gate and EDITOR through the UI Emacs
+:PROPERTIES:
+:CUSTOM_ID: f4
+:SPEC: specs/028-remote-claude-sessions/spec.md
+:ASSUMES: d1=C d4=A
+:END:
+The TCP Emacs server in the UI Emacs, its forward and server file, =claude-ui-emacsclient= on desktop, and the commit gate's fallback to =ask= when it exits 3. Covers [[#interfaces][Interfaces]].
+Assumes [[#d1][D1]]: C, [[#d4][D4]]: A.
+
+* Sources
+:PROPERTIES:
+:CUSTOM_ID: sources
+:END:
+[fn:ide-src] claude-code-ide 50a3d55, =claude-code-ide.el=, =claude-code-ide-mcp.el= (lockfile, WebSocket on 127.0.0.1) and =claude-code-ide-mcp-server.el= (=emacs-tools= config), as installed in the Nix store, read 2026-12-06.
+
+[fn:mcp-nix] =workstation/agents/mcp-servers.nix= (=mkEmacsStdioServer=) and =emacs-mcp-stdio.sh=, read 2026-12-06.
+
+[fn:gate] =workstation/agents/commit-gate.nix=, =workstation/agents/format-on-edit.nix= and the ghostel section of =workstation/emacs/config.org=, read 2026-12-06.
+
+[fn:rexel-readme] Daniel Kraus, "rexel README", https://github.com/dakra/rexel/blob/main/README.org (commit da3f456), read 2026-12-06; and =rexel-ssh.el=, =rexel.el= (=rexel-tramp-hosts=) of rexel v0.7.0.
+
+[fn:rexel-pf] Daniel Kraus, "rexel-port-forward.el", https://github.com/dakra/rexel/blob/main/lisp/rexel-port-forward.el, read 2026-12-06.
+
+[fn:cc-mcp] Anthropic, "Connect Claude Code to tools via MCP", https://code.claude.com/docs/en/mcp, read 2026-12-06; anthropics/claude-code issue #105752, https://github.com/anthropics/claude-code/issues/105752, read 2026-12-06.
+
+[fn:cc-ide] Anthropic, "IDE integrations", https://code.claude.com/docs/en/ide-integrations, and "Use Claude Code in VS Code", https://code.claude.com/docs/en/vs-code, read 2026-12-06; anthropics/claude-code issues #100160 and #99268, https://github.com/anthropics/claude-code/issues/100160, https://github.com/anthropics/claude-code/issues/99268, read 2026-12-06.
+
+[fn:emacs-tcp] GNU, "TCP Emacs server", https://www.gnu.org/software/emacs/manual/html_node/emacs/TCP-Emacs-server.html, and "emacsclient Options", https://www.gnu.org/software/emacs/manual/html_node/emacs/emacsclient-Options.html, read 2026-12-06.
+
+* Change log
+:PROPERTIES:
+:CUSTOM_ID: log
+:END:
+- [2026-12-06 Sun] d1: "Decide: C". Decided C; options A and B folded.
+- [2026-12-06 Sun] d2: "Decide: A". Decided A; options B and C folded.
+- [2026-12-06 Sun] d3: "Decide: A. Although, I think I might prefer if rexel became the default for claude-code-ide regardless of where it runs. I would like it if I were able to start a claude session on desktop and then to continue from a laptop. Or to start a session from one laptop, and then continue work from another laptop, or directly on the desktop." Decided A; the rexel backend is now used for every instance, not only remote ones. Goal and scope (new scope item, Owner term, laptop instances no longer out of scope), Main flows (start on any machine, take up from any Emacs, the local case), Data (record moved to =~/.local/state/claude-rex/=, new =owner= field), Interfaces, F2 and F3 updated. Added D5 on taking up an instance another Emacs still holds.
+- [2026-12-06 Sun] d4: "Decide: A". Decided A; option B folded.
+- [2026-12-06 Sun] assumptions: "How much would be needed to not assume this? [same user name and home directory on both machines] ... I would prefer not hardcoding in this assumption". Removed the assumption; Interfaces now says the mapping uses only the TRAMP prefix and that paths on the instance's machine are resolved there (TRAMP's =~=, its =CLAUDE_CONFIG_DIR=).
+- [2026-12-06 Sun] d5: "Decide: A". Decided A; option B folded.
