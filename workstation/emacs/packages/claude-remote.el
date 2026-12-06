@@ -108,6 +108,8 @@
     (rexel--request . function)
     (rexel--conn . variable)
     (rexel--forward-block-closed . function)
+    (rexel--connect-directory . function)
+    (rexel--attach . function)
     (rexel-port-forward-reverse . function)
     (rexel-port-forward-close . function))
   "Internals of rexel the package calls, with their kind.")
@@ -543,6 +545,10 @@ names must be in the instance machine's own form (see
   "Seconds releasing the instances of one machine may take on Emacs exit."
   :type 'number)
 
+(defcustom claude-remote-attach-timeout 10
+  "Seconds to wait for the Rex session of a project's running instance to attach."
+  :type 'number)
+
 (defvar claude-remote-mode)
 (defvar claude-code-ide-mcp-port-range)
 (defvar claude-code-ide-mcp-server--current-session-id)
@@ -581,6 +587,8 @@ names must be in the instance machine's own form (see
 (declare-function rexel--forward-listen-port "rexel-port-forward")
 (declare-function rexel--forward-block "rexel-port-forward")
 (declare-function rexel--request "rexel")
+(declare-function rexel--connect-directory "rexel")
+(declare-function rexel--attach "rexel")
 (declare-function rexel-block-id "rexel")
 (declare-function rexel-block-p "rexel")
 (declare-function rexel-block-buffer "rexel")
@@ -1456,6 +1464,44 @@ REX-SESSION is a Rex session id or label.  Return the sessions taken up."
                               bid (error-message-string err)))))
           (push (claude-remote--take-up where record) taken)))))
     (nreverse taken)))
+
+(defun claude-remote--attach-rex-session (directory sid)
+  "Attach the Rex session SID on the server of DIRECTORY; return non-nil once it is.
+An attached session counts at once.  Waits at most
+`claude-remote-attach-timeout' seconds."
+  (or (and (claude-remote--session-buffer sid) t)
+      (let ((default-directory directory)
+            (deadline (+ (float-time) claude-remote-attach-timeout))
+            (done nil))
+        (condition-case err
+            (rexel--connect-directory
+             (lambda (conn)
+               (rexel--attach conn sid (lambda (_view) (setq done t)))))
+          (error (message "claude-remote: attaching Rex session %s: %s"
+                          sid (error-message-string err))))
+        (while (and (not done) (< (float-time) deadline))
+          (accept-process-output nil 0.05))
+        done)))
+
+(defun claude-remote-take-up-project (&optional directory)
+  "Take up the running instances of the project DIRECTORY this Emacs does not own.
+DIRECTORY defaults to `default-directory'.  Their Rex sessions are
+attached first, which a restarted Emacs has not done yet.  Return the
+sessions taken up, nil when the project has no instance running."
+  (require 'rexel nil t)
+  (let* ((directory (file-name-as-directory (expand-file-name (or directory default-directory))))
+         (project (directory-file-name (file-local-name directory)))
+         (sids nil))
+    (dolist (record (claude-remote--read-records directory))
+      (let ((side (gethash (alist-get 'sessionId record) claude-remote--sides))
+            (sid (alist-get 'rexSession record)))
+        (when (and (equal (alist-get 'projectDir record) project)
+                   (stringp sid)
+                   (not (and side (eq (claude-remote--side-state side) 'owned))))
+          (cl-pushnew sid sids :test #'equal))))
+    (cl-loop for sid in (nreverse sids)
+             when (claude-remote--attach-rex-session directory sid)
+             append (claude-remote-resume sid))))
 
 (defun claude-remote--mark-taken-over (side record)
   "Mark SIDE taken over by the owner of RECORD, as read now."

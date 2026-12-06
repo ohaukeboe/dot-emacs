@@ -1373,6 +1373,42 @@ FIELDS are put over the record.  Return the record."
       ;; A second take-up skips what this Emacs holds.
       (should-not (with-current-buffer b1 (claude-remote-resume))))))
 
+(ert-deftest claude-remote-test-take-up-project ()
+  "A project's running instance is taken up, its Rex session attached first."
+  (claude-remote-test--with-instances
+    (let* ((claude-remote-test--tab-directory "/fake:a:/home/fake/")
+           (where "/fake:a:/home/fake/t9/")
+           (attached nil))
+      (claude-remote-test--put-instance where "inst-9" "blk-9" 'rexSession "s_01")
+      (claude-remote-test--put-instance "/fake:a:/home/fake/other/" "inst-o" "blk-o"
+                                        'rexSession "s_02")
+      (cl-letf (((symbol-function 'rexel--connect-directory)
+                 (lambda (callback &rest _) (funcall callback 'fake-conn)))
+                ((symbol-function 'rexel--attach)
+                 (lambda (_conn sid callback)
+                   (push sid attached)
+                   (claude-remote-test--block-buffer "blk-9")
+                   (funcall callback nil)))
+                ((symbol-function 'claude-remote--proxy-running-p) #'always))
+        (should (equal (mapcar #'claude-code-ide-mcp-session-session-id
+                               (claude-remote-take-up-project where))
+                       '("inst-9")))
+        (should (equal attached '("s_01")))
+        ;; Owned here now: nothing to take up, nothing attached again.
+        (should-not (claude-remote-take-up-project where))
+        (should (equal attached '("s_01")))))))
+
+(ert-deftest claude-remote-test-take-up-project-none ()
+  "A project with no instance running attaches nothing."
+  (claude-remote-test--with-instances
+    (let ((where "/fake:a:/home/fake/t10/")
+          (attached nil))
+      (make-directory where t)
+      (cl-letf (((symbol-function 'rexel--attach)
+                 (lambda (&rest _) (setq attached t))))
+        (should-not (claude-remote-take-up-project where))
+        (should-not attached)))))
+
 (ert-deftest claude-remote-test-take-up-stale ()
   "A record whose block is gone is removed with its files."
   (claude-remote-test--with-instances

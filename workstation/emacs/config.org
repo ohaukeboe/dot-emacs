@@ -5967,13 +5967,20 @@ through executeCode."
   Prefers instances hidden by the last toggle, then the most recently used
   one.  Review threads are skipped: a thread has the main instance's
   side-window slot, so showing both would put two buffers in one slot.
-  Nil when the project has no instance but threads."
+  Nil when the project has no instance but threads.  With none in this
+  Emacs, an instance still running in its Rex tab, as after an Emacs
+  restart, is taken up first (`claude-remote-take-up-project')."
       (let* ((project-dir (claude-code-ide--get-working-directory))
-             (sessions (cl-remove-if-not
-                        (lambda (s)
-                          (and (buffer-live-p (claude-code-ide-mcp-session-buffer s))
-                               (not (claude-review-thread-p s))))
-                        (claude-code-ide-mcp--sessions-for-project project-dir))))
+             (find (lambda ()
+                     (cl-remove-if-not
+                      (lambda (s)
+                        (and (buffer-live-p (claude-code-ide-mcp-session-buffer s))
+                             (not (claude-review-thread-p s))))
+                      (claude-code-ide-mcp--sessions-for-project project-dir))))
+             (sessions (or (funcall find)
+                           (and (bound-and-true-p claude-remote-mode)
+                                (claude-remote-take-up-project project-dir)
+                                (funcall find)))))
         (when sessions
           (or (cl-remove-if-not (lambda (s) (memq s sessions))
                                 (claude-code-ide--hidden-panel-get :all))
@@ -6107,9 +6114,9 @@ Every Claude instance runs in a Rex tab ([[*rexel][rexel]] above), on the machin
 
 Each instance leaves an /instance record/ in the state directory on its machine, =agents.remoteSessions.stateDir= (=$XDG_STATE_HOME/claude-rex/=), which Nix publishes to Emacs in =~/.config/claude-rex/state-dir=: its four fixed ports, the Rex session and block that run it, and its /owner/, the one Emacs that answers its IDE connection, Emacs tools, commit review and =EDITOR=.  Code navigation, diagnostics and format on edit stay with the /host Emacs/, the daemon on the instance's machine.  Paths are mapped between the two: Claude names files as its machine does, the owner reaches them under the TRAMP prefix.  A launcher in the state directory writes Claude's lockfile and starts =claude-ide-proxy= beside Claude, which keeps Claude's IDE connection open while no Emacs owns the instance.
 
-Attaching to a project's Rex session takes its instances up by itself.  One held by another Emacs asks once, then takes it over; that Emacs's buffer then says "Taken over by <host>".  Closing Emacs, or detaching the Rex session, releases the instances: they run on, and the commit gate asks in the terminal instead of waiting for an Emacs that is gone.
+Claude's tabs open in a Rex session of their own beside the project's, labelled like it with =-claude= appended (=dot-emacs-claude=), so the project's session keeps only its shells and =C-x p k= leaves Claude running.  Attaching to that session takes its instances up by itself, and so does =C-c o c= or =C-c o C= in a project with an instance still running but none in this Emacs, as after a restart: it attaches the session rather than starting a second Claude.  One held by another Emacs asks once, then takes it over; that Emacs's buffer then says "Taken over by <host>".  Closing Emacs, or detaching the Rex session, releases the instances: they run on, and the commit gate asks in the terminal instead of waiting for an Emacs that is gone.
 
-- =C-c o u= (=claude-remote-resume=) takes up the instances of the current project's Rex session.
+- =C-c o u= (=claude-remote-resume=) takes up the instances of the current project's Claude session.
 - =C-c o d= (=claude-remote-release=) releases the instance at point, or one read from the minibuffer.
 - =C-c o R= (=claude-remote-restart=) ends Claude in its tab and starts it again with =--resume= of the same conversation, for an instance whose proxy is not running.
 - =C-c o i= (=claude-remote-list=) lists the instances of the current machine, with =RET= to take one up and =r= to release it.
@@ -6128,6 +6135,14 @@ The package leans on a short list of claude-code-ide and rexel internals, resear
            ("C-c o i" . claude-remote-list))
     :custom
     (claude-remote-extra-flags-function #'my/claude-pointer-flags)
+    (claude-remote-session-label-function #'my/claude-rex-session-label)
+    :preface
+    (defun my/claude-rex-session-label ()
+      "Return the label of the Rex session Claude's tabs open in.
+  It is that of `my/rexel-session-label' with \"-claude\" appended, so the
+  project's own session, its consult list, `M-z' and `C-x p k' hold only
+  its shells."
+      (concat (my/rexel-session-label) "-claude"))
     :config
     (claude-remote-mode 1))
 #+end_src

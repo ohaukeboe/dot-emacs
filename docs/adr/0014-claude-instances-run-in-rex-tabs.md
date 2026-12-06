@@ -60,6 +60,11 @@ is `nix build .#test-claude-remote -L`.
 
 ## Consequences
 
+- **A Rex session of its own.** Claude's tabs open in a session beside the
+  project's, labelled like it with `-claude` appended, so the project's
+  session, its consult list and `rexel-project-kill` hold only its shells
+  (`claude-remote-session-label-function`, set in `config.org`).
+
 - **Fixed ports.** Four ports per instance stay taken on its machine while it
   runs. A port in use in the next owner leaves that channel down; the restart
   offer continues the conversation in a new process.
@@ -104,6 +109,8 @@ is `nix build .#test-claude-remote -L`.
     forward object returned by `rexel-port-forward-reverse`.
   - `rexel--request`, `rexel--conn`: public calls to list a session's
     blocks and close a block.
+  - `rexel--connect-directory`, `rexel--attach`: a public "attach a
+    session by id" function, for taking up a project's instance on start.
   - `rexel--forward-block-closed`: a hook run when a forward closes.
   - `rexel--open-session`: already used by `my/rexel-open-tab`; a public
     "open a tab" function.
