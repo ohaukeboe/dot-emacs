@@ -375,6 +375,12 @@
         # before every commit and a VM test would add minutes to that loop.
         #   nix build .#test-disk-layout -L
         // onLinux system {
+          # The IDE proxy of remote Claude sessions (specs/028, research
+          # R17); its checkPhase runs the Rust tests in tests/proxy.rs.
+          #   nix build .#claude-ide-proxy -L
+          claude-ide-proxy =
+            nixpkgsFor.${system}.callPackage ./workstation/agents/packages/claude-ide-proxy.nix
+              { };
           test-disk-layout = nixpkgsFor.${system}.callPackage ./tests/disk-layout.nix {
             inherit (inputs) disko nixpkgs;
           };
@@ -410,6 +416,13 @@
           # package for the same reason as test-beads.
           #   nix build .#test-claude-review -L
           test-claude-review = nixpkgsFor.${system}.callPackage ./tests/claude-review.nix {
+            inherit (inputs) claude-code-ide-src;
+          };
+          # The ERT suite of workstation/emacs/packages/claude-remote.el, run
+          # against the real claude-code-ide, a stubbed rexel and a fake CLI;
+          # see the file. A package for the same reason as test-beads.
+          #   nix build .#test-claude-remote -L
+          test-claude-remote = nixpkgsFor.${system}.callPackage ./tests/claude-remote.nix {
             inherit (inputs) claude-code-ide-src;
           };
           # The ERT suite of workstation/emacs/packages/lsp-mcp; see the file. A

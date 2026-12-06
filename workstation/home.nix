@@ -56,7 +56,28 @@ let
   # pop a fresh frame. INSIDE_EMACS is "<version>,vterm" for vterm and
   # "ghostel" for ghostel. The Rex server starts the shells of rexel blocks,
   # so they have no INSIDE_EMACS, only TERM_PROGRAM=rex.
+  #
+  # Inside a remote Claude instance (CLAUDE_REMOTE_SESSION, spec 028) the
+  # editor is the instance's owner Emacs, reached through claude-ui-emacsclient
+  # under the owner's TRAMP prefix when it is on another machine.
   emacsEditor = pkgs.writeShellScript "emacs-editor" ''
+    ${lib.optionalString config.agents.remoteSessions.enable ''
+      if [ -n "''${CLAUDE_REMOTE_SESSION:-}" ]; then
+        prefix=$(${lib.getExe pkgs.jq} -r '.owner.prefix // empty' \
+          ${lib.escapeShellArg config.agents.remoteSessions.stateDir}/"$CLAUDE_REMOTE_SESSION".json 2>/dev/null)
+        if [ -n "$prefix" ]; then
+          ${lib.getExe config.agents.remoteSessions.uiEmacsclient} --tramp="$prefix" "$@"
+        else
+          ${lib.getExe config.agents.remoteSessions.uiEmacsclient} "$@"
+        fi
+        status=$?
+        if [ "$status" = 3 ]; then
+          echo "No Emacs holds this Claude instance; cannot open an editor." >&2
+          exit 1
+        fi
+        exit "$status"
+      fi
+    ''}
     if [ "$TERM_PROGRAM" = rex ]; then
       exec ${config.programs.emacs.finalPackage}/bin/emacsclient "$@"
     fi

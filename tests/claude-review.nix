@@ -62,6 +62,8 @@ runCommand "test-claude-review"
     mkdir -p package
     cp ${../workstation/emacs/packages/claude-review.el} package/claude-review.el
     cp ${../workstation/emacs/packages/claude-review-test.el} package/claude-review-test.el
+    # For the session files of an instance on another machine.
+    cp ${../workstation/emacs/packages/claude-remote.el} package/claude-remote.el
     cd package
 
     if ! emacs -batch -L . -l claude-review-test.el -f ert-run-tests-batch-and-exit; then

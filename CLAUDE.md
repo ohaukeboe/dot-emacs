@@ -44,6 +44,7 @@ sudo nixos-rebuild switch --flake .#<hostname>  # hosts: attribute names in mach
 - `nix fmt` runs treefmt across **all** files — may reformat unrelated ones; revert stray churn before committing.
 - `just update-sources` regenerates nvfetcher sources (`nvfetcher.toml` → `_sources/`), consumed via the `pkgs.nvSources` overlay. `just fix-hashes` (part of `just update`) rewrites stale `vendorHash`/`npmDepsHash`; checked-in lock files still need a manual bump.
 - Claude Code's shell commands run in its sandbox (`workstation/agents/sandbox.nix`, `docs/adr/0004-agent-sandbox-policy.md`): credentials and the docker/libvirt/keyring/session-bus sockets (plus the main ssh-agent once `agents.sandbox.signing` is on) are hidden and `$HOME` is read-only except `~/.cache/nix`. Widen per project in `.claude/settings.local.json`; `agent-sandbox-probe`, run by the agent, verifies it.
+- Claude instances run in Rex tabs, with a record in `$XDG_STATE_HOME/claude-rex/` on the machine they run on (`workstation/emacs/packages/claude-remote.el`, `docs/adr/0014-claude-instances-run-in-rex-tabs.md`); its suite is `nix build .#test-claude-remote -L`.
 
 ## Agent skills
 

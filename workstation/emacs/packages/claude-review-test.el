@@ -653,5 +653,46 @@ It tells the thread to file a design note only where there is a tracker."
                            tracked))))
       (delete-directory root t))))
 
+(defvar claude-review-test--fake-root nil
+  "Local directory that is the root of the fake machine /fake:a:.")
+
+(defun claude-review-test--fake-local (value)
+  "Return VALUE with a /fake:a: file name put under the fake root."
+  (if (and (stringp value) (string-prefix-p "/fake:a:" value))
+      (concat claude-review-test--fake-root (substring value 8))
+    value))
+
+(defun claude-review-test--fake-handler (operation &rest args)
+  "File name handler of the fake machine /fake:a:, for OPERATION with ARGS.
+Its HOME is /home/fake, under the fake root."
+  (if (eq operation 'file-remote-p)
+      (pcase (cadr args)
+        ('nil "/fake:a:")
+        ('localname (substring (car args) 8)))
+    (let ((inhibit-file-name-handlers (cons 'claude-review-test--fake-handler
+                                            inhibit-file-name-handlers))
+          (inhibit-file-name-operation operation)
+          (default-directory (claude-review-test--fake-local default-directory))
+          (process-environment (append '("HOME=/home/fake" "CLAUDE_CONFIG_DIR")
+                                       process-environment)))
+      (apply operation (mapcar #'claude-review-test--fake-local args)))))
+
+(ert-deftest claude-review-test-conversation-id-remote ()
+  "For an instance under a TRAMP prefix the session file is that machine's."
+  (let* ((claude-review-test--fake-root
+          (directory-file-name (file-truename (make-temp-file "claude-review-fake" t))))
+         (file-name-handler-alist (cons (cons "\\`/fake:a:" #'claude-review-test--fake-handler)
+                                        file-name-handler-alist))
+         (session (make-claude-code-ide-mcp-session
+                   :session-id "remote" :project-dir "/fake:a:/home/fake/p/" :cli-pid 77)))
+    (unwind-protect
+        (progn
+          (make-directory (concat claude-review-test--fake-root "/home/fake/.claude/sessions") t)
+          (with-temp-file (concat claude-review-test--fake-root
+                                  "/home/fake/.claude/sessions/77.json")
+            (insert "{\"sessionId\":\"remote-conversation\"}"))
+          (should (equal (claude-review--conversation-id session) "remote-conversation")))
+      (delete-directory claude-review-test--fake-root t))))
+
 (provide 'claude-review-test)
 ;;; claude-review-test.el ends here

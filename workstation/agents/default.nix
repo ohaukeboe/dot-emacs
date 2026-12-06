@@ -318,6 +318,7 @@ in
     ./mcp-servers.nix
     ./memory-cap.nix
     ./process-cap.nix
+    ./remote-sessions.nix
     ./rtk.nix
     ./sandbox.nix
     ./skills.nix

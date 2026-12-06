@@ -201,11 +201,16 @@ picks, and a prefix argument asks."
 
 (defun claude-review--conversation-id (session)
   "Return the Claude conversation id SESSION's CLI is in.
-It is read from Claude Code's ~/.claude/sessions/<pid>.json, an internal file."
+It is read from Claude Code's ~/.claude/sessions/<pid>.json, an internal
+file, on the machine the CLI runs on: for a project under a TRAMP prefix
+that is the remote machine's (`claude-remote-claude-file')."
   (let* ((name (claude-code-ide--session-display-name session))
          (pid (or (claude-code-ide-mcp-session-cli-pid session)
                   (user-error "Claude instance %s has not connected yet" name)))
-         (file (expand-file-name (format "~/.claude/sessions/%s.json" pid))))
+         (file (if (and (file-remote-p (claude-code-ide-mcp-session-project-dir session))
+                        (require 'claude-remote nil t))
+                   (claude-remote-claude-file session (format "sessions/%s.json" pid))
+                 (expand-file-name (format "~/.claude/sessions/%s.json" pid)))))
     (or (and (file-readable-p file)
              (gethash "sessionId"
                       (with-temp-buffer

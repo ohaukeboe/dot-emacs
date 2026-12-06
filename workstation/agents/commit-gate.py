@@ -650,22 +650,56 @@ def elisp_string(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+# Inside a remote Claude instance the review goes to the Emacs that owns
+# the instance, through claude-ui-emacsclient (spec 028,
+# contracts/claude-ui-emacsclient.md). It exits 3 when no Emacs owns it.
+UNOWNED_REASON = "No Emacs holds this Claude instance for the commit review."
+
+
+def remote_session(config):
+    """The instance id when the gate runs inside a remote Claude instance."""
+    session = os.environ.get("CLAUDE_REMOTE_SESSION")
+    if session and config.get("uiEmacsclient"):
+        return session
+    return None
+
+
 def emacsclient(config, form, timeout):
-    return subprocess.run(
-        [config["emacsclient"], "-a", "false", "--eval", form],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    if remote_session(config):
+        argv = [config["uiEmacsclient"], "--eval", form]
+    else:
+        argv = [config["emacsclient"], "-a", "false", "--eval", form]
+    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+
+
+def emacs_call(config, function, args, timeout):
+    """Call the Emacs function `function` with the Lisp forms `args`.
+
+    In a remote instance the call goes through claude-remote-call, which runs
+    it in the instance's context in the owner Emacs.
+    """
+    session = remote_session(config)
+    if session:
+        form = " ".join(
+            ["(claude-remote-call", elisp_string(session), f"(quote {function})", *args]
+        )
+    else:
+        form = " ".join([f"({function}", *args])
+    return emacsclient(config, form + ")", timeout)
 
 
 def review(config, payload, directory, message):
     """Run the review in Emacs. Returns (decision, reason)."""
+    unreachable = (
+        UNOWNED_REASON
+        if remote_session(config)
+        else "Emacs is not reachable for the commit review."
+    )
     try:
         if emacsclient(config, "t", 3).returncode != 0:
-            return "ask", "Emacs is not reachable for the commit review."
+            return "ask", unreachable
     except (OSError, subprocess.SubprocessError):
-        return "ask", "Emacs is not reachable for the commit review."
+        return "ask", unreachable
 
     code, _ = git(directory, "diff", "--cached", "--quiet")
     if code == 0:
@@ -684,10 +718,8 @@ def review(config, payload, directory, message):
 
     def cancel(*_):
         try:
-            emacsclient(
-                config,
-                f"(agent-commit-gate-review-cancel {elisp_string(request)})",
-                5,
+            emacs_call(
+                config, "agent-commit-gate-review-cancel", [elisp_string(request)], 5
             )
         except (OSError, subprocess.SubprocessError):
             pass
@@ -714,9 +746,10 @@ def review(config, payload, directory, message):
         for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             signal.signal(signum, interrupted)
 
-        opened = emacsclient(
+        opened = emacs_call(
             config,
-            f"(agent-commit-gate-review {elisp_string(directory)} {elisp_string(request)})",
+            "agent-commit-gate-review",
+            [elisp_string(directory), elisp_string(request)],
             10,
         )
         if opened.returncode != 0:

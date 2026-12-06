@@ -128,6 +128,11 @@ let
             fi
           done < <(find -L "$entry" -type s -print0 2>/dev/null)
         fi
+        # A hidden directory may hold keys to a socket rather than sockets
+        # (the remote Claude state directory): its files must not be readable.
+        if [ -z "$reached" ] && [ -d "$entry" ] && readable "$entry"; then
+          reached="$entry (readable)"
+        fi
         if [ -n "$reached" ]; then
           record "$(printf 'S%02d' "$n")" blocked fail "LEAK: $reached" "connect $entry"
         else
@@ -310,10 +315,14 @@ in
         # process cap reaches the user manager over systemd/private instead.
         "${runtimeDir}/bus"
       ]
+      # Like the Emacs socket above: the server files of remote Claude
+      # instances hold the key that evaluates Lisp in the owner's Emacs, which
+      # runs outside the sandbox (specs/028-remote-claude-sessions, research R12).
+      ++ lib.optional config.agents.remoteSessions.enable config.agents.remoteSessions.stateDir
       # Hiding the main agent before the signing agent exists would break commit
       # signing, which is what got the sandbox switched off the first time.
       ++ lib.optional cfg.signing.enable "${runtimeDir}/ssh-agent";
-      defaultText = lib.literalMD "container, VM, key, keyring, editor and session-bus sockets under `runtimeDir`";
+      defaultText = lib.literalMD "container, VM, key, keyring, editor and session-bus sockets under `runtimeDir`, and the remote Claude state directory when `agents.remoteSessions.enable` is on";
       description = "Unix sockets and socket directories hidden from sandboxed commands.";
     };
 

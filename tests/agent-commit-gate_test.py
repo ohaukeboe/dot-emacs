@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from unittest import mock
 
@@ -22,6 +23,7 @@ BASE_CONFIG = {
     "claudeWorktrees": "gated",
     "emacsTimeout": 30,
     "emacsclient": "/nonexistent/emacsclient",
+    "uiEmacsclient": None,
 }
 
 
@@ -55,6 +57,7 @@ class Fixture(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop("AGENT_COMMIT_GATE", None)
+        os.environ.pop("CLAUDE_REMOTE_SESSION", None)
 
         self.repo = os.path.join(root, "repo")
         os.makedirs(os.path.join(self.repo, "sub"))
@@ -414,6 +417,9 @@ FAKE_EMACSCLIENT = textwrap.dedent(
         sys.exit(1)
     with open(os.environ["FAKE_LOG"], "a") as log:
         log.write(form + "\\n")
+    if os.environ.get("FAKE_ARGV"):
+        with open(os.environ["FAKE_ARGV"], "a") as log:
+            log.write(json.dumps(sys.argv[1:]) + "\\n")
     m = re.match(r'\\(agent-commit-gate-review "(.*)" "(.*)"\\)$', form)
     if m:
         request = m.group(2)
@@ -428,7 +434,9 @@ FAKE_EMACSCLIENT = textwrap.dedent(
 )
 
 
-class EmacsReview(Fixture):
+class EmacsFixture(Fixture):
+    """A fake emacsclient that logs every form and answers a review."""
+
     def setUp(self):
         super().setUp()
         root = os.path.dirname(self.repo)
@@ -449,6 +457,8 @@ class EmacsReview(Fixture):
                 command, mainCheckout="emacs", emacsclient=self.client, **config
             )
 
+
+class EmacsReview(EmacsFixture):
     def test_committed(self):
         self.stage(self.repo)
         decision, reason = self.review(
@@ -501,6 +511,147 @@ class EmacsReview(Fixture):
 
     def test_elisp_string_escaping(self):
         self.assertEqual(gate.elisp_string('a"b\\c'), '"a\\"b\\\\c"')
+
+
+# Stands in for claude-ui-emacsclient: logs its arguments as one JSON line,
+# then acts as $FAKE_UI says: "unowned" exits 3, "hang" never answers,
+# anything else answers like emacsclient and, for a wrapped review, writes the
+# canned result from $FAKE_RESULT into the request directory.
+FAKE_UI_EMACSCLIENT = textwrap.dedent(
+    """\
+    #!{python}
+    import json, os, re, sys, time
+    with open(os.environ["FAKE_UI_LOG"], "a") as log:
+        log.write(json.dumps(sys.argv[1:]) + "\\n")
+    mode = os.environ.get("FAKE_UI", "")
+    if mode == "unowned":
+        sys.exit(3)
+    if mode == "hang":
+        time.sleep(60)
+    m = re.match(
+        r'\\(claude-remote-call "[^"]*" \\(quote agent-commit-gate-review\\) "(.*)" "(.*)"\\)$',
+        sys.argv[-1],
+    )
+    if m and os.environ.get("FAKE_RESULT"):
+        with open(os.path.join(m.group(2), "result.json"), "w") as f:
+            f.write(os.environ["FAKE_RESULT"])
+    print("t")
+    """
+)
+
+
+class RemoteReview(EmacsFixture):
+    """The gate inside a remote Claude instance (spec 028)."""
+
+    def setUp(self):
+        super().setUp()
+        root = os.path.dirname(self.repo)
+        self.ui = os.path.join(root, "claude-ui-emacsclient")
+        with open(self.ui, "w") as f:
+            f.write(FAKE_UI_EMACSCLIENT.format(python=sys.executable))
+        os.chmod(self.ui, 0o755)
+        self.ui_log = os.path.join(root, "ui-log")
+        self.argv = os.path.join(root, "argv")
+        env = mock.patch.dict(
+            os.environ, {"FAKE_UI_LOG": self.ui_log, "FAKE_ARGV": self.argv}
+        )
+        env.start()
+        self.addCleanup(env.stop)
+        self.request = os.path.join(self.runtime, "agent-commit-gate", "toolu_test")
+
+    def remote(self, command, session="abc", ui="", result=None):
+        env = {"FAKE_UI": ui}
+        if session:
+            env["CLAUDE_REMOTE_SESSION"] = session
+        with mock.patch.dict(os.environ, env):
+            return self.review(command, result, uiEmacsclient=self.ui)
+
+    def calls(self, path):
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f]
+
+    def test_unowned_asks(self):
+        self.stage(self.repo)
+        decision, reason = self.remote("git commit -m m", ui="unowned")
+        self.assertEqual(decision, "ask")
+        self.assertEqual(reason, gate.UNOWNED_REASON)
+        self.assertEqual(
+            reason, "No Emacs holds this Claude instance for the commit review."
+        )
+        self.assertEqual(self.calls(self.ui_log), [["--eval", "t"]])
+        self.assertEqual(self.calls(self.argv), [])
+
+    def test_hanging_probe_is_cut_off(self):
+        self.stage(self.repo)
+        start = time.monotonic()
+        decision, reason = self.remote("git commit -m m", ui="hang")
+        elapsed = time.monotonic() - start
+        self.assertEqual(decision, "ask")
+        self.assertEqual(reason, gate.UNOWNED_REASON)
+        self.assertGreaterEqual(elapsed, 3)
+        self.assertLess(elapsed, 10)
+
+    def test_without_the_variable_plain_emacsclient(self):
+        self.stage(self.repo)
+        decision, _ = self.remote(
+            "git commit -m m",
+            session=None,
+            result={"status": "committed", "sha": "abc1234", "subject": "m"},
+        )
+        self.assertEqual(decision, "deny")
+        self.assertEqual(self.calls(self.ui_log), [])
+        self.assertEqual(
+            self.calls(self.argv),
+            [
+                ["-a", "false", "--eval", "t"],
+                [
+                    "-a",
+                    "false",
+                    "--eval",
+                    f'(agent-commit-gate-review "{self.repo}" "{self.request}")',
+                ],
+            ],
+        )
+
+    def test_owner_wraps_every_call(self):
+        self.stage(self.repo)
+        decision, reason = self.remote(
+            "git commit -m m",
+            result={"status": "committed", "sha": "abc1234", "subject": "m"},
+        )
+        self.assertEqual(decision, "deny")
+        self.assertIn("committed this in Emacs as abc1234", reason)
+        self.assertEqual(self.calls(self.argv), [])
+        self.assertEqual(
+            self.calls(self.ui_log),
+            [
+                ["--eval", "t"],
+                [
+                    "--eval",
+                    '(claude-remote-call "abc" (quote agent-commit-gate-review) '
+                    f'"{self.repo}" "{self.request}")',
+                ],
+            ],
+        )
+
+    def test_owner_wraps_the_cancel(self):
+        self.stage(self.repo)
+        with mock.patch.object(gate.time, "sleep"), mock.patch.object(
+            gate.time, "monotonic", side_effect=[0, 0, 100]
+        ):
+            decision, reason = self.remote("git commit -m m")
+        self.assertEqual(decision, "deny")
+        self.assertIn("timed out", reason)
+        self.assertEqual(
+            self.calls(self.ui_log)[-1],
+            [
+                "--eval",
+                '(claude-remote-call "abc" (quote agent-commit-gate-review-cancel) '
+                f'"{self.request}")',
+            ],
+        )
 
 
 if __name__ == "__main__":

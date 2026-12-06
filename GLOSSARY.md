@@ -58,8 +58,38 @@ _Avoid_: echo-cancel mic, picking "Echo Cancellation Source" as a device
 
 **Claude instance**:
 One running Claude Code process together with its terminal buffer, bound to
-a project. A project may run several at once; each has an optional name.
+a project. A project may run several at once; each has an optional name. It
+runs in a Rex tab on the project's machine, so it outlives the Emacs that
+started it (`specs/028-remote-claude-sessions`, ADR 0014).
 _Avoid_: Claude frame, Claude session (upstream's internal struct name)
+
+**UI Emacs**:
+The Emacs the user looks at. It shows a Claude instance and, as its owner,
+answers its user-facing requests, wherever the instance runs.
+_Avoid_: local Emacs, client Emacs
+
+**Host Emacs**:
+The Emacs daemon on the machine where a Claude instance runs. It serves what
+is about that machine's files: code navigation, diagnostics and format on
+edit. For an instance on the UI Emacs's own machine the two are the same
+machine.
+_Avoid_: remote Emacs, server Emacs
+
+**Remote instance**:
+A Claude instance whose process runs on another machine than its UI Emacs,
+which reaches the project under a TRAMP prefix.
+_Avoid_: remote session (rexel's and TRAMP's word for other things)
+
+**Owner**:
+The one Emacs that has taken up a Claude instance now and answers its
+requests. An instance has at most one; with none it is released and runs on.
+_Avoid_: controller, client
+
+**Instance record**:
+The JSON file a Claude instance leaves on its machine, under
+`$XDG_STATE_HOME/claude-rex/`: its fixed ports, the Rex session and block
+that run it, and its owner. Any Emacs reads it to take the instance up.
+_Avoid_: lockfile (Claude Code's own file in its `ide/` directory)
 
 **Claude side window**:
 The dedicated side window (right edge by default) that shows one Claude

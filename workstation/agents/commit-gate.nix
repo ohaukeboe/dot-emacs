@@ -26,6 +26,14 @@ let
     builtins.toJSON {
       inherit (cfg) mainCheckout claudeWorktrees emacsTimeout;
       emacsclient = "${config.programs.emacs.finalPackage}/bin/emacsclient";
+      # Inside a remote Claude instance (CLAUDE_REMOTE_SESSION) the review goes
+      # to the instance's owner Emacs through this command; see
+      # specs/028-remote-claude-sessions/contracts/claude-ui-emacsclient.md.
+      uiEmacsclient =
+        if config.agents.remoteSessions.enable then
+          lib.getExe config.agents.remoteSessions.uiEmacsclient
+        else
+          null;
     }
   );
 
