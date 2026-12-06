@@ -57,6 +57,15 @@ Only the listing is capped, as `beads-issue-limit' caps the tree."
   :type 'natnum
   :group 'beads)
 
+(defcustom beads-cache-ttl 300
+  "Seconds a cached answer of bd stays good while the tracker is unchanged.
+The section's bd reads are cached until the tracker's stored state
+changes, which every write does; this bounds the one staleness a write
+cannot catch -- a deferred issue whose date passes turns ready without
+one.  nil caches nothing."
+  :type '(choice (const :tag "No cache" nil) natnum)
+  :group 'beads)
+
 (defface beads-critical '((t :inherit error))
   "Face for the priority of a P0 issue."
   :group 'beads)
@@ -116,7 +125,63 @@ boilerplate, so neither end of the output is reliable on its own."
                                lines)))
         (car (last lines)))))
 
+(defvar beads--cache (make-hash-table :test #'equal)
+  "Answers of bd, per repository root.
+Each value is a list of the stamp the answers were read under, the time
+the first was read, and a hash of argument list to (STATUS OUT ERR).")
+
+(defvar beads--cache-reads nil
+  "Non-nil while `beads--run' may answer from `beads--cache'.
+Bound by the section refresh only: commands acting on an issue, and the
+reads that feed their prompts, always ask bd.")
+
+(defun beads--stamp ()
+  "Return a string that changes whenever the tracker's stored state does.
+Return nil when the tracker keeps its data somewhere this cannot see,
+such as a Dolt server, and then nothing is cached.
+
+Each bd call costs a few hundred milliseconds, nearly all of it Dolt
+opening the database, and a refresh makes three to five of them in a
+row -- they cannot overlap, as the embedded database is locked.  Reading
+leaves a Dolt manifest's contents and its chunk journal's size as they
+were, and every write changes them, so together they say whether an
+answer read earlier still holds."
+  (when-let* ((manifests (file-expand-wildcards
+                          (expand-file-name ".beads/embeddeddolt/*/.dolt/noms/manifest"))))
+    (mapconcat (lambda (manifest)
+                 (let ((dir (file-name-directory manifest)))
+                   (concat (with-temp-buffer
+                             (insert-file-contents-literally manifest)
+                             (buffer-string))
+                           (mapconcat (lambda (entry)
+                                        (format " %s:%s" (car entry)
+                                                (file-attribute-size (cdr entry))))
+                                      (directory-files-and-attributes
+                                       dir nil "\\`v+\\'" t)))))
+               manifests "\n")))
+
 (defun beads--run (&rest args)
+  "Run bd with ARGS in `default-directory'.
+Return a list of the exit status, stdout and stderr.
+While `beads--cache-reads' is non-nil, return what the same ARGS
+answered before when the tracker has not changed since and the answer
+is younger than `beads-cache-ttl'.  Failures are never cached."
+  (let* ((stamp (and beads--cache-reads beads-cache-ttl (beads--stamp)))
+         (root (and stamp (expand-file-name default-directory)))
+         (entry (and root (gethash root beads--cache))))
+    (unless (and entry
+                 (equal (nth 0 entry) stamp)
+                 (< (float-time (time-since (nth 1 entry))) beads-cache-ttl))
+      (setq entry (and root (list stamp (current-time)
+                                  (make-hash-table :test #'equal))))
+      (when root (puthash root entry beads--cache)))
+    (or (and entry (gethash args (nth 2 entry)))
+        (let ((result (apply #'beads--run-uncached args)))
+          (when (and entry (eq (car result) 0))
+            (puthash args result (nth 2 entry)))
+          result))))
+
+(defun beads--run-uncached (&rest args)
   "Run bd with ARGS in `default-directory'.
 Return a list of the exit status, stdout and stderr."
   (let ((stderr (make-temp-file "beads-stderr")))
@@ -699,9 +764,10 @@ Insert nothing when MEMORIES is empty."
 Meant for `magit-status-sections-hook\='.  A repository whose tracker
 holds neither an open issue nor a memory gets no section at all."
   (when-let* ((default-directory (beads-toplevel)))
-    (let ((issues (beads--issues "list" "--json" "-n" "0"))
-          (ready (beads--issues "ready" "--json" "-n" "0"))
-          (memories (beads--memories)))
+    (let* ((beads--cache-reads t)
+           (issues (beads--issues "list" "--json" "-n" "0"))
+           (ready (beads--issues "ready" "--json" "-n" "0"))
+           (memories (beads--memories)))
       (cond
        ((or (stringp issues) (stringp ready))
         ;; bd ran and failed.  Say so, rather than looking like zero issues.

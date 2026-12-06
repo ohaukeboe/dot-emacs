@@ -137,6 +137,8 @@ BLOCKED is an alist of issue id to a list of blocker ids, as
           ;; The jump history is global and outlives a buffer, so each test
           ;; gets its own rather than inheriting the last one's.
           (beads--jump-history nil)
+          ;; Likewise the cached bd answers.
+          (beads--cache (make-hash-table :test #'equal))
           (process-environment (cons (format "PATH=%s:%s" bin (getenv "PATH"))
                                      process-environment))
           (exec-path (cons bin exec-path)))
@@ -1110,6 +1112,72 @@ See specs/003-beads-agent-prompts/contracts/explore-prompt.md."
            (beads-agent-send-function nil))
       (should-not (beads--agent-available-p))
       (should-not asked))))
+
+;;;; The cache of bd answers
+
+(defun beads-test--set-stamp (manifest journal)
+  "Give the repository an embedded Dolt store with MANIFEST and JOURNAL.
+JOURNAL is the contents of the chunk journal, whose size the stamp reads."
+  (beads-test--write ".beads/embeddeddolt/db/.dolt/noms/manifest" manifest)
+  (beads-test--write
+   ".beads/embeddeddolt/db/.dolt/noms/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv" journal))
+
+(ert-deftest beads-test-an-unchanged-tracker-is-not-asked-again ()
+  "A refresh over an unchanged tracker answers from the cache."
+  (beads-test--with-status
+    (beads-test--set-stamp "5:root-a" "journal")
+    (beads-test--set-issues nil (list (beads-test--issue "t-1" 2 "Ready")))
+    (magit-refresh-buffer)
+    (should (beads-test--calls))
+    (beads-test--forget-calls)
+    (magit-refresh-buffer)
+    (should-not (beads-test--calls))
+    (should (string-search "t-1" (buffer-string)))))
+
+(ert-deftest beads-test-a-write-to-the-tracker-is-seen ()
+  "A changed manifest or a grown journal makes the refresh ask bd again."
+  (beads-test--with-status
+    (beads-test--set-stamp "5:root-a" "journal")
+    (magit-refresh-buffer)
+    (beads-test--set-issues nil (list (beads-test--issue "t-2" 2 "New")))
+    (beads-test--set-stamp "5:root-b" "journal")
+    (beads-test--forget-calls)
+    (magit-refresh-buffer)
+    (should (beads-test--calls))
+    (should (string-search "t-2" (buffer-string)))
+    (beads-test--set-stamp "5:root-b" "journal grown")
+    (beads-test--forget-calls)
+    (magit-refresh-buffer)
+    (should (beads-test--calls))))
+
+(ert-deftest beads-test-the-cache-expires ()
+  "An answer older than `beads-cache-ttl' is asked for again."
+  (beads-test--with-status
+    (beads-test--set-stamp "5:root-a" "journal")
+    (let ((beads-cache-ttl 0))
+      (magit-refresh-buffer)
+      (beads-test--forget-calls)
+      (magit-refresh-buffer)
+      (should (beads-test--calls)))))
+
+(ert-deftest beads-test-a-failure-is-not-cached ()
+  "A bd call that failed is made again on the next refresh."
+  (beads-test--with-status
+    (beads-test--set-stamp "5:root-a" "journal")
+    (beads-test--fail "memories")
+    (magit-refresh-buffer)
+    (delete-file (expand-file-name "fake-bd/fail-memories" beads-test--repo))
+    (beads-test--forget-calls)
+    (magit-refresh-buffer)
+    (should (equal (beads-test--calls) '("memories --json")))))
+
+(ert-deftest beads-test-without-a-stamp-nothing-is-cached ()
+  "A tracker whose state cannot be seen is asked on every refresh."
+  (beads-test--with-status
+    (magit-refresh-buffer)
+    (beads-test--forget-calls)
+    (magit-refresh-buffer)
+    (should (beads-test--calls))))
 
 (provide 'beads-test)
 

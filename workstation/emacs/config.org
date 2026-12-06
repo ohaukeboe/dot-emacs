@@ -1710,6 +1710,8 @@ three =bd= calls -- the open issues, the ready ones and the memories --
 plus =bd blocked= only when some issue has a dependency at all, and one
 =bd list --id=...= only when a relation names an issue that is not open.
 
+Each of those calls costs 300-550 ms, nearly all of it Dolt opening the embedded database, and they cannot overlap because the database is locked -- about two seconds on every open and every refresh of the status buffer.  So the section caches what =bd= answered, per repository, for as long as the tracker's stored state is unchanged: reading leaves the Dolt manifest's contents and its journal's size alone and every write changes them, whoever makes it.  =beads-cache-ttl= (five minutes) bounds the one change no write marks, a deferred issue whose date passes.  Commands acting on an issue always ask =bd=, and a tracker served by a Dolt server is never cached.
+
 The transient also hands an issue to the project's Claude Code session.
 =i= pastes =Beads issue <id>: = into the session's input without submitting
 it and switches there, for the rest of the prompt to be typed by hand -- with
