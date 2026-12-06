@@ -29,6 +29,7 @@ Whenever you write or edit an Org file:
 
 - Write each paragraph, list item and comment as one line. The user wraps lines with `visual-line-mode`, so never hard-wrap or fill them. Leave paragraphs you do not change as they are.
 - Keep `#+TITLE:` at the top and put every other in-buffer setting before the first heading (`#+PROPERTY:`, `#+TODO:`, `#+STARTUP:`, `#+DATE:`, and the like) inside one `:SETTINGS:` drawer right below it, so they fold away. Org reads keywords inside a drawer. A file-level `:PROPERTIES:` drawer is no substitute: Org ignores it unless it is the very first element of the file, above `#+TITLE:`.
+- List terms and their definitions as an Org description list (`- term :: description`), one item per term, not as bold terms run together in a paragraph.
 
 ## Sandbox
 
