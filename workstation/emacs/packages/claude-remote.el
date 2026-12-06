@@ -518,8 +518,9 @@ names the Emacs to release the instance in."
 
 (defcustom claude-remote-open-tab-function 'my/rexel-open-tab
   "Function that opens a Rex tab and returns its block buffer.
-Called with the Rex session label and the tab's label, in the project
-directory as `default-directory'."
+Called with the Rex session label, the tab's label and the command the
+tab's block runs instead of an interactive shell (a program and its
+arguments), in the project directory as `default-directory'."
   :type 'function)
 
 (defcustom claude-remote-session-label-function 'my/rexel-session-label
@@ -1133,10 +1134,9 @@ take-up.  ORIG is called with PROJECT-DIR, SESSION-ID and INSTANCE-NAME."
           (claude-remote--side-stand-in side)
           (make-pipe-process :name (format "claude-remote %s" id) :noquery t))))
 
-(defun claude-remote--send-line (buffer line)
-  "Type LINE and return in the terminal BUFFER."
+(defun claude-remote--send-return (buffer)
+  "Type return in the terminal BUFFER."
   (with-current-buffer buffer
-    (ghostel-send-string line)
     (ghostel-send-key "return")))
 
 (defun claude-remote--connect (side buffer strict)
@@ -1174,20 +1174,24 @@ opened is reported.  Then write the server file and the record."
       (let ((kill-buffer-query-functions nil))
         (kill-buffer tab)))))
 
-(defun claude-remote--open-tab (side label)
-  "Open the Rex tab of SIDE's instance in the Rex session LABEL, or the project's."
+(defun claude-remote--open-tab (side label command)
+  "Open the Rex tab of SIDE's instance in the Rex session LABEL, or the project's.
+The tab's block runs COMMAND, a program and its arguments."
   (let ((default-directory (file-name-as-directory (claude-remote--side-dir side))))
     (funcall claude-remote-open-tab-function
              (or label (funcall claude-remote-session-label-function))
              (format "claude: %s" (claude-remote--instance-name
-                                   (claude-remote--side-record side))))))
+                                   (claude-remote--side-record side)))
+             command)))
 
-(defun claude-remote--launch-line (launcher &rest arguments)
-  "Return the shell line that runs LAUNCHER, a local file name, with ARGUMENTS."
-  (mapconcat #'identity
-             (append (list "exec sh" (claude-remote--sh-quote launcher))
-                     (mapcar #'claude-remote--sh-quote arguments))
-             " "))
+(defun claude-remote--launch-command (launcher &rest arguments)
+  "Return the command a tab runs LAUNCHER, a local file name, with ARGUMENTS.
+It waits for a line on the terminal before it execs the launcher: the
+tab opens before the launcher, its token and the channels Claude needs
+exist, and return is typed once they do.  The tab starts no interactive
+shell, so Claude starts without waiting for its startup files."
+  (append (list "sh" "-c" "read _ && exec sh \"$0\" \"$@\"" launcher)
+          arguments))
 
 (defun claude-remote--create-terminal (orig buffer-name working-dir port continue resume session-id)
   "Around advice for `claude-code-ide--create-terminal-session'.
@@ -1206,28 +1210,27 @@ BUFFER-NAME, WORKING-DIR, PORT, CONTINUE, RESUME and SESSION-ID otherwise."
         (unwind-protect
             (let ((buffer
                    (cond ((or restart (not adopt))
-                          (setq tab (claude-remote--open-tab side (car restart))))
+                          (setq tab (claude-remote--open-tab
+                                     side (car restart)
+                                     (apply #'claude-remote--launch-command
+                                            (file-local-name
+                                             (claude-remote--state-file where session-id ".sh"))
+                                            (and restart (list "--resume" (cadr restart)))))))
                          ((rexel-block-buffer
                            (alist-get 'rexBlock (claude-remote--side-record side))))
                          (t (error "claude-remote: the block of %s has no buffer here"
                                    session-id)))))
               (claude-remote--connect side buffer (not adopt))
               (unless adopt
-                (claude-remote--write-token where session-id (claude-remote--side-token side)))
-              (let ((launcher (file-local-name
-                               (if adopt
-                                   (claude-remote--state-file where session-id ".sh")
-                                 (claude-remote--write-launcher
-                                  where (claude-remote--side-record side) continue resume))))
-                    (process (claude-remote--setup-buffer side buffer)))
+                (claude-remote--write-token where session-id (claude-remote--side-token side))
+                (claude-remote--write-launcher
+                 where (claude-remote--side-record side) continue resume))
+              (let ((process (claude-remote--setup-buffer side buffer)))
                 (setf (claude-remote--side-state side) 'owned
                       (claude-remote--side-adopt side) nil
                       (claude-remote--side-restart side) nil)
-                (cond ((not adopt)
-                       (claude-remote--send-line buffer (claude-remote--launch-line launcher)))
-                      (restart
-                       (claude-remote--send-line
-                        buffer (claude-remote--launch-line launcher "--resume" (cadr restart))))
+                (cond ((or restart (not adopt))
+                       (claude-remote--send-return buffer))
                       ((not (claude-remote--proxy-running-p side))
                        (message "Claude \"%s\": its IDE proxy is not running.  \
 M-x claude-remote-restart continues the conversation in a new process."

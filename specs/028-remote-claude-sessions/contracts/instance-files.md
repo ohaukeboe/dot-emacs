@@ -62,7 +62,9 @@ exec claude --append-system-prompt '...' --mcp-config '...' "$@"
   Claude's command line exists.
 - The `--mcp-config` URL names `http://localhost:<toolsPort>/mcp/<session-id>`.
 - `"$@"` lets the restart offer add `--resume <conversation id>`.
-- The tab's shell runs `exec sh <launcher>`.
+- The tab's block runs `sh -c 'read _ && exec sh "$0" "$@"' <launcher>` in place
+  of an interactive shell, through Rex's `command` option; Emacs types return
+  once the channels, token and launcher exist.
 - The lockfile line carries the token read from the token file; the example
   elides it.
 - The proxy's command line is research R17's: `--parent` is the pid it

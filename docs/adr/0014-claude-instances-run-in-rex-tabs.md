@@ -107,6 +107,8 @@ is `nix build .#test-claude-remote -L`.
   - `rexel--forward-block-closed`: a hook run when a forward closes.
   - `rexel--open-session`: already used by `my/rexel-open-tab`; a public
     "open a tab" function.
+  - `rexel--new-shell-layout`, wrapped by `my/rexel-open-tab` to start the
+    tab's block with a command: a command argument to that function.
 - **Local instances depend on the Rex server.** Starting any instance needs
   `services.rex` on the project's machine. With the mode off,
   claude-code-ide behaves as upstream, with its ghostel backend.

@@ -769,7 +769,7 @@ for arg in \"$@\"; do printf '%s\\037' \"$arg\"; done > \"$CLAUDE_REMOTE_TEST_OU
 "
   "A fake IDE proxy: records its arguments in $CLAUDE_REMOTE_TEST_OUT.")
 
-(defvar claude-remote-test--tabs nil "Tabs opened: (LABEL TAB-LABEL DIRECTORY).")
+(defvar claude-remote-test--tabs nil "Tabs opened: (LABEL TAB-LABEL DIRECTORY COMMAND).")
 (defvar claude-remote-test--sent nil "Strings typed into tabs, newest first.")
 (defvar claude-remote-test--requests nil "Rex requests: (METHOD . PAYLOAD).")
 (defvar claude-remote-test--blocks nil "Ids of the blocks of the fake Rex session.")
@@ -861,8 +861,9 @@ for arg in \"$@\"; do printf '%s\\037' \"$arg\"; done > \"$CLAUDE_REMOTE_TEST_OU
        (with-temp-file claude-remote-ide-proxy-program (insert claude-remote-test--fake-proxy))
        (set-file-modes claude-remote-ide-proxy-program #o755)
        (cl-letf (((symbol-function 'my/rexel-open-tab)
-                  (lambda (label tab-label &rest _)
-                    (push (list label tab-label default-directory) claude-remote-test--tabs)
+                  (lambda (label tab-label command &rest _)
+                    (push (list label tab-label default-directory command)
+                          claude-remote-test--tabs)
                     (when claude-remote-test--fail-after-tab (error "Fake failure"))
                     (let ((claude-remote-test--tab-directory default-directory))
                       (claude-remote-test--block-buffer))))
@@ -1095,7 +1096,9 @@ for arg in \"$@\"; do printf '%s\\037' \"$arg\"; done > \"$CLAUDE_REMOTE_TEST_OU
             (should (equal (car claude-remote-test--tabs)
                            (list "proj" (format "claude: %s" (file-name-nondirectory
                                                              (directory-file-name project)))
-                                 project)))
+                                 project
+                                 (list "sh" "-c" "read _ && exec sh \"$0\" \"$@\""
+                                       (claude-remote--state-file project id ".sh")))))
             (should (= 4 (length (delete-dups (mapcar (lambda (k) (alist-get k record))
                                                       claude-remote--port-keys)))))
             (should (claude-remote--owner-is-me-p (alist-get 'owner record)))
@@ -1110,10 +1113,7 @@ for arg in \"$@\"; do printf '%s\\037' \"$arg\"; done > \"$CLAUDE_REMOTE_TEST_OU
             (should (= (claude-code-ide-mcp-session-port session)
                        (alist-get 'ideUpstreamPort record)))
             (should-not rexel--forwards)
-            (should (equal (reverse claude-remote-test--sent)
-                           (list (concat "exec sh '"
-                                         (claude-remote--state-file project id ".sh") "'")
-                                 "<return>")))
+            (should (equal claude-remote-test--sent '("<return>")))
             (should (file-exists-p (claude-remote--state-file project id ".server")))
             (should (process-live-p (claude-code-ide-mcp-session-process session))))
         (delete-directory project t)))))
@@ -1144,9 +1144,10 @@ for arg in \"$@\"; do printf '%s\\037' \"$arg\"; done > \"$CLAUDE_REMOTE_TEST_OU
                      (sort (list (alist-get 'toolsPort record)
                                  (alist-get 'emacsServerPort record))
                            #'<)))
-      (should (equal (cadr (reverse claude-remote-test--sent)) "<return>"))
-      (should (equal (car (reverse claude-remote-test--sent))
-                     (format "exec sh '/home/fake/.local/state/claude-rex/%s.sh'" id))))))
+      (should (equal claude-remote-test--sent '("<return>")))
+      (should (equal (nthcdr 3 (car claude-remote-test--tabs))
+                     (list (list "sh" "-c" "read _ && exec sh \"$0\" \"$@\""
+                                 (format "/home/fake/.local/state/claude-rex/%s.sh" id))))))))
 
 (ert-deftest claude-remote-test-start-redraws-taken-port ()
   "A port the server cannot listen on is drawn again."
@@ -1598,9 +1599,11 @@ FIELDS are put over the record.  Return the record."
         (should-not (equal (alist-get 'rexBlock new) (alist-get 'rexBlock old)))
         (should (claude-remote--owner-is-me-p (alist-get 'owner new))))
       (should (file-exists-p (claude-remote--state-file project id ".pid")))
-      (should (equal (cadr claude-remote-test--sent)
-                     (format "exec sh '/home/fake/.local/state/claude-rex/%s.sh' '--resume' 'conv-42'"
-                             id))))))
+      (should (equal claude-remote-test--sent '("<return>")))
+      (should (equal (nth 3 (car claude-remote-test--tabs))
+                     (list "sh" "-c" "read _ && exec sh \"$0\" \"$@\""
+                           (format "/home/fake/.local/state/claude-rex/%s.sh" id)
+                           "--resume" "conv-42"))))))
 
 (ert-deftest claude-remote-test-restart-without-id ()
   "Without a conversation id a restart changes nothing."

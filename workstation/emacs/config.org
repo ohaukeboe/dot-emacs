@@ -4683,30 +4683,50 @@ survive Emacs restarts: =C-z= is back in the shells left behind.
       (require 'rexel-project)
       (or (rexel-project-session-label) rexel-default-session))
 
-    (defun my/rexel-open-tab (label &optional tab-label timeout)
+    (defun my/rexel-open-tab (label &optional tab-label command timeout)
       "Open a tab in the Rex session LABEL and return its block buffer.
   The tab's shell starts in \`default-directory'; the session is created
-  when missing.  The tab is labelled TAB-LABEL.  Rexel opens it
-  asynchronously, so this waits up to TIMEOUT seconds (default 10) for its
-  buffer, and leaves the window configuration as it was."
+  when missing.  The tab is labelled TAB-LABEL.  With COMMAND, a program
+  and its arguments, the tab's block runs it through a login shell that
+  reads no interactive startup files, instead of an interactive shell.
+  Rexel opens the tab asynchronously, so this waits up to TIMEOUT seconds
+  (default 10) for its buffer, and leaves the window configuration as it
+  was."
       (require 'rexel)
       (let* ((timeout (or timeout 10))
              (deadline (+ (float-time) timeout))
              (created nil)
              (found nil)
-             (claim (lambda () (push (current-buffer) created))))
+             (claim (lambda () (push (current-buffer) created)))
+             (layout (symbol-function 'rexel--new-shell-layout))
+             (pending command))
         (add-hook 'rexel-block-mode-hook claim)
         (unwind-protect
-            (save-window-excursion
-              (rexel--open-session label '(4) tab-label)
-              ;; Rexel shows the new tab in the selected window.  Attaching
-              ;; a session also makes buffers for its other blocks, so the
-              ;; tab is the new buffer that window shows.
-              (while (and (not found) (< (float-time) deadline))
-                (accept-process-output nil 0.05)
-                (let ((shown (window-buffer (selected-window))))
-                  (when (memq shown created)
-                    (setq found shown)))))
+            ;; rexel has no argument for a tab's command, so the next shell
+            ;; layout it builds while this waits gets COMMAND in the block's
+            ;; options (Rex's terminal flavor takes `command').
+            (cl-letf (((symbol-function 'rexel--new-shell-layout)
+                       (lambda (&rest args)
+                         (let ((result (apply layout args)))
+                           (if (not pending)
+                               result
+                             (let* ((block (alist-get 'block result))
+                                    (options (cons (cons 'command (vconcat pending))
+                                                   (alist-get 'options block))))
+                               (setq pending nil)
+                               `((block . ((options . ,options)
+                                           ,@(assq-delete-all 'options
+                                                              (copy-sequence block)))))))))))
+              (save-window-excursion
+                (rexel--open-session label '(4) tab-label)
+                ;; Rexel shows the new tab in the selected window.  Attaching
+                ;; a session also makes buffers for its other blocks, so the
+                ;; tab is the new buffer that window shows.
+                (while (and (not found) (< (float-time) deadline))
+                  (accept-process-output nil 0.05)
+                  (let ((shown (window-buffer (selected-window))))
+                    (when (memq shown created)
+                      (setq found shown))))))
           (remove-hook 'rexel-block-mode-hook claim))
         (or found
             (error "rexel: no new tab in session %s after %ss" label timeout))))
