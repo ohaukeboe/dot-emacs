@@ -91,6 +91,7 @@ Keys in a design document, under `C-c C-d`:
 | `C-c C-d s` | `design-doc-send`      | Save and send all remarks to Claude          |
 | `C-c C-d n` | `design-doc-next-open` | Go to the next OPEN decision                 |
 | `C-c C-d f` | `design-doc-specify`   | Ask for a specification of the feature here  |
+|             |                        | (`C-u`: of the whole design)                 |
 | `C-c C-d R` | `design-doc-render`    | Render every diagram anew                    |
 | `C-c C-d c` | `design-doc-check`     | Run the document's checks                    |
 
@@ -136,6 +137,12 @@ whether to go on with the recommendation. It then runs the project's
 specification workflow (`speckit-specify` where `.specify/` exists, otherwise
 `to-spec`). The specification links the feature, and the feature gets a
 `:SPEC:` property with its path.
+
+For a small design, ask for one specification of the whole document instead:
+press `C-u C-c C-d f` anywhere, or `C-c C-d f` outside a proposed feature and
+confirm. Claude names every OPEN decision first, and every feature that
+already has a specification. The new specification links the document, and
+every feature it covers gets the `:SPEC:` property.
 
 ## Code and diagrams
 

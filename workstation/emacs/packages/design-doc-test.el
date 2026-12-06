@@ -1257,7 +1257,31 @@ print(3)
                                   file)))
       (goto-char (point-min))
       (search-forward "Collect readings from")
-      (should-error (design-doc-specify) :type 'user-error))))
+      (setq sent nil)
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) nil)))
+        (should-error (design-doc-specify) :type 'user-error))
+      (should-not sent))))
+
+(ert-deftest design-doc-test-specify-whole ()
+  "Specify sends the whole-design prompt with a prefix argument, or outside a
+proposed feature once confirmed."
+  (design-doc-test--with-file design-doc-test--valid
+    (let* (sent asked
+           (design-doc-send-function (lambda (p) (setq sent p)))
+           (project-find-functions nil)
+           (whole (format "Use the design-document skill: write a specification for the whole design in %s."
+                          file)))
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) (setq asked t))))
+        (search-forward "Collect readings from")
+        (design-doc-specify)
+        (should asked)
+        (should (equal sent whole))
+        (setq sent nil asked nil)
+        (goto-char (point-min))
+        (search-forward "Collects readings")
+        (design-doc-specify '(4))
+        (should-not asked)
+        (should (equal sent whole))))))
 
 ;;;; The skill's template and catalogue
 

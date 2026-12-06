@@ -32,7 +32,8 @@
 ;;
 ;; Entry points: `design-doc-open' (the body of the open_design_doc MCP
 ;; tool), `design-doc-validate', `design-doc-batch-run', the mode and its
-;; commands under C-c C-d (remark, decide, send, specify, next open,
+;; commands under C-c C-d (remark, decide, send, specify a feature or the
+;; whole design, next open,
 ;; render, check).  Sending goes through `design-doc-send-function'; this
 ;; package names no agent.
 ;;
@@ -1480,16 +1481,24 @@ a decided or moot decision, offer to reopen it."
      (format "Use the design-document skill: process the %s in %s."
              (design-doc--count n "remark") (design-doc--relative-path)))))
 
-(defun design-doc-specify ()
-  "Ask the agent to write a specification for the proposed feature at point."
-  (interactive)
-  (let* ((pos (design-doc--level-2-under "features"))
+(defun design-doc-specify (&optional whole)
+  "Ask the agent to write a specification for the proposed feature at point.
+With prefix argument WHOLE, or outside a proposed feature once confirmed, ask
+for one specification of the whole design instead."
+  (interactive "P")
+  (unless buffer-file-name (user-error "This buffer visits no file"))
+  (let* ((pos (and (not whole) (design-doc--level-2-under "features")))
          (id (and pos (org-entry-get pos "CUSTOM_ID"))))
-    (unless id (user-error "Not in a proposed feature"))
-    (unless buffer-file-name (user-error "This buffer visits no file"))
+    (when (and pos (not id)) (user-error "This feature has no CUSTOM_ID"))
+    (unless (or pos whole
+                (y-or-n-p "Not in a proposed feature.  Specify the whole design? "))
+      (user-error "Nothing sent"))
     (design-doc--send
-     (format "Use the design-document skill: write a specification for %s#%s."
-             (design-doc--relative-path) id))))
+     (if id
+         (format "Use the design-document skill: write a specification for %s#%s."
+                 (design-doc--relative-path) id)
+       (format "Use the design-document skill: write a specification for the whole design in %s."
+               (design-doc--relative-path))))))
 
 (defun design-doc-next-open ()
   "Move to the next OPEN decision, wrapping at the end."

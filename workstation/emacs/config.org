@@ -2975,7 +2975,7 @@ Keys, under =C-c C-d= (it shadows =org-deadline=, which a design document does n
 - =r= writes a remark after the element at point (after the drawer on a heading, after the region's end with a region),
 - =d= decides the decision at point: pick an option, the recommended one first, and a reason,
 - =s= saves and sends the remarks to the project's Claude,
-- =f= asks for a specification of the proposed feature at point,
+- =f= asks for a specification of the proposed feature at point; with =C-u=, or outside a feature once confirmed, of the whole design,
 - =n= moves to the next open decision,
 - =R= renders every diagram anew, =c= runs the checks.
 

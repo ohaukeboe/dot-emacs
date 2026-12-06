@@ -73,6 +73,14 @@ conversation: it is processed as if it stood at the place it names.
 4. Set the feature's `:SPEC:` to the specification's path. This is the only
    edit to the design document.
 
+"write a specification for the whole design in <path>" asks for one
+specification of the whole document (FR-032): name any proposed feature that
+already has `:SPEC:` and ask whether to cover it too; name every OPEN
+decision and ask whether to go on with the recommended options (FR-033); run
+the workflow with a description that says what the design delivers, names the
+proposed features as its scope and links `<path>`; set `:SPEC:` on every
+feature it covers.
+
 ## Standing rules
 
 - The document, not the conversation, is the record (FR-027).

@@ -1,6 +1,6 @@
 ---
 name: design-document
-description: Write and refine a system design document for a larger change or a new program - an Org file in docs/design/<slug>/design.org, researched, with diagrams, open decisions laid out as options with a comparison and a recommendation, opened in the user's Emacs. Use when the user asks for a system design, a design document or a design spec for something to build; when a prompt says "Use the design-document skill: process the N remarks in <path>"; and when it says "write a specification for <path>#fN".
+description: Write and refine a system design document for a larger change or a new program - an Org file in docs/design/<slug>/design.org, researched, with diagrams, open decisions laid out as options with a comparison and a recommendation, opened in the user's Emacs. Use when the user asks for a system design, a design document or a design spec for something to build; when a prompt says "Use the design-document skill: process the N remarks in <path>"; and when it says "write a specification for <path>#fN" or "write a specification for the whole design in <path>".
 ---
 
 # Design document
@@ -16,7 +16,8 @@ Three invocations, by the prompt:
 
 - a request for a design: **Write** below;
 - "process the N remarks in <path>": **Refine**;
-- "write a specification for <path>#fN": **Specify**.
+- "write a specification for <path>#fN" or "... for the whole design in
+  <path>": **Specify**.
 
 Two files beside this one are part of the skill. Read both before writing:
 
@@ -201,6 +202,20 @@ needs only the path: read the document and continue from it.
    and links `<path>#fN`; it does not restate the design.
 4. Set the feature's `:SPEC:` property to the specification's path. That is the
    only edit to the design document.
+
+For "the whole design in <path>", one specification covers the document:
+
+1. Read the document. If a proposed feature already has `:SPEC:`, name it
+   and ask whether the new specification is to cover it too. Stop until the
+   user answers.
+2. Name every OPEN decision with its recommended option and ask whether to go
+   on with the recommendations. Stop until the user answers.
+3. Run the project's specification workflow as in step 3 above. Its
+   description says what the design delivers, names the proposed features as
+   its scope in build order, and links `<path>`; it does not restate the
+   design.
+4. Set `:SPEC:` on every proposed feature it covers to the specification's
+   path. That is the only edit to the design document.
 
 ## Standing rules
 

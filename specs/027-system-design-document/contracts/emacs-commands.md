@@ -32,7 +32,9 @@ against the keys `config.org` already uses.
 |                        | inserts a `Decide:` remark under the heading        |
 | `design-doc-send`      | Saves, then sends the refine prompt. Refuses when   |
 |                        | the file holds no remark                            |
-| `design-doc-specify`   | On a proposed feature: sends the specify prompt     |
+| `design-doc-specify`   | On a proposed feature: sends the specify prompt.    |
+|                        | With `C-u`, or elsewhere once confirmed: sends the  |
+|                        | whole-design prompt                                 |
 | `design-doc-next-open` | Moves to the next OPEN decision, wrapping           |
 | `design-doc-render`    | Renders every diagram anew, ignoring stamps         |
 | `design-doc-check`     | Runs the checks and lists the errors in the echo    |
@@ -52,6 +54,11 @@ docs/design/reading-collector/design.org.
 ```text
 Use the design-document skill: write a specification for
 docs/design/reading-collector/design.org#f2.
+```
+
+```text
+Use the design-document skill: write a specification for the whole design in
+docs/design/reading-collector/design.org.
 ```
 
 ## Entry points for the configuration
