@@ -2558,15 +2558,17 @@ When in a C# project, it is important to set the variable =lsp-csharp-solution-f
          ("jetbrains.kotlin.hints.type.function.return" t)
          ("jetbrains.kotlin.hints.type.function.parameter" t)
          ("jetbrains.kotlin.hints.parameters" t)))))
+#+end_src
 
+Kotlin source blocks run with =ob-kotlin=, which sends them to a =kotlinc= REPL, and are edited in =kotlin-ts-mode=.
+
+#+begin_src elisp
   (use-package ob-kotlin
     :ensure t
     :after org
-    :preface
-    (with-eval-after-load 'org
-      (org-babel-do-load-languages 'org-babel-load-languages
-                                   (add-to-list 'org-babel-load-languages
-                                                '(kotlin . t)))))
+    :config
+    (add-to-list 'org-babel-load-languages '(kotlin . t))
+    (add-to-list 'org-src-lang-modes '("kotlin" . kotlin-ts)))
 #+end_src
 
 ** dotnet
