@@ -2458,6 +2458,17 @@ For editing =.tsx= files, we'll use =jtsx=.
            (jtsx-tsx-mode . lsp-deferred)))
 #+end_src
 
+TypeScript source blocks run with =ob-typescript=, which compiles with =tsc= and runs the result with =node=, and are edited in =typescript-ts-mode=.
+
+#+begin_src elisp
+  (use-package ob-typescript
+    :ensure t
+    :after org
+    :config
+    (add-to-list 'org-babel-load-languages '(typescript . t))
+    (add-to-list 'org-src-lang-modes '("typescript" . typescript-ts)))
+#+end_src
+
 ** TypeSpec
 
 #+begin_src elisp
