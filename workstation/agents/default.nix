@@ -307,6 +307,7 @@ in
   };
 
   imports = [
+    ./asd-ste100.nix
     ./auto-mode.nix
     ./beads.nix
     ./caveman.nix
