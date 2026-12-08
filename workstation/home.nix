@@ -488,7 +488,7 @@ in
       pdf2svg
       imagemagick
       ghostscript
-      ## org-download
+      ## clipboard image check before yank-media (config.org)
       wl-clipboard
       ## pandoc
       pandoc
