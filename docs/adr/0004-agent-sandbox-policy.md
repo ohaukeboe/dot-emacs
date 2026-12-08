@@ -85,7 +85,12 @@ already stop commands outliving their session.
   `worktree-*` branch, without asking, but only for its own worktrees under
   `.claude/worktrees/`. Each pattern is also listed with an `rtk ` prefix,
   because the rtk hook rewrites the command before the sandbox and the
-  permission rules match it.
+  permission rules match it. The exclusion holds only for a plain call:
+  Claude Code keeps a call sandboxed unless every command in it matches an
+  entry, and always for a loop, `cd`, substitution or redirect, and the
+  rewriter chain rewrites any compound call, so it never matches. Agents are
+  told to remove each worktree in its own call. `git branch -d` needs no
+  exclusion: deleting a ref works in the sandbox.
 - `bd` (beads) is excluded in every project (`agents.sandbox.excludedCommands`).
   It syncs issues to a Dolt remote on the project's git origin over ssh, and
   with `dolt.auto-push` every bd write pushes, so excluding only
