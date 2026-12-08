@@ -1,5 +1,4 @@
 {
-  inputs,
   lib,
   pkgs,
   config,
@@ -11,11 +10,6 @@ let
   contextStatusline = pkgs.callPackage ./packages/context-statusline.nix {
     inherit (cfg) warnTokens strongTokens;
     usageTap = config.agents.usage.enable;
-    cavemanScript =
-      if config.agents.tools.caveman.enable then
-        "${inputs.caveman}/src/hooks/caveman-statusline.sh"
-      else
-        null;
   };
 in
 {
@@ -24,8 +18,7 @@ in
       type = lib.types.bool;
       default = true;
       description = ''
-        Whether the Claude Code status line shows the context size next to the
-        caveman badge. Replaces caveman's own status line.
+        Whether the Claude Code status line shows the context size.
       '';
     };
     warnTokens = lib.mkOption {

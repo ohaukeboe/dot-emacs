@@ -226,7 +226,7 @@ in
     tools = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule toolSubmodule);
       default = { };
-      description = "Per-tool agent integrations (caveman, rtk, beads, code-review-graph, ...).";
+      description = "Per-tool agent integrations (rtk, beads, caveman-shrink, code-review-graph, ...).";
     };
 
     bashRewriters = lib.mkOption {
@@ -310,7 +310,7 @@ in
     ./asd-ste100.nix
     ./auto-mode.nix
     ./beads.nix
-    ./caveman.nix
+    ./caveman-shrink.nix
     ./claude-pointer.nix
     ./code-review-graph.nix
     ./commit-gate.nix

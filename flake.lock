@@ -48,22 +48,6 @@
         "type": "github"
       }
     },
-    "caveman": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796019543,
-        "narHash": "sha256-Bn//lvscv7BdqvpNE1pg8xJFacYOQjtd7jEKIb63oso=",
-        "owner": "JuliusBrussee",
-        "repo": "caveman",
-        "rev": "41d4d9afb04a62a4ced3285326998b44895493b1",
-        "type": "github"
-      },
-      "original": {
-        "owner": "JuliusBrussee",
-        "repo": "caveman",
-        "type": "github"
-      }
-    },
     "cl-nix-lite": {
       "inputs": {
         "flake-parts": "flake-parts",
@@ -930,7 +914,6 @@
         "anthropic-cybersecurity-skills": "anthropic-cybersecurity-skills",
         "anthropics-skills": "anthropics-skills",
         "cavekit": "cavekit",
-        "caveman": "caveman",
         "claude-code-ide-src": "claude-code-ide-src",
         "claude-pointer": "claude-pointer",
         "consult-mu-src": "consult-mu-src",

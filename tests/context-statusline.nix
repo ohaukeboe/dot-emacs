@@ -4,42 +4,29 @@
 # limits.json from specs/013-mango-islands-shell/contracts/usage-record.md.
 #
 # Each case pipes a status-line payload in and compares stdout and the exit
-# code. The badge comes from the real upstream caveman script, reading a
-# `full` mode flag from a throwaway HOME.
+# code.
 {
   runCommand,
   callPackage,
-  writeShellScript,
   jq,
-  caveman-src,
 }:
 
 let
-  build =
-    cavemanScript:
-    callPackage ../workstation/agents/packages/context-statusline.nix {
-      warnTokens = 200000;
-      strongTokens = 400000;
-      inherit cavemanScript;
-    };
+  plain = callPackage ../workstation/agents/packages/context-statusline.nix {
+    warnTokens = 200000;
+    strongTokens = 400000;
+  };
   tapped = callPackage ../workstation/agents/packages/context-statusline.nix {
     warnTokens = 200000;
     strongTokens = 400000;
-    cavemanScript = null;
     usageTap = true;
   };
-
-  withBadge = build "${caveman-src}/src/hooks/caveman-statusline.sh";
-  noBadge = build null;
-  failingBadge = build (writeShellScript "failing-badge" "exit 1");
 in
 runCommand "context-statusline-test" { } ''
   export HOME="$TMPDIR/home"
   mkdir -p "$HOME/.claude"
-  printf 'full' > "$HOME/.claude/.caveman-active"
 
   esc=$(printf '\033')
-  badge="$esc[38;5;172m[CAVEMAN]$esc[0m"
   dim() { printf '%s' "$esc[2m$1$esc[0m"; }
   yellow() { printf '%s' "$esc[33m$1$esc[0m"; }
   strong() { printf '%s' "$esc[1;37;41m$1$esc[0m"; }
@@ -60,20 +47,17 @@ runCommand "context-statusline-test" { } ''
     fi
   }
 
-  sl=${withBadge}/bin/context-statusline
-  check "empty object"  "$sl" '{}'                   "$badge"
-  check "null"          "$sl" 'null'                 "$badge"
-  check "zero"          "$sl" "$(tokens 0)"          "$badge"
-  check "garbage"       "$sl" 'garbage'              "$badge"
-  check "38211 dim"     "$sl" "$(tokens 38211)"      "$badge $(dim 38K)"
-  check "200000 dim"    "$sl" "$(tokens 200000)"     "$badge $(dim 200K)"
-  check "200001 yellow" "$sl" "$(tokens 200001)"     "$badge $(yellow 200K)"
-  check "412000 strong" "$sl" "$(tokens 412000)"     "$badge $(strong 412K)"
-  check "1250000 1.2M"  "$sl" "$(tokens 1250000)"    "$badge $(strong 1.2M)"
-  check "1000000 1.0M"  "$sl" "$(tokens 1000000)"    "$badge $(strong 1.0M)"
-
-  check "no caveman"    ${noBadge}/bin/context-statusline      "$(tokens 38211)" "$(dim 38K)"
-  check "failing badge" ${failingBadge}/bin/context-statusline "$(tokens 38211)" "$(dim 38K)"
+  sl=${plain}/bin/context-statusline
+  check "empty object"  "$sl" '{}'                   ""
+  check "null"          "$sl" 'null'                 ""
+  check "zero"          "$sl" "$(tokens 0)"          ""
+  check "garbage"       "$sl" 'garbage'              ""
+  check "38211 dim"     "$sl" "$(tokens 38211)"      "$(dim 38K)"
+  check "200000 dim"    "$sl" "$(tokens 200000)"     "$(dim 200K)"
+  check "200001 yellow" "$sl" "$(tokens 200001)"     "$(yellow 200K)"
+  check "412000 strong" "$sl" "$(tokens 412000)"     "$(strong 412K)"
+  check "1250000 1.2M"  "$sl" "$(tokens 1250000)"    "$(strong 1.2M)"
+  check "1000000 1.0M"  "$sl" "$(tokens 1000000)"    "$(strong 1.0M)"
 
   # Usage tap: same output, plus limits.json.
   export XDG_STATE_HOME="$TMPDIR/state"

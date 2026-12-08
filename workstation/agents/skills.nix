@@ -52,17 +52,6 @@ let
     ]
   );
 
-  cavemanSkillsSubset = pkgs.linkFarm "caveman-skills-subset" (
-    map (mkSkillEntry { repo = inputs.caveman; }) [
-      { name = "caveman"; }
-      { name = "caveman-commit"; }
-      { name = "caveman-compress"; }
-      { name = "caveman-help"; }
-      { name = "caveman-review"; }
-      { name = "caveman-stats"; }
-    ]
-  );
-
   # `name-only` keeps these out of the listing's descriptions but leaves them
   # model-invocable: `build/SKILL.md` calls `backprop` and `spec` through the
   # Skill tool, the same callee rule as the mattpocock skills below.
@@ -290,7 +279,6 @@ let
     paths = [
       ./skills
       anthropicsSkillsSubset
-      cavemanSkillsSubset
       cavekitSkills
       humanizerSkill
       zoteroSkill

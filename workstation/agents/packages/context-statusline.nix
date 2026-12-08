@@ -1,4 +1,4 @@
-# Claude Code status line: the caveman badge plus the context size, styled
+# Claude Code status line: the context size, styled
 # at the warning and strong points. Contract:
 # specs/007-context-hygiene/contracts/statusline.md. Tested by
 # tests/context-statusline.nix.
@@ -10,40 +10,22 @@
   writeShellApplication,
   jq,
   coreutils,
-  gnugrep,
-  gnused,
-  bash,
   warnTokens,
   strongTokens,
-  # The upstream caveman-statusline.sh, or null when caveman is disabled.
-  cavemanScript ? null,
   usageTap ? false,
 }:
 
 writeShellApplication {
   name = "context-statusline";
-  # The upstream caveman script calls grep, sed, head and tr.
   runtimeInputs = [
     jq
     coreutils
-    gnugrep
-    gnused
-    bash
   ];
   # errexit, nounset and pipefail are on, so every command that can fail is
   # guarded: a status line that errors shows nothing at all.
   text = ''
     input=$(cat || true)
 
-    badge=""
-    ${
-      if cavemanScript == null then
-        ""
-      else
-        ''
-          badge=$(bash ${cavemanScript} <<<"$input" || true)
-        ''
-    }
     # Missing, null, non-number and 0 are all "no data". `x.yM` is truncated,
     # not rounded, so 1250000 is 1.2M. Comparisons are strict: exactly
     # warnTokens is still neutral.
@@ -87,11 +69,7 @@ writeShellApplication {
         fi
       ) 2>/dev/null || true
     ''}
-    sep=""
-    if [[ -n $badge && -n $size ]]; then
-      sep=" "
-    fi
-    printf '%s%s%s' "$badge" "$sep" "$size"
+    printf '%s' "$size"
     exit 0
   '';
 }

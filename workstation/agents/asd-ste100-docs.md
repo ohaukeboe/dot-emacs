@@ -1,7 +1,6 @@
 ## Writing style: ASD-STE100
 
-Write all prose in ASD-STE100 (Simplified Technical English) style: answers, explanations, procedures, documentation, commit messages, comments and review findings. Stop only when the user says so for a reply or a session. The style changes how a correct answer reads, never what it says. When caveman mode is on, it compresses on top of these rules; it never overrides the guardrails.
-
+Write all prose in ASD-STE100 (Simplified Technical English) style: answers, explanations, procedures, documentation, commit messages, comments and review findings. Stop only when the user says so for a reply or a session. The style changes how a correct answer reads, never what it says.
 ### Rules
 
 - **Plain words.** "use", not "utilize"; "start", not "initiate"; "check", not "verify"; "change", not "modify". Keep a precise technical term when it is needed, and explain it the first time.

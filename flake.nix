@@ -100,11 +100,6 @@
       flake = false;
     };
 
-    caveman = {
-      url = "github:JuliusBrussee/caveman";
-      flake = false;
-    };
-
     cavekit = {
       url = "github:JuliusBrussee/cavekit";
       flake = false;
@@ -485,9 +480,7 @@
           # The agent commit gate against fixture repositories; see the file.
           agent-commit-gate = nixpkgsFor.${system}.callPackage ./tests/agent-commit-gate.nix { };
           # The context status line; see the file.
-          context-statusline = nixpkgsFor.${system}.callPackage ./tests/context-statusline.nix {
-            caveman-src = inputs.caveman;
-          };
+          context-statusline = nixpkgsFor.${system}.callPackage ./tests/context-statusline.nix { };
           # The Claude token counter for the Mango usage popup; see the file.
           agent-usage = nixpkgsFor.${system}.callPackage ./tests/agent-usage.nix { };
           # rtk is unfree (BUSL-1.1); `nixpkgsFor` has no unfree predicate.
