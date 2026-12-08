@@ -14,5 +14,6 @@
     ./sleep-then-hibernate
     ./sops
     ./attic
+    ./project-snapshots
   ];
 }

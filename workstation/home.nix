@@ -844,7 +844,7 @@ in
         };
       }
       {
-        condition = "gitdir:**/dig/**/.git";
+        condition = "gitdir:**/${config.user.workDir}/**/.git";
         contents.user = {
           email = "oskar.haukeboe@dig.oslo.kommune.no";
         };
@@ -855,7 +855,7 @@ in
       enable = true;
       repositories = [
         "~/projects/*"
-        "~/dig/*"
+        "~/${config.user.workDir}/*"
       ];
     };
   };

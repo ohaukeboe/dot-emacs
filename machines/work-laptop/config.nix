@@ -62,7 +62,6 @@
           "/" = {
             snapshot_dir = "/snapshots";
             subvolume = {
-              "home/oskar/projects" = { };
               "home/oskar/knowit" = { };
             };
           };

@@ -48,6 +48,9 @@ let
           home-manager.users.${config.user.username} = {
             imports = homeImports ++ [ flatpaks.homeManagerModules.nix-flatpak ];
             home.stateVersion = stateVersion;
+            # Home Manager evaluates common/options.nix on its own; one
+            # setting on the NixOS side drives both.
+            user.workDir = config.user.workDir;
           };
           home-manager.backupFileExtension = "backup";
           home-manager.extraSpecialArgs = {

@@ -42,11 +42,17 @@ diskoLib.testLib.makeDiskoTest {
   # The layout exists to host the sleep-then-hibernate swapfile, so boot the
   # installed system with that module on and check logind will hibernate.
   extraSystemConfig = {
-    imports = [ ../modules/sleep-then-hibernate ];
+    imports = [
+      ../modules/sleep-then-hibernate
+      # The project directory snapshots live on this layout's @home.
+      ../common/options.nix
+      ../modules/project-snapshots
+    ];
     modules.sleep-then-hibernate = {
       enable = true;
       swapSize = 512;
     };
+    users.users.oskar.isNormalUser = true;
   };
 
   extraTestScript = ''
@@ -87,6 +93,37 @@ diskoLib.testLib.makeDiskoTest {
         "busctl call org.freedesktop.login1 /org/freedesktop/login1 "
         "org.freedesktop.login1.Manager CanSuspendThenHibernate | grep -qsF '\"yes\"'"
     )
+
+    # The project directories are created as subvolumes, each with the
+    # .snapshots subvolume snapper needs. A subvolume root has inode 256.
+    machine.wait_for_unit("project-subvolumes.service")
+    for d in ["/home/oskar/projects", "/home/oskar/dig"]:
+        machine.succeed(f"test $(stat -c %i {d}) = 256")
+        machine.succeed(f"test $(stat -c %i {d}/.snapshots) = 256")
+        machine.succeed(f"test $(stat -c %U {d}) = oskar")
+
+    # A timeline run snapshots both, and the user can list and read them...
+    machine.succeed("su oskar -c 'echo hello > /home/oskar/projects/file'")
+    # Type=simple: without --wait, start returns before the snapshot exists.
+    machine.succeed("systemctl start --wait snapper-timeline.service")
+    machine.succeed("su oskar -c 'snapper -c projects list' | grep -qs timeline")
+    machine.succeed("su oskar -c 'snapper -c work list' | grep -qs timeline")
+    machine.succeed("su oskar -c 'cat /home/oskar/projects/.snapshots/1/snapshot/file' | grep -qs hello")
+    # ...and undo a deletion with them, but never delete them.
+    machine.succeed("su oskar -c 'rm /home/oskar/projects/file'")
+    machine.succeed("su oskar -c 'snapper -c projects undochange 1..0 /home/oskar/projects/file'")
+    machine.succeed("grep -qs hello /home/oskar/projects/file")
+    machine.fail("su oskar -c 'rm -rf /home/oskar/projects/.snapshots'")
+    machine.succeed("test -e /home/oskar/projects/.snapshots/1/snapshot")
+
+    # An existing plain directory is converted in place, contents and owner kept.
+    machine.succeed("su oskar -c 'mkdir -p /home/oskar/legacy/sub && echo x > /home/oskar/legacy/sub/f'")
+    machine.succeed("project-subvol-convert /home/oskar/legacy")
+    machine.succeed("test $(stat -c %i /home/oskar/legacy) = 256")
+    machine.succeed("test $(stat -c %U /home/oskar/legacy) = oskar")
+    machine.succeed("grep -qs x /home/oskar/legacy/sub/f")
+    machine.succeed("test -d /home/oskar/legacy.old")
+    machine.fail("project-subvol-convert /home/oskar/legacy")
 
     # The ESP holds signed boot artifacts and must not be world-readable.
     machine.succeed("findmnt -no FSTYPE /boot | grep -qs vfat")

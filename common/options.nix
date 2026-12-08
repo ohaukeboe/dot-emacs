@@ -12,6 +12,18 @@ with lib;
         example = "alice";
       };
 
+      workDir = mkOption {
+        type = types.str;
+        default = "dig";
+        description = ''
+          Name of the directory under $HOME that holds the current employer's
+          repositories. Change it when changing workplace: the git work email
+          and the work directory's snapshots (modules.project-snapshots)
+          follow it.
+        '';
+        example = "acme";
+      };
+
       # Example of additional options you can add later:
       # email = mkOption {
       #   type = types.str;
