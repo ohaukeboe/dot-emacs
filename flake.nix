@@ -318,6 +318,7 @@
         pkgs.writeShellApplication {
           name = "dot-emacs-install";
           runtimeInputs = with pkgs; [
+            btrfs-progs
             git
             just
             vim

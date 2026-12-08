@@ -274,7 +274,15 @@ target=/mnt/home/$username/projects/dot-emacs
 if [[ -e $target ]]; then
 	echo "already present, leaving it alone"
 else
-	as_root mkdir -p "$(dirname "$target")"
+	# ~/projects starts as a btrfs subvolume, so project-subvolumes.service
+	# (modules/project-snapshots) only has to add .snapshots at first boot. A
+	# plain directory here would need project-subvol-convert by hand.
+	projects=$(dirname "$target")
+	if [[ ! -e $projects && $(stat -f -c %T "$(dirname "$projects")") == btrfs ]]; then
+		as_root btrfs subvolume create "$projects"
+	else
+		as_root mkdir -p "$projects"
+	fi
 	as_root cp -a --no-target-directory . "$target"
 	# A build symlink into the installer's store is dead on the new system.
 	as_root rm -f "$target/result"
