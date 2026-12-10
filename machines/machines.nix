@@ -221,6 +221,40 @@
         modules.sleep-then-hibernate.swapSize = 47344; # 56 GiB (RAM = 48 GiB + headroom)
         modules.sleep-then-hibernate.hibernateDelay = "90min";
       }
+      {
+        modules.wm.displays.setups.helsfyr.outputs = [
+          {
+            criteria = "LG Electronics LG ULTRAFINE 210MACEPQQ99";
+            enable = true;
+            mode = "3840x2160@60.000000";
+            position = {
+              x = 0;
+              y = 0;
+            };
+            scale = 1.250000;
+          }
+          {
+            criteria = "LG Electronics LG ULTRAFINE 210MAJMPQR00";
+            enable = true;
+            mode = "3840x2160@60.000000";
+            position = {
+              x = 3072;
+              y = 0;
+            };
+            scale = 1.250000;
+          }
+          {
+            criteria = "eDP-1";
+            enable = true;
+            mode = "1920x1200@60.002998";
+            position = {
+              x = 627;
+              y = 1728;
+            };
+            scale = 1.000000;
+          }
+        ];
+      }
     ];
   };
 }
