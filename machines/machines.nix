@@ -209,4 +209,18 @@
       }
     ];
   };
+
+  dig-laptop4 = {
+    stateVersion = "27.05";
+    modules = [
+      { modules.wm.umbriel.enable = true; }
+      { modules.secure-boot.measuredBoot.enable = true; }
+      { modules.silent-boot.earlyKms.modules = [ "i915" ]; }
+      {
+        modules.sleep-then-hibernate.enable = true;
+        modules.sleep-then-hibernate.swapSize = 47344; # 56 GiB (RAM = 48 GiB + headroom)
+        modules.sleep-then-hibernate.hibernateDelay = "90min";
+      }
+    ];
+  };
 }
