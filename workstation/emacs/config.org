@@ -540,7 +540,7 @@ And to treemacs:
       '(compilation objed-state misc-info battery debug minor-modes input-method indent-info buffer-encoding time buffer-position))
 
     (doom-modeline-def-modeline 'pdf
-      '(bar window-number modals matches buffer-info pdf-pages)
+      '(bar window-number modals matches buffer-info reader-pages)
       '(compilation misc-info process vcs time))
 
     (doom-modeline-def-modeline 'org-src
