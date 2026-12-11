@@ -22,11 +22,11 @@ Rules that hold for every feature:
 :PROPERTIES:
 :CUSTOM_ID: mermaid-flowchart
 :END:
-For: the overview of a system and each main flow, with the existing parts marked as existing.  Written as a =mermaid= block; Emacs draws it with Pele, whose syntax and layout differ from Mermaid.js in small ways.  Mark an existing part in its label, "(existing)".  Limits: about 15 nodes before it is too small to read at the text width; split a larger one into an overview and one diagram per area.  Labels stay short; icons and HTML in labels show as text.
+For: the overview of a system and each main flow, with the existing parts marked as existing.  Written as a =mermaid= block; Emacs draws it with Pele, whose syntax and layout differ from Mermaid.js in small ways.  Mark an existing part in its label, "(existing)".  Lay it out top to bottom with =flowchart TD=: the image is scaled down to the text width, so a wide diagram gets small text.  Limits: about 15 nodes before it is too small to read at the text width; split a larger one into an overview and one diagram per area.  Labels stay short; icons and HTML in labels show as text.
 
 #+name: mermaid-flowchart
 #+begin_src mermaid :file img/mermaid-flowchart.svg :width 640 :fold t
-flowchart LR
+flowchart TD
   device["Device (existing)"] --> collector[Collector]
   collector --> store[(Store)]
   web[Web page] --> store
@@ -175,7 +175,6 @@ For: dependency graphs and other free-form graphs that the layouts of Mermaid an
 #+name: dot
 #+begin_src dot :file img/dot.svg :width 480 :fold t
 digraph {
-  rankdir=LR
   collector -> store
   viewer -> store
   collector -> config
@@ -321,6 +320,6 @@ This text is hidden until the heading is opened.
 :PROPERTIES:
 :CUSTOM_ID: footnotes
 :END:
-For: the source of every outside claim.  Written as =[fn:name]= in the text and a definition in the "Sources" section.  A claim no source could confirm ends in "(unverified)".  Mermaid's flowcharts lay out left to right with =flowchart LR=.[fn:mermaid]
+For: the source of every outside claim.  Written as =[fn:name]= in the text and a definition in the "Sources" section.  A claim no source could confirm ends in "(unverified)".  Mermaid's flowcharts lay out top to bottom with =flowchart TD=.[fn:mermaid]
 
 [fn:mermaid] Mermaid, "Flowcharts - Basic Syntax", https://mermaid.js.org/syntax/flowchart.html, read 2026-12-05.

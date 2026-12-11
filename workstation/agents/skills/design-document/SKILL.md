@@ -74,6 +74,11 @@ lowercase, words joined by hyphens.
      (in a diagram's labels, as `features.org` shows).
    - A diagram too large to read at the text width (about 15 nodes) is split
      into an overview and one diagram per area.
+   - Diagrams grow down, not across. Emacs scales an image down to the text
+     width, so a wide diagram gets small, unreadable text. Write
+     `flowchart TD`, never `flowchart LR`; leave Graphviz at its default
+     top-to-bottom `rankdir`; give a sequence diagram at most about four
+     participants. Put branches below one another, not side by side.
    - If a diagram kind cannot be rendered on this machine (the tool reports
      it), use another kind from `features.org` or report the gap.
    - When no storage is proposed, leave "Storage" out and say why in one line

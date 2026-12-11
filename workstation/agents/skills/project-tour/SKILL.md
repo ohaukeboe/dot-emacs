@@ -85,7 +85,7 @@ parse ──▶ validate ──▶ install
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
   D[draft] --> V{valid?}
   V -->|yes| I[install] --> O[open]
   V -->|no| E[errors back to the agent]

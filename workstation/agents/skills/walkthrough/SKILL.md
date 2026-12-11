@@ -95,8 +95,14 @@ block inside the explanation, in one of two forms:
 - A fenced `mermaid` block (`flowchart`, or `sequenceDiagram` for a sequence)
   as soon as there is branching, crossing edges, more than about five nodes or
   a sequence. Emacs renders it as an image, and the user comments on it as a
-  whole. It has no width limit. A block that does not render is rejected with
-  Mermaid's error. Keep labels plain text: HTML in a label is not rendered.
+  whole. A block that does not render is rejected with Mermaid's error. Keep
+  labels plain text: HTML in a label is not rendered.
+
+**Grow diagrams down, not across.** The image is scaled down to the width of
+the view, so a wide diagram gets small, unreadable text. A tall one keeps its
+text size. Write `flowchart TD`, never `flowchart LR`. Put branches below one
+another, not side by side, and keep labels short. Give a `sequenceDiagram` at
+most about four participants: each one adds a column.
 
 ````markdown
 ```text
@@ -104,7 +110,7 @@ parse ──▶ validate ──▶ install
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
   D[draft] --> V{valid?}
   V -->|yes| I[install] --> O[open]
   V -->|no| E[errors back to the agent]
@@ -153,7 +159,7 @@ Write the draft to `$TMPDIR/walkthrough-<branch with / replaced by ->.json`:
     {
       "kind": "design",
       "title": "Design",
-      "explanation": "```mermaid\nflowchart LR\n  A[part] --> B[part]\n```\n\n**Decisions**\n\n- **<decision>.** <why>. Rejected: <alternatives>.\n",
+      "explanation": "```mermaid\nflowchart TD\n  A[part] --> B[part]\n```\n\n**Decisions**\n\n- **<decision>.** <why>. Rejected: <alternatives>.\n",
       "files": []
     },
     {
