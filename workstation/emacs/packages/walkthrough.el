@@ -1484,6 +1484,11 @@ the walkthrough's steps; diff commands work as in any other diff buffer.
 
 \\{walkthrough-mode-map}"
   (add-to-invisibility-spec 'markdown-markup)
+  ;; The diagram images are `display' properties this buffer sets itself, so
+  ;; font-lock must not clear them, whatever another package (svg-tag-mode)
+  ;; put in the global value.
+  (setq-local font-lock-extra-managed-props
+              (remq 'display font-lock-extra-managed-props))
   ;; Explanations and findings are prose, often longer than the window is
   ;; wide; wrapping them is what makes them readable at all.
   (visual-line-mode 1)

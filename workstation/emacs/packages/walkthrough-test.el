@@ -2984,6 +2984,30 @@ EXPLANATION replaces the design step's explanation."
           (with-current-buffer (walkthrough-test--open draft)
             (should-not (get-text-property (walkthrough-test--diagram-pos) 'display))))))))
 
+
+(ert-deftest walkthrough-test-mermaid-display-survives-font-lock ()
+  "A diagram keeps its image, or its source after TAB, when font-lock runs.
+The global `font-lock-extra-managed-props' may hold `display', as
+`svg-tag-mode-on' leaves it, and font-lock clears what that list names."
+  (let ((font-lock-extra-managed-props '(display)))
+    (walkthrough-test--with-repo
+      (walkthrough-test--with-renderer #'walkthrough-test--render-ok
+        (let ((draft (walkthrough-test--designed-draft base head)))
+          (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t)))
+            (with-current-buffer (walkthrough-test--open draft)
+              (let ((pos (walkthrough-test--diagram-pos)))
+                ;; What jit-lock does before it fontifies; font-lock-mode
+                ;; itself does not start in batch Emacs.
+                (font-lock-unfontify-region (point-min) (point-max))
+                (should (eq (car-safe (get-text-property pos 'display)) 'image))
+                (goto-char pos)
+                (walkthrough-toggle-diagram)
+                (font-lock-unfontify-region (point-min) (point-max))
+                (should-not (get-text-property pos 'display))
+                (walkthrough-toggle-diagram)
+                (font-lock-unfontify-region (point-min) (point-max))
+                (should (eq (car-safe (get-text-property pos 'display)) 'image))))))))))
+
 (ert-deftest walkthrough-test-mermaid-display-cache-miss ()
   "A diagram whose image is missing at open is rendered again and shown."
   (walkthrough-test--with-repo
