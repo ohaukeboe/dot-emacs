@@ -939,7 +939,9 @@ Over a hunk they hide the faces of its added and removed lines."
         ;; must not decide how the step is highlighted.
         (let ((step (car (walkthrough-test--sections 'walkthrough-step))))
           (goto-char (oref step start))
+          ;; The two halves of `post-command-hook' in a walkthrough.
           (magit-section-update-highlight t)
+          (walkthrough--fontify-step-at-point)
           (walkthrough-test--idle)
           (should-not (walkthrough-test--masking-overlays))
           (dolist (hunk (walkthrough-test--sections 'hunk))
@@ -995,6 +997,76 @@ A step can have a hundred hunks, which took Emacs many seconds."
         (walkthrough-test--idle)
         (should (seq-some (lambda (hunk) (oref hunk fontified))
                           (walkthrough-test--sections 'hunk)))))))
+
+(ert-deftest walkthrough-test-fontify-one-hunk-per-run ()
+  "One run of the fontify timer does one hunk, and re-arms for the rest.
+A timer can run inside another function's wait for input, such as
+`dbus-call-method', where `input-pending-p' does not see the user's keys
+and redisplay is inhibited, so a run that went on until input froze Emacs
+for the whole step."
+  (walkthrough-test--with-repo
+    (let ((magit-diff-fontify-hunk t))
+      (with-current-buffer (walkthrough-test--open (walkthrough-test--draft base head))
+        (walkthrough-test--goto-finding "s1-f2")
+        (run-hooks 'post-command-hook)
+        (let ((hunks (seq-filter (lambda (hunk)
+                                   (walkthrough-test--within-p hunk walkthrough--fontified-step))
+                                 (walkthrough-test--sections 'hunk))))
+          (should (> (length hunks) 1))
+          (cl-letf (((symbol-function 'input-pending-p) #'ignore))
+            (timer-event-handler walkthrough--fontify-timer))
+          (should (= (seq-count (lambda (hunk) (oref hunk fontified)) hunks) 1))
+          (should walkthrough--fontify-timer)
+          (walkthrough-test--idle)
+          (should (seq-every-p (lambda (hunk) (oref hunk fontified)) hunks)))))))
+
+(ert-deftest walkthrough-test-fontify-each-hunk-once ()
+  "A hunk that stays unfontified is refined once, and the rest still are.
+Magit leaves some hunks unfontified after a refine; taking the first
+unfontified hunk on every run refined that one forever."
+  (walkthrough-test--with-repo
+    (let ((magit-diff-fontify-hunk t)
+          (refined nil))
+      (with-current-buffer (walkthrough-test--open (walkthrough-test--draft base head))
+        (walkthrough-test--goto-finding "s1-f2")
+        (run-hooks 'post-command-hook)
+        (let* ((hunks (seq-filter (lambda (hunk)
+                                    (walkthrough-test--within-p hunk walkthrough--fontified-step))
+                                  (walkthrough-test--sections 'hunk)))
+               (stuck (car hunks))
+               (real (symbol-function 'magit-section--refine)))
+          (cl-letf (((symbol-function 'magit-section--refine)
+                     (lambda (section)
+                       (push section refined)
+                       (unless (eq section stuck) (funcall real section)))))
+            (dotimes (_ 10)
+              (when walkthrough--fontify-timer
+                (timer-event-handler walkthrough--fontify-timer))))
+          (should (= (seq-count (lambda (s) (eq s stuck)) refined) 1))
+          (should (seq-every-p (lambda (hunk) (oref hunk fontified)) (cdr hunks)))
+          (should-not walkthrough--fontify-timer))))))
+
+(ert-deftest walkthrough-test-step-highlight-defers-refine ()
+  "Highlighting a step refines none of its hunks at once.
+Magit's highlight refines every painted hunk below the section at point,
+and a step heading has them all below it, so arriving on the heading of
+a step with a hundred hunks froze Emacs.  The idle timer does them."
+  (walkthrough-test--with-repo
+    (let ((magit-diff-fontify-hunk t)
+          (calls 0))
+      (with-current-buffer (walkthrough-test--open (walkthrough-test--draft base head))
+        (let ((step (car (walkthrough-test--sections 'walkthrough-step)))
+              (real (symbol-function 'magit-diff--update-hunk-syntax)))
+          (goto-char (oref step start))
+          (cl-letf (((symbol-function 'magit-diff--update-hunk-syntax)
+                     (lambda (&rest args) (cl-incf calls) (apply real args))))
+            (magit-section-update-highlight t))
+          (should (= calls 0))
+          (walkthrough--fontify-step-at-point)
+          (walkthrough-test--idle)
+          (should (seq-every-p (lambda (hunk) (oref hunk fontified))
+                               (seq-filter (lambda (hunk) (walkthrough-test--within-p hunk step))
+                                           (walkthrough-test--sections 'hunk)))))))))
 
 ;;; Marks
 
@@ -2984,6 +3056,22 @@ EXPLANATION replaces the design step's explanation."
           (with-current-buffer (walkthrough-test--open draft)
             (should-not (get-text-property (walkthrough-test--diagram-pos) 'display))))))))
 
+
+(ert-deftest walkthrough-test-mermaid-image-fits-column ()
+  "A diagram's image is no wider than the walkthrough's text column.
+The buffer is filled before it is shown in a window, and olivetti then
+narrows the text to `walkthrough-body-width' columns, so the width of
+the window the buffer was filled in is too wide."
+  (let ((walkthrough-body-width 20))
+    (walkthrough-test--with-repo
+      (walkthrough-test--with-renderer #'walkthrough-test--render-ok
+        (let ((draft (walkthrough-test--designed-draft base head)))
+          (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t)))
+            (with-current-buffer (walkthrough-test--open draft)
+              (let ((image (get-text-property (walkthrough-test--diagram-pos) 'display)))
+                (should (eq (car-safe image) 'image))
+                (should (<= (plist-get (cdr image) :max-width)
+                            (* 20 (frame-char-width))))))))))))
 
 (ert-deftest walkthrough-test-mermaid-display-survives-font-lock ()
   "A diagram keeps its image, or its source after TAB, when font-lock runs.

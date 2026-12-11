@@ -1069,10 +1069,16 @@ error: the diagrams are then shown as their source."
   "TAB" #'walkthrough-toggle-diagram)
 
 (defun walkthrough--diagram-image (file)
-  "Return the image in FILE, at most as wide as the window's body."
-  (create-image file 'svg nil
-                :max-width (window-body-width
-                            (get-buffer-window (current-buffer)) t)))
+  "Return the image in FILE, at most as wide as the text column.
+The buffer is filled before it is shown, so the window is often not
+yet its own; olivetti then narrows the text to `walkthrough-body-width'
+columns, which it measures as this does."
+  (let ((window-px (window-body-width (get-buffer-window (current-buffer)) t)))
+    (create-image file 'svg nil
+                  :max-width (if walkthrough-body-width
+                                 (min window-px (* walkthrough-body-width
+                                                   (frame-char-width)))
+                               window-px))))
 
 (defun walkthrough--show-diagram (beg end file)
   "Show the image in FILE in place of the Mermaid block from BEG to END."
@@ -1901,6 +1907,23 @@ mark and carries the keys of `walkthrough-plan-step-map'."
 (defvar-local walkthrough--fontify-timer nil
   "The idle timer that fontifies the hunks of `walkthrough--fontified-step'.")
 
+(defvar-local walkthrough--fontify-queue nil
+  "The hunks of `walkthrough--fontified-step' the timer has yet to fontify.")
+
+(defvar walkthrough--refining nil
+  "Non-nil while the fontify timer refines a hunk.")
+
+;; Magit's highlight refines every painted hunk below the section at point.
+;; On a step heading that is the whole step, a hundred hunks at a tenth of
+;; a second or more each, run from `post-command-hook'.  In a walkthrough
+;; only the current hunk is refined at once; the idle timer does the rest.
+(cl-defmethod magit-section--refine :around ((section magit-hunk-section))
+  "Refine SECTION now unless it is a walkthrough hunk the timer will do."
+  (when (or walkthrough--refining
+            (not (derived-mode-p 'walkthrough-mode))
+            (eq section (magit-current-section)))
+    (cl-call-next-method)))
+
 (defun walkthrough--fontify-step-at-point ()
   "Fontify the hunks of the step at point.
 With `magit-diff-fontify-hunk' t, Magit fontifies a hunk once it becomes
@@ -1917,36 +1940,48 @@ a hundred, so the work runs from an idle timer that yields to input."
       ;; refresh builds new sections, which never match the old one, so a
       ;; pending timer never works on sections that are gone.
       (unless (eq step walkthrough--fontified-step)
-        (setq walkthrough--fontified-step step)
+        (setq walkthrough--fontified-step step
+              walkthrough--fontify-queue nil)
+        (when step
+          (magit-map-sections (lambda (section)
+                                (when (and (magit-section-match 'hunk section)
+                                           (not (oref section fontified)))
+                                  (push section walkthrough--fontify-queue)))
+                              step)
+          (setq walkthrough--fontify-queue (nreverse walkthrough--fontify-queue)))
         (walkthrough--fontify-later (current-buffer))))))
 
-(defun walkthrough--fontify-later (buffer)
-  "Fontify the hunks of the step of BUFFER once Emacs is idle."
+(defun walkthrough--fontify-later (buffer &optional delay)
+  "Fontify the hunks of the step of BUFFER once Emacs is idle.
+With DELAY, seconds, go on that much later in the current idle period."
   (with-current-buffer buffer
     (when walkthrough--fontify-timer
       (cancel-timer walkthrough--fontify-timer))
     (setq walkthrough--fontify-timer
-          (and walkthrough--fontified-step
-               (run-with-idle-timer 0 nil #'walkthrough--fontify-hunks buffer)))))
+          (and walkthrough--fontify-queue
+               (run-with-idle-timer
+                (if-let* ((delay) (idle (current-idle-time)))
+                    (time-add idle delay)
+                  0)
+                nil #'walkthrough--fontify-hunks buffer)))))
 
 (defun walkthrough--fontify-hunks (buffer)
-  "Fontify the hunks of `walkthrough--fontified-step' in BUFFER.
-Stop when input arrives, and go on the next time Emacs is idle."
+  "Fontify the next hunk of `walkthrough--fontify-queue' in BUFFER.
+One hunk per run: a timer can run inside another function's wait for
+input, such as `dbus-call-method', which hides the user's keys from
+`input-pending-p' and inhibits redisplay, so a longer run froze Emacs.
+Each hunk is tried once: Magit leaves some unfontified for good.  While
+input is pending nothing is done until Emacs is idle again."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (setq walkthrough--fontify-timer nil)
-      (let (hunks)
-        (magit-map-sections (lambda (section)
-                              (when (and (magit-section-match 'hunk section)
-                                         (not (oref section fontified)))
-                                (push section hunks)))
-                            walkthrough--fontified-step)
-        (setq hunks (nreverse hunks))
-        (while (and hunks (not (input-pending-p)))
-          ;; What Magit does to a hunk that becomes current.
-          (magit-section--refine (pop hunks)))
-        (when hunks
-          (walkthrough--fontify-later buffer))))))
+      (unless (input-pending-p)
+        (when-let* ((hunk (pop walkthrough--fontify-queue)))
+          (unless (oref hunk fontified)
+            ;; What Magit does to a hunk that becomes current.
+            (let ((walkthrough--refining t))
+              (magit-section--refine hunk)))))
+      (walkthrough--fontify-later buffer (unless (input-pending-p) 0.05)))))
 
 (defun walkthrough--update-header-line ()
   "Name the walkthrough, and the step point is in, in the header line."
