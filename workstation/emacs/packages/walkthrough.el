@@ -1893,6 +1893,9 @@ mark and carries the keys of `walkthrough-plan-step-map'."
 (defvar-local walkthrough--fontified-step nil
   "The step section `walkthrough--fontify-step-at-point' last fontified.")
 
+(defvar-local walkthrough--fontify-timer nil
+  "The idle timer that fontifies the hunks of `walkthrough--fontified-step'.")
+
 (defun walkthrough--fontify-step-at-point ()
   "Fontify the hunks of the step at point.
 With `magit-diff-fontify-hunk' t, Magit fontifies a hunk once it becomes
@@ -1900,18 +1903,45 @@ current, and a refresh drops that again.  A step is read as a whole, but
 point is often on its explanation, on a finding or on one of several hunks,
 which would leave the rest of its code plain.  Marking or replying to a
 finding refreshes, which would strip the step of its syntax faces too.  So
-this runs after every command and after every refresh."
-  (when-let* (((eq magit-diff-fontify-hunk t))
-              (step (walkthrough--step-section-at-point))
-              ;; After every command, so only work when the step changes.  A
-              ;; refresh builds new sections, which never match the old one.
-              ((not (eq step walkthrough--fontified-step))))
-    (setq walkthrough--fontified-step step)
-    (magit-map-sections (lambda (section)
-                          ;; What Magit does to a hunk that becomes current.
-                          (when (magit-section-match 'hunk section)
-                            (magit-section--refine section)))
-                        step)))
+this runs after every command and after every refresh.
+A hunk takes Magit a tenth of a second or more, and a step can have
+a hundred, so the work runs from an idle timer that yields to input."
+  (when (eq magit-diff-fontify-hunk t)
+    (let ((step (walkthrough--step-section-at-point)))
+      ;; After every command, so only work when the step changes.  A
+      ;; refresh builds new sections, which never match the old one, so a
+      ;; pending timer never works on sections that are gone.
+      (unless (eq step walkthrough--fontified-step)
+        (setq walkthrough--fontified-step step)
+        (walkthrough--fontify-later (current-buffer))))))
+
+(defun walkthrough--fontify-later (buffer)
+  "Fontify the hunks of the step of BUFFER once Emacs is idle."
+  (with-current-buffer buffer
+    (when walkthrough--fontify-timer
+      (cancel-timer walkthrough--fontify-timer))
+    (setq walkthrough--fontify-timer
+          (and walkthrough--fontified-step
+               (run-with-idle-timer 0 nil #'walkthrough--fontify-hunks buffer)))))
+
+(defun walkthrough--fontify-hunks (buffer)
+  "Fontify the hunks of `walkthrough--fontified-step' in BUFFER.
+Stop when input arrives, and go on the next time Emacs is idle."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (setq walkthrough--fontify-timer nil)
+      (let (hunks)
+        (magit-map-sections (lambda (section)
+                              (when (and (magit-section-match 'hunk section)
+                                         (not (oref section fontified)))
+                                (push section hunks)))
+                            walkthrough--fontified-step)
+        (setq hunks (nreverse hunks))
+        (while (and hunks (not (input-pending-p)))
+          ;; What Magit does to a hunk that becomes current.
+          (magit-section--refine (pop hunks)))
+        (when hunks
+          (walkthrough--fontify-later buffer))))))
 
 (defun walkthrough--update-header-line ()
   "Name the walkthrough, and the step point is in, in the header line."

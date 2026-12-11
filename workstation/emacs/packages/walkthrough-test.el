@@ -925,6 +925,11 @@ Over a hunk they hide the faces of its added and removed lines."
                                (walkthrough-test--sections 'hunk))))
               magit-section-highlight-overlays))
 
+(defun walkthrough-test--idle ()
+  "Run the pending idle fontification of the current buffer to its end."
+  (while walkthrough--fontify-timer
+    (timer-event-handler walkthrough--fontify-timer)))
+
 (ert-deftest walkthrough-test-step-highlight ()
   "On a step heading its hunks keep their diff faces and get syntax faces."
   (walkthrough-test--with-repo
@@ -935,6 +940,7 @@ Over a hunk they hide the faces of its added and removed lines."
         (let ((step (car (walkthrough-test--sections 'walkthrough-step))))
           (goto-char (oref step start))
           (magit-section-update-highlight t)
+          (walkthrough-test--idle)
           (should-not (walkthrough-test--masking-overlays))
           (dolist (hunk (walkthrough-test--sections 'hunk))
             (should (eq (oref hunk fontified)
@@ -947,6 +953,7 @@ Over a hunk they hide the faces of its added and removed lines."
       (with-current-buffer (walkthrough-test--open (walkthrough-test--draft base head))
         (walkthrough-test--goto-finding "s1-f2")
         (magit-refresh-buffer)
+        (walkthrough-test--idle)
         (should (equal (walkthrough--findings-at-point) '("s1-f2")))
         (let ((step (car (walkthrough-test--sections 'walkthrough-step))))
           (dolist (hunk (walkthrough-test--sections 'hunk))
@@ -966,10 +973,28 @@ not a hunk, so arriving on one left the code of its step plain."
           (run-hooks 'pre-command-hook)
           (walkthrough-test--goto-finding "s1-f2")
           (run-hooks 'post-command-hook)
+          (walkthrough-test--idle)
           (should (equal (walkthrough--findings-at-point) '("s1-f2")))
           (dolist (hunk (walkthrough-test--sections 'hunk))
             (should (eq (oref hunk fontified)
                         (walkthrough-test--within-p hunk step)))))))))
+
+(ert-deftest walkthrough-test-fontify-yields-to-input ()
+  "Fontifying a step stops while input is pending and goes on when idle.
+A step can have a hundred hunks, which took Emacs many seconds."
+  (walkthrough-test--with-repo
+    (let ((magit-diff-fontify-hunk t))
+      (with-current-buffer (walkthrough-test--open (walkthrough-test--draft base head))
+        (walkthrough-test--goto-finding "s1-f2")
+        (run-hooks 'post-command-hook)
+        (cl-letf (((symbol-function 'input-pending-p) #'always))
+          (timer-event-handler walkthrough--fontify-timer))
+        (should walkthrough--fontify-timer)
+        (should-not (seq-some (lambda (hunk) (oref hunk fontified))
+                              (walkthrough-test--sections 'hunk)))
+        (walkthrough-test--idle)
+        (should (seq-some (lambda (hunk) (oref hunk fontified))
+                          (walkthrough-test--sections 'hunk)))))))
 
 ;;; Marks
 
