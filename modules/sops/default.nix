@@ -36,7 +36,6 @@ in
       environment.systemPackages = with pkgs; [
         sops
         age-plugin-yubikey
-        age-plugin-tpm
       ];
 
       security.tpm2.enable = true;
@@ -47,9 +46,16 @@ in
       # sops.defaultSopsFile = ../../sops/system/secrets.yaml;
       sops.age.sshKeyPaths = [ ];
       sops.age.keyFile = ageKeyFiles.${config.sops.ageKey};
-      sops.age.plugins = [
-        pkgs.age-plugin-yubikey
-        pkgs.age-plugin-tpm
+      # age-plugin-tpm is left out while it cannot read the p256tagv2 stanzas that
+      # age >= 1.4 writes (https://github.com/Foxboron/age-plugin-tpm/issues/51);
+      # nixpkgs marks it broken. Add it back here and in workstation/sops.nix
+      # once a fixed release lands.
+      sops.age.plugins = [ pkgs.age-plugin-yubikey ];
+      assertions = [
+        {
+          assertion = config.sops.ageKey != "tpm";
+          message = "sops.ageKey = \"tpm\" needs age-plugin-tpm, which is left out while it is broken with age >= 1.4 (https://github.com/Foxboron/age-plugin-tpm/issues/51).";
+        }
       ];
 
       # Hand the shared host key to the user, so Home Manager does not need a

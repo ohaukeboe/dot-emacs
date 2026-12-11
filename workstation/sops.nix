@@ -29,24 +29,31 @@ in
 {
   imports = [ inputs.sops-nix.homeManagerModules.sops ];
 
-  home.packages =
-    with pkgs;
-    [
-      sops
-      age
-      age-plugin-yubikey
-      # Drives the sops CLI for projects scaffolded by nix-init. Global for
-      # the same reason devenv is: a devenv project resolves secretspec while
-      # direnv is still entering the environment, so it cannot come from the
-      # environment it is about to enter.
-      #
-      # devenv ships its own bin/secretspec (0.19.1 in devenv 2.2.2), which
-      # collides with this one in buildEnv. hiPrio settles it in favour of the
-      # standalone package, which is newer and is not silently re-pinned every
-      # time devenv is updated.
-      (lib.hiPrio secretspec)
-    ]
-    ++ lib.optionals (!pkgs.stdenv.hostPlatform.isDarwin) [ age-plugin-tpm ];
+  home.packages = with pkgs; [
+    sops
+    age
+    age-plugin-yubikey
+    # Drives the sops CLI for projects scaffolded by nix-init. Global for
+    # the same reason devenv is: a devenv project resolves secretspec while
+    # direnv is still entering the environment, so it cannot come from the
+    # environment it is about to enter.
+    #
+    # devenv ships its own bin/secretspec (0.19.1 in devenv 2.2.2), which
+    # collides with this one in buildEnv. hiPrio settles it in favour of the
+    # standalone package, which is newer and is not silently re-pinned every
+    # time devenv is updated.
+    (lib.hiPrio secretspec)
+  ];
+  # age-plugin-tpm is left out while it cannot read the p256tagv2 stanzas that
+  # age >= 1.4 writes (https://github.com/Foxboron/age-plugin-tpm/issues/51);
+  # nixpkgs marks it broken. Add it back here and in modules/sops once a fixed
+  # release lands.
+  assertions = [
+    {
+      assertion = config.sops.ageKey != "tpm";
+      message = "sops.ageKey = \"tpm\" needs age-plugin-tpm, which is left out while it is broken with age >= 1.4 (https://github.com/Foxboron/age-plugin-tpm/issues/51).";
+    }
+  ];
 
   # mkDefault so a NixOS host can point this at the copy modules/sops hands
   # over as a secret, sparing every machine an age key in the home directory.

@@ -62,7 +62,7 @@ sops-updatekeys identity="auto":
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/sops-identity.sh "{{ identity }}"
-    nix-shell -p sops age age-plugin-yubikey age-plugin-tpm --run "sops updatekeys sops/home/* sops/system/* sops/bootstrap/*"
+    nix-shell -p sops age age-plugin-yubikey --run "sops updatekeys sops/home/* sops/system/* sops/bootstrap/*"
 
 # Show detailed info about SOPS keys and file status
 sops-info:
@@ -150,6 +150,11 @@ tpm-save-identity pin="true":
     if [ "{{ pin }}" = "true" ]; then
       echo "PIN protection enabled - you will be prompted for a PIN."
     fi
+    # age-plugin-tpm cannot read the p256tagv2 stanzas that age >= 1.4 writes,
+    # and nixpkgs marks it broken. Remove this guard once a fixed release lands.
+    echo "age-plugin-tpm is broken with age >= 1.4:" >&2
+    echo "https://github.com/Foxboron/age-plugin-tpm/issues/51" >&2
+    exit 1
     mkdir -p ~/.config/sops/age
     if [ "{{ pin }}" = "true" ]; then
       nix-shell -p age-plugin-tpm --run "sudo age-plugin-tpm --tpm-recipient --generate --pin > ~/.config/sops/age/tpm-identity.txt"
