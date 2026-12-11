@@ -4441,9 +4441,6 @@ Export dispatcher using pandoc
     (dired-dwim-target t)
 
     :config
-    ;; Not in :custom, where it loads dired-async and dired at startup.
-    (dired-async-mode 1)
-
     (defun my/dragon-drop-file ()
       "Open current file or dired item with dragon-drop for drag-and-drop."
       (interactive)
@@ -4469,6 +4466,16 @@ Export dispatcher using pandoc
     ;; ('normal 'dired-mode-map
     ;;   "h" 'dired-up-directory
     ;;   "l" 'dired-find-file))
+#+end_src
+
+Copy, rename and move files in the background. `dired-async` comes from the `async` package, which no other package pulls in.
+
+#+begin_src elisp
+  (use-package dired-async
+    :ensure async
+    :after dired
+    :config
+    (dired-async-mode 1))
 #+end_src
 
 Dired-preview provides file previews in dired buffers. I have it set to ignore media files and archives since those are usually not very useful to preview and can be slow to load.
