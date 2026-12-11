@@ -13,12 +13,12 @@
             "name": null,
             "owner": "gastownhall",
             "repo": "beads",
-            "rev": "v1.3.4",
-            "sha256": "sha256-nfPAhOrqmEMHHmkrLzxFHbldeUrRRyJiPYtwOVoC6ao=",
+            "rev": "v1.4.0",
+            "sha256": "sha256-dKmS7r0yerq1fa6VSurdg9tTj+e+GkpM4kUP9UY0NY8=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "v1.3.4"
+        "version": "v1.4.0"
     },
     "boilerplate": {
         "cargoLock": null,
@@ -65,11 +65,11 @@
         "pinned": false,
         "src": {
             "name": null,
-            "sha256": "sha256-wffSD85ywWJN6wOBw6wagAm/v0pIAHz7HxorACIJ1uk=",
+            "sha256": "sha256-uDgx43xQTAGx1kygMPBdaihY9vhRiAehNPAXTueRqsU=",
             "type": "url",
-            "url": "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.15.0.tgz"
+            "url": "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.16.0.tgz"
         },
-        "version": "1.15.0"
+        "version": "1.16.0"
     },
     "code-review-graph": {
         "cargoLock": null,

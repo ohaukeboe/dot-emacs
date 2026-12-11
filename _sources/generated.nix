@@ -8,13 +8,13 @@
 {
   beads = {
     pname = "beads";
-    version = "v1.3.4";
+    version = "v1.4.0";
     src = fetchFromGitHub {
       owner = "gastownhall";
       repo = "beads";
-      rev = "v1.3.4";
+      rev = "v1.4.0";
       fetchSubmodules = false;
-      sha256 = "sha256-nfPAhOrqmEMHHmkrLzxFHbldeUrRRyJiPYtwOVoC6ao=";
+      sha256 = "sha256-dKmS7r0yerq1fa6VSurdg9tTj+e+GkpM4kUP9UY0NY8=";
     };
   };
   boilerplate = {
@@ -38,10 +38,10 @@
   };
   chrome-devtools-mcp = {
     pname = "chrome-devtools-mcp";
-    version = "1.15.0";
+    version = "1.16.0";
     src = fetchurl {
-      url = "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.15.0.tgz";
-      sha256 = "sha256-wffSD85ywWJN6wOBw6wagAm/v0pIAHz7HxorACIJ1uk=";
+      url = "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.16.0.tgz";
+      sha256 = "sha256-uDgx43xQTAGx1kygMPBdaihY9vhRiAehNPAXTueRqsU=";
     };
   };
   code-review-graph = {
