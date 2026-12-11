@@ -403,7 +403,7 @@ in
       "frontend-design@claude-plugins-official" = false;
       "code-simplifier@claude-plugins-official" = false;
       "claude-md-management@claude-plugins-official" = false;
-      # "ponytail@ponytail" = true;
+      "ponytail@ponytail" = true;
     };
     programs.claude-code.marketplaces.ponytail = inputs.ponytail;
 
