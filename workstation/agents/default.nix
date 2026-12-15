@@ -406,6 +406,23 @@ in
       "ponytail@ponytail" = true;
     };
     programs.claude-code.marketplaces.ponytail = inputs.ponytail;
+    # Named like DIG's private marketplace, so repo settings that enable
+    # punkt-designsystem@dig (as its README says) work here too.
+    programs.claude-code.marketplaces.dig = pkgs.writeTextDir ".claude-plugin/marketplace.json" (
+      builtins.toJSON {
+        name = "dig";
+        owner.name = "Digitaliseringsetaten, Oslo kommune";
+        plugins = [
+          {
+            name = "punkt-designsystem";
+            source = {
+              source = "github";
+              repo = "oslokommune/punkt-skills";
+            };
+          }
+        ];
+      }
+    );
 
     programs.claude-code.settings.hooks = lib.zipAttrsWith (_: lib.concatLists) (
       (map (t: t.hooks) toolValues)
