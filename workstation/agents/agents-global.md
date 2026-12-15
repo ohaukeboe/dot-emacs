@@ -14,6 +14,10 @@
 
 - For anything about Nix packages, options or versions use the `mcp-nixos` server rather than recalling it — training data lags nixpkgs by months.
 
+## Web access
+
+- Read a URL with the `WebFetch` tool, or through the `web-fetch` agent when `WebFetch` is not a direct tool (code mode). Do not fetch pages with `curl` or `wget` in the shell: the sandbox proxy prompts for every host that is not in `allowedDomains`, and the `"WebFetch"` allow rule does not cover it.
+
 ## Failure handling
 
 - Do not retry a failed approach unchanged. Say what failed, then change the approach.
