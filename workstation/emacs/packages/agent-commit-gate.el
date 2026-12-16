@@ -82,7 +82,9 @@ Each value is a plist (:request DIR :process PROC :buffer BUF
 
 (defun agent-commit-gate--request-live-p (request)
   "Non-nil while the gate that sent REQUEST is still waiting for it."
-  (let ((file (expand-file-name "request.json" request)))
+  (let ((file (expand-file-name "request.json" request))
+        ;; A remote REQUEST makes Tramp look up the gate's pid on its host.
+        (default-directory (file-name-as-directory request)))
     (when (file-readable-p file)
       (let* ((json-object-type 'plist)
              (data (json-read-file file))
@@ -163,8 +165,10 @@ outcome is written to REQUEST/result.json when git exits."
                    (with-current-buffer (agent-commit-gate--origin-buffer toplevel)
                      (magit-commit-create
                       (list "--edit"
+                            ;; git runs on REQUEST's host: drop any Tramp prefix.
                             (concat "--file="
-                                    (expand-file-name "msg" request)))))))
+                                    (file-local-name
+                                     (expand-file-name "msg" request))))))))
               (if (not (processp process))
                   (agent-commit-gate--finish
                    toplevel '((status . "not-committed")
