@@ -84,13 +84,15 @@ Each value is a plist (:request DIR :process PROC :buffer BUF
   "Non-nil while the gate that sent REQUEST is still waiting for it."
   (let ((file (expand-file-name "request.json" request))
         ;; A remote REQUEST makes Tramp look up the gate's pid on its host.
+        ;; Not `process-attributes': Tramp caches its ps list per connection,
+        ;; and only `list-system-processes' refreshes it.
         (default-directory (file-name-as-directory request)))
     (when (file-readable-p file)
       (let* ((json-object-type 'plist)
              (data (json-read-file file))
              (pid (plist-get data :gate_pid))
              (deadline (plist-get data :deadline)))
-        (and (integerp pid) (process-attributes pid)
+        (and (integerp pid) (memq pid (list-system-processes))
              (numberp deadline) (< (float-time) deadline))))))
 
 (defun agent-commit-gate--finish-query (_force)
