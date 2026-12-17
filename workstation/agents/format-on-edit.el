@@ -57,7 +57,8 @@ than nothing.")
           (seq (or "build" "settings") ".gradle" (? ".kts"))
           (seq (+ nonl) "." (or "csproj" "fsproj" "vbproj" "sln"))
           "Directory.Build.props" "Directory.Packages.props"
-          "flake.nix" "CMakeLists.txt" "meson.build"
+          "flake.nix" "devenv.nix" "devenv.yaml" "shell.nix"
+          "CMakeLists.txt" "meson.build"
           "mix.exs" "deps.edn" "project.clj" (seq (+ nonl) ".cabal")
           "stack.yaml" "dune-project" "Package.swift")
       eos)
@@ -444,7 +445,11 @@ finding arrives twice."
       (push (concat
              "This is a dependency or project manifest.  Once the "
              "dependencies are installed, call the lsp-restart-workspace "
-             "tool for this file so the language server sees them.")
+             "tool for this file so the language server sees them.  If the "
+             "file defines the project environment (devenv.nix, flake.nix "
+             "and similar), first evaluate (with-current-buffer "
+             "(find-file-noselect FILE) (envrc-reload)) in Emacs, so the "
+             "restarted server gets the new environment.")
             parts))
     (when parts
       (string-join (nreverse parts) "\n\n"))))

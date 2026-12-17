@@ -280,7 +280,10 @@ Restarts the servers attached to the file's project: `lsp-workspace-restart`
 for lsp-mode, `eglot-reconnect` for eglot (when eglot is loaded). Returns at
 once, without waiting for the servers to come back: `"Restarted: <names>"` or
 `"no server running"`. Agents should call it after dependency, build-config or
-generated-code changes.
+generated-code changes. If the project environment changed (`devenv.nix`,
+`devenv.yaml`, `flake.nix`, `shell.nix`, `.envrc`), agents first evaluate
+`(with-current-buffer (find-file-noselect FILE) (envrc-reload))` in Emacs, so
+the restarted servers get the new environment.
 
 ## Running tests
 

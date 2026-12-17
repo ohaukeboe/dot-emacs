@@ -1218,7 +1218,7 @@ MCP Parameters:
           :description "Format a region of a file using the LSP server and save it. start-line/end-line are 1-indexed, start-column/end-column are 0-indexed. Returns \"formatted\".")
     (list #'lsp-mcp--restart-workspace
           :id "lsp-restart-workspace"
-          :description "Restart the language servers (lsp-mode or eglot) for the project containing file. Call it yourself, without asking the user, after changing dependencies (once they are installed), build configuration or generated code, so diagnostics and navigation are not stale. Returns at once without waiting for the servers to come back: \"Restarted: <server names>\", \"<server names> still starting; retry in a few seconds.\" or \"no server running\"."))))
+          :description "Restart the language servers (lsp-mode or eglot) for the project containing file. Call it yourself, without asking the user, after changing dependencies (once they are installed), build configuration or generated code, so diagnostics and navigation are not stale. If you changed the project environment (devenv.nix, devenv.yaml, flake.nix, shell.nix, .envrc), first evaluate (with-current-buffer (find-file-noselect FILE) (envrc-reload)) in Emacs, so the restarted servers get the new environment. Returns at once without waiting for the servers to come back: \"Restarted: <server names>\", \"<server names> still starting; retry in a few seconds.\" or \"no server running\"."))))
 
 ;;;###autoload
 (defun lsp-mcp-disable ()

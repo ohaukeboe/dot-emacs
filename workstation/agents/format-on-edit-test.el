@@ -278,10 +278,12 @@ Signals if the marker never appears."
       (let ((manifest (run "package.json" "{}\n"))
             (cargo (run "Cargo.toml" ""))
             (csproj (run "App.csproj" "<x/>\n"))
+            (devenv (run "devenv.nix" "{}\n"))
             (plain (run "h.fotp" "ok\n")))
         (should (string-match-p "lsp-restart-workspace" manifest))
         (should (string-match-p "lsp-restart-workspace" cargo))
         (should (string-match-p "lsp-restart-workspace" csproj))
+        (should (string-match-p "envrc-reload" devenv))
         (should (equal plain ""))))))
 
 (ert-deftest format-on-edit-test-cold-server-budget ()
