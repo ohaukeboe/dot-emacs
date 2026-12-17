@@ -1597,6 +1597,18 @@ FIELDS are put over the record.  Return the record."
       (should (= opened 1))
       (should (= (length rexel--forwards) 3))
       (should (memq (rexel--forward-port lost) (mapcar #'rexel--forward-port rexel--forwards)))
+      ;; A port in use is reported once, not on every tick.
+      (setq rexel--forwards (cl-remove (rexel--forward-port lost) rexel--forwards
+                                       :key #'rexel--forward-port))
+      (let ((messages 0) (opened 0))
+        (cl-letf (((symbol-function 'claude-remote--open-forward)
+                   (lambda (&rest _) (cl-incf opened) lost))
+                  ((symbol-function 'rexel--forward-listen-port) (lambda (_) 1))
+                  ((symbol-function 'message) (lambda (&rest _) (cl-incf messages))))
+          (claude-remote--reconnected)
+          (claude-remote--reconnected))
+        (should (= opened 1))
+        (should (= messages 1)))
       ;; Released: left alone.
       (claude-remote-release (claude-code-ide-mcp-session-session-id session))
       (claude-remote--reconnected)

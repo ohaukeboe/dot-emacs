@@ -152,9 +152,11 @@ reaches it, TOKEN the instance's IDE token, SESSION claude-code-ide's
 session, BUFFER the block buffer running Claude and STAND-IN the process
 claude-code-ide watches in place of Claude's.  ADOPT is non-nil while the
 instance is being taken up rather than started; RESTART holds the Rex
-session label and the conversation id of a restart."
+session label and the conversation id of a restart.  LOST holds the
+port keys whose forward could not be restored; the watcher leaves them
+until a restart."
   prefix record forwards relays state dir token session buffer stand-in
-  adopt restart)
+  adopt restart lost)
 
 (defvar claude-remote--sides (make-hash-table :test #'equal)
   "The remote side of each session this Emacs knows, by session id.")
@@ -1555,12 +1557,15 @@ for.  The IDE proxy redials by itself; nothing is restarted."
                                        (claude-remote--side-forwards side))))
            (dolist (key claude-remote--forwarded-keys)
              (let ((port (claude-remote--port side key)))
-               (unless (cl-find port open :key #'rexel--forward-port)
+               (unless (or (cl-find port open :key #'rexel--forward-port)
+                           (memq key (claude-remote--side-lost side)))
                  (condition-case err
                      (let ((forward (claude-remote--open-forward buffer port)))
                        (if (eql (rexel--forward-listen-port forward) port)
                            (push forward open)
                          (claude-remote--close-forward forward)
+                         ;; Retrying every 2 s only repeats the message.
+                         (push key (claude-remote--side-lost side))
                          (claude-remote--not-restored side key)))
                    (error (message "claude-remote: %s" (error-message-string err)))))))
            (setf (claude-remote--side-forwards side) open)))))
