@@ -15,5 +15,6 @@
     ./sops
     ./attic
     ./project-snapshots
+    ./agentico-e2e
   ];
 }

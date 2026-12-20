@@ -15,6 +15,7 @@
     stateVersion = "24.11";
     modules = [
       { modules.attic.push.enable = true; }
+      { modules.agentico-e2e.enable = true; }
       {
         system.audio.allowedSampleRates = [
           32000
