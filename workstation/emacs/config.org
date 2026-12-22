@@ -1715,8 +1715,8 @@ the region active it names every issue in it.  =e= submits
 =beads-agent-explore-prompt=: the agent reads the issue through =bd show=,
 explores the code it concerns and comes back with its understanding and the
 decisions still open, as questions, without implementing anything, so which
-skill (if any) carries out the work stays my choice.  Both are grey when the
-project has no shell; with several, the most recently used one gets the prompt
+skill (if any) carries out the work stays my choice.  Both start a shell when
+the project has none; with several, the most recently used one gets the prompt
 (see [[*Review hand-off][Review hand-off]]), and =C-u= before =i= or =e= asks.
 
 The section is gated on =.beads/= existing at the repository root, so
@@ -1729,7 +1729,8 @@ unbound, since no prefix has an obvious free key for it yet.
     :after magit
     :demand t
     :custom
-    (beads-agent-available-function #'agent-shell-review-available-p)
+    ;; The send function starts a shell when there is none.
+    (beads-agent-available-function #'always)
     (beads-agent-send-function #'agent-shell-review-send)
     :config
     (magit-add-section-hook 'magit-status-sections-hook
@@ -5865,16 +5866,15 @@ Keys in the sidebar, where =▸= marks the shells on screen:
 
 The =@= menu in Magit hands its prompts to agent-shell through =agent-shell-review-send=: review comments, accepted findings, and requests for a walkthrough, tour or audit. The beads menu (=#=, =i= and =e=) and the design documents use it too, always for the main shell. The package is =packages/agent-shell-review.el=; its suite is =nix build .#test-agent-shell-review -L=.
 
-- main shell :: The most recently used agent-shell of the project that is not a thread. With several, a prefix argument asks for one. Without one, nothing is sent.
-- thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked. A prompt sent from a walkthrough ends with the closing line of =agent-shell-review-thread-footer=, which gives the item's key and asks to record the conclusion with =set_review_outcome=. A prompt from another Magit buffer has no such line.
+- main shell :: The most recently used agent-shell of the project that is not a thread. With several, a prefix argument asks for one. If there is none, a new one is started and shown.
+- thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked. If there is no main shell to fork, the thread starts with an empty session. A prompt sent from a walkthrough ends with the closing line of =agent-shell-review-thread-footer=, which gives the item's key and asks to record the conclusion with =set_review_outcome=. A prompt from another Magit buffer has no such line.
 
-Emacs waits until a new thread is ready, at most =agent-shell-review-timeout= seconds. The package uses =agent-shell--start= and other internals of agent-shell, so run the suite after an update of =emacs-overlay=.
+Emacs waits until a new shell is ready, at most =agent-shell-review-timeout= seconds. The package uses =agent-shell--start= and other internals of agent-shell, so run the suite after an update of =emacs-overlay=.
 
 #+begin_src elisp
   (use-package agent-shell-review
     :commands (agent-shell-review-send
                agent-shell-review-show-main
-               agent-shell-review-available-p
                agent-shell-review-thread-footer))
 #+end_src
 

@@ -7,18 +7,20 @@
 ;; `agent-shell-review-send' is what `magit-review-send-function',
 ;; `walkthrough-request-function' and `beads-agent-send-function' are set
 ;; to: it hands a prompt to the project's main agent-shell, or to a review
-;; thread.
+;; thread.  It starts a main shell when the project has none.
 ;;
 ;; A thread is a shell whose session is forked from the main one, so it
 ;; starts with the main conversation's history but adds nothing to it.  It
 ;; is identified by its session id.  Given that id again, the prompt goes
 ;; to the shell that has the session, or to a new shell that resumes it.
+;; Without a main shell to fork, a new thread starts an empty session.
 ;;
 ;; The suite is agent-shell-review-test.el, run with
 ;; `nix build .#test-agent-shell-review -L' against the real agent-shell and
 ;; a fake agent.  It fails when one of the agent-shell internals used here
-;; is renamed: `agent-shell--start' and the keys `:agent-config', `:failure'
-;; and `:supports-session-fork' of `agent-shell--state'.
+;; is renamed: `agent-shell--start', `agent-shell--auto-preferred-config' and
+;; the keys `:agent-config', `:failure' and `:supports-session-fork' of
+;; `agent-shell--state'.
 
 ;;; Code:
 
@@ -26,6 +28,7 @@
 (require 'map)
 (require 'subr-x)
 
+(declare-function agent-shell--auto-preferred-config "agent-shell" ())
 (declare-function agent-shell--start "agent-shell" (&rest args))
 (declare-function agent-shell-buffers "agent-shell" ())
 (declare-function agent-shell-cwd "agent-shell-project" ())
@@ -34,6 +37,7 @@
 (declare-function agent-shell-launch-cookie "agent-shell" (&optional shell-buffer))
 (declare-function agent-shell-project-buffers "agent-shell" (&optional cwd))
 (declare-function agent-shell-prompt-queue "agent-shell-prompt-queue" (prompt))
+(declare-function agent-shell-select-config "agent-shell" (&rest args))
 (declare-function agent-shell-session-id "agent-shell" (&rest args))
 (defvar agent-shell--state)
 (defvar agent-shell-display-action)
@@ -60,16 +64,17 @@ A thread is never picked as the project's main shell."
   "Hand TEXT to this project's agent-shell; submit it if SUBMIT.
 THREAD says which shell gets it, as `magit-review-send-function' asks:
 
-  nil       the main shell.  Return its buffer.
-  `new'     a new thread, forked from the main shell's session.  Return
-            the thread's session id, a string.
+  nil       the main shell, started and shown when the project has none.
+            Return its buffer.
+  `new'     a new thread, forked from the main shell's session, or with an
+            empty session when the project has no main shell.  Return the
+            thread's session id, a string.
   a string  the thread with that session id, resumed in a new shell when
             none has it.  Return the id the thread has now, which is
             another one when a new thread had to be forked instead.
 
-A submitted prompt is queued while the shell is busy.  Signal a
-`user-error' and deliver nothing when the project has no main shell or
-the shell does not start."
+A submitted prompt is queued while the shell is busy.  Signal an
+error and deliver nothing when the shell does not start."
   (require 'agent-shell)
   (cond
    ((null thread)
@@ -108,23 +113,31 @@ the shell does not start."
                                               buffer))))
               (agent-shell-project-buffers)))
 
-(defun agent-shell-review--main ()
-  "Return this project's most recently used shell that is not a thread.
+(defun agent-shell-review--running-main ()
+  "Return this project's most recently used shell that is not a thread, or nil.
 With a prefix argument and several such shells, ask which one."
   (let ((shells (agent-shell-review--mains)))
-    (cond
-     ((null shells)
-      (user-error "No agent-shell for this project; start one with M-x agent-shell"))
-     ((and current-prefix-arg (cdr shells))
-      (get-buffer (completing-read "Send to agent-shell: "
-                                   (mapcar #'buffer-name shells) nil t)))
-     (t (car shells)))))
+    (if (and current-prefix-arg (cdr shells))
+        (get-buffer (completing-read "Send to agent-shell: "
+                                     (mapcar #'buffer-name shells) nil t))
+      (car shells))))
 
-(defun agent-shell-review-available-p ()
-  "Return non-nil when this project has a main shell to send to."
-  (and (featurep 'agent-shell)
-       (agent-shell-review--mains)
-       t))
+(defun agent-shell-review--main ()
+  "Return this project's main shell; start and show one when none runs."
+  (or (agent-shell-review--running-main)
+      (let ((buffer (agent-shell--start :config (agent-shell-review--config)
+                                        :session-strategy 'new
+                                        :new-session t
+                                        :no-focus t)))
+        (agent-shell-review--show buffer)
+        buffer)))
+
+(defun agent-shell-review--config ()
+  "Return the agent configuration for a shell started without a main shell.
+It is the preferred one, or else the one the user picks."
+  (or (agent-shell--auto-preferred-config)
+      (agent-shell-select-config :prompt "Start new agent: ")
+      (user-error "No agent chosen")))
 
 (defun agent-shell-review--find (id)
   "Return the running shell with session ID, or nil."
@@ -157,19 +170,25 @@ It is cut to 30 characters, with an ellipsis when cut."
 
 (defun agent-shell-review--start (main text &rest session)
   "Start a thread beside the shell MAIN and return its buffer once ready.
-It is named after TEXT's first heading.  SESSION is `:fork-session-id' or
-`:session-id' and an id.  A thread that does not get ready is killed."
+MAIN is nil when the project has no main shell.  The thread is named after
+TEXT's first heading.  SESSION is `:fork-session-id' or `:session-id' and
+an id, or nothing for an empty session.  A thread that does not get ready
+is killed."
   (let ((buffer (apply #'agent-shell--start
-                       :config (agent-shell-review--state main :agent-config)
-                       :launch-cookie (agent-shell-launch-cookie main)
-                       :cwd (with-current-buffer main (agent-shell-cwd))
+                       :config (if main
+                                   (agent-shell-review--state main :agent-config)
+                                 (agent-shell-review--config))
                        :session-strategy 'new
                        :new-session t
                        :no-focus t
                        :buffer-name (concat "review: "
                                             (or (agent-shell-review--label text) "thread"))
                        :fixed-buffer-name t
-                       session))
+                       (append
+                        (when main
+                          (list :launch-cookie (agent-shell-launch-cookie main)
+                                :cwd (with-current-buffer main (agent-shell-cwd))))
+                        session)))
         (ready nil))
     (with-current-buffer buffer
       (agent-shell-review-thread-mode 1))
@@ -181,17 +200,21 @@ It is named after TEXT's first heading.  SESSION is `:fork-session-id' or
           (kill-buffer buffer))))))
 
 (defun agent-shell-review--fork (text)
-  "Fork the main shell's session into a new thread for TEXT."
-  (let ((main (agent-shell-review--wait (agent-shell-review--main))))
-    ;; Without this capability agent-shell starts an empty session instead.
-    (unless (agent-shell-review--state main :supports-session-fork)
-      (user-error "The agent of %s cannot fork a session" (buffer-name main)))
-    (agent-shell-review--start
-     main text :fork-session-id (agent-shell-session-id :shell-buffer main))))
+  "Fork the main shell's session into a new thread for TEXT.
+Without a main shell there is no history to fork: start an empty session."
+  (if-let* ((main (agent-shell-review--running-main)))
+      (progn
+        (agent-shell-review--wait main)
+        ;; Without this capability agent-shell starts an empty session instead.
+        (unless (agent-shell-review--state main :supports-session-fork)
+          (user-error "The agent of %s cannot fork a session" (buffer-name main)))
+        (agent-shell-review--start
+         main text :fork-session-id (agent-shell-session-id :shell-buffer main)))
+    (agent-shell-review--start nil text)))
 
 (defun agent-shell-review--resume (id text)
   "Resume session ID in a new thread for TEXT; return nil if that fails."
-  (let ((main (agent-shell-review--main)))
+  (let ((main (agent-shell-review--running-main)))
     (condition-case nil
         (agent-shell-review--start main text :session-id id)
       (error nil))))

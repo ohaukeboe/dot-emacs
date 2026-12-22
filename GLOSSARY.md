@@ -140,7 +140,8 @@ _Avoid_: mode, workflow
 An agent-shell forked from the project's main conversation to discuss one
 review item, named `review: <label>` after what it is about. It starts
 with the main conversation's history but adds nothing to it, and it is never
-itself a fork source. An item has at most one. It is shown in the
+itself a fork source. When the project has no main shell, it starts empty.
+An item has at most one. It is shown in the
 window of the main shell, in its place, is identified by its conversation, and
 is reopened from that conversation after it was closed. A finding's thread
 survives an Emacs restart; a comment's lasts the session.

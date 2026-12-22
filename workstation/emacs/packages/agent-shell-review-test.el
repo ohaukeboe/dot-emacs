@@ -71,6 +71,7 @@ for line in sys.stdin:
   `(let* ((dir (file-name-as-directory (make-temp-file "review" t)))
           (default-directory dir)
           (agent-shell-mcp-servers nil)
+          (agent-shell-preferred-agent-config (agent-shell-review-test--config))
           (agent-shell-show-welcome-message nil)
           (agent-shell-transcript-file-path-function nil)
           (agent-shell-session-restore-verbosity 'full)
@@ -141,10 +142,43 @@ Return them oldest first, each as (SESSION-ID . TEXT)."
     (should (equal (cdr (nth 1 (agent-shell-review-test--prompts 2))) "later"))))
 
 (ert-deftest agent-shell-review-test-no-shell ()
-  "Without a shell in the project, nothing is delivered."
+  "Without a shell in the project, one is started, shown and then reused."
   (agent-shell-review-test--with-project
-    (should-error (agent-shell-review-send "x" t) :type 'user-error)
-    (should-error (agent-shell-review-send "x" t 'new) :type 'user-error)))
+    (let* ((selected (selected-window))
+           (main (agent-shell-review-send "one" t)))
+      (should (get-buffer-window main))
+      (should (eq (selected-window) selected))
+      (should (eq (agent-shell-review-send "two" t) main))
+      (should (equal (agent-shell-review-test--prompts 2)
+                     `((,(agent-shell-review-test--id main) . "one")
+                       (,(agent-shell-review-test--id main) . "two"))))
+      (should (length= (agent-shell-buffers) 1)))))
+
+(ert-deftest agent-shell-review-test-no-shell-thread ()
+  "Without a main shell, a new thread starts an empty session of its own."
+  (agent-shell-review-test--with-project
+    (let ((id (agent-shell-review-send "one" t 'new)))
+      (should (equal (agent-shell-review-test--prompts 1) `((,id . "one"))))
+      (should-not (agent-shell-review-test--requests "session/fork"))
+      (should (length= (agent-shell-buffers) 1))
+      ;; It is a thread, so the main shell is another one.
+      (should-not (eq (agent-shell-review-send "main" nil)
+                      (agent-shell-review--find id))))))
+
+(ert-deftest agent-shell-review-test-no-shell-resume ()
+  "Without a main shell, a closed thread is still resumed."
+  (agent-shell-review-test--with-project
+    (should (equal (agent-shell-review-send "one" t "old-1") "old-1"))
+    (should (equal (agent-shell-review-test--prompts 1) '(("old-1" . "one"))))
+    (should (length= (agent-shell-buffers) 1))))
+
+(ert-deftest agent-shell-review-test-no-shell-fails ()
+  "Nothing is delivered when the new shell does not start."
+  (agent-shell-review-test--with-project
+    (cl-letf (((symbol-function 'executable-find) #'ignore))
+      (should-error (agent-shell-review-send "x" t))
+      (should-error (agent-shell-review-send "x" t 'new)))
+    (should-not (agent-shell-buffers))))
 
 (ert-deftest agent-shell-review-test-fork ()
   "A new thread forks the main session, takes its window and the prompt."
@@ -219,13 +253,6 @@ Return them oldest first, each as (SESSION-ID . TEXT)."
     (agent-shell-review-test--main)
     (should-error (agent-shell-review-send "one" t 'new) :type 'user-error)
     (should (length= (agent-shell-buffers) 1))))
-
-(ert-deftest agent-shell-review-test-available ()
-  "A project is available when it has a main shell."
-  (agent-shell-review-test--with-project
-    (should-not (agent-shell-review-available-p))
-    (agent-shell-review-test--main)
-    (should (agent-shell-review-available-p))))
 
 (ert-deftest agent-shell-review-test-prefix-asks ()
   "With a prefix argument, the user picks one of several main shells."
