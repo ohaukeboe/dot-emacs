@@ -43,6 +43,11 @@ widening access.
      `credentials.files` denies, which no project scope can remove.
    - `allowUnsandboxedCommands = false`: no unconfined retry.
    - `failIfUnavailable = true`: no silent fallback when bwrap is missing.
+   - Writes: shell commands may write only the project, `/tmp` and `~/.cache`.
+     All of `~/.cache` is writable because many tools fail without their
+     cache. This is an accepted risk: programs outside the sandbox run code
+     from there (fish sources `~/.cache/fish/generated_completions`). Under
+     the cooperative-agent threat model above, that risk is small.
    - `Read()` deny rules generated from the same credential list, because the
      Read tool runs outside the sandbox.
 2. **Project policy**: per-project additions in `.claude/settings.local.json`.

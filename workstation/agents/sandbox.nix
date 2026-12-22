@@ -329,13 +329,14 @@ in
     writablePaths = lib.mkOption {
       type = lib.types.listOf (lib.types.strMatching "^(~/|/).+");
       default = [
-        # The Nix client keeps its flake registry, fetcher and eval caches
-        # here; without it every flake command fails on a read-only $HOME.
-        "~/.cache/nix"
+        # Rule: sandboxed commands write only the project, /tmp and ~/.cache.
+        # Nix, uv and most other tools keep caches here and fail on a
+        # read-only $HOME. Accepted risk (ADR 0004): unsandboxed programs run
+        # code from here, e.g. fish sources ~/.cache/fish/generated_completions.
+        "~/.cache"
         # Many tools ignore $TMPDIR and hardcode /tmp, e.g. the Kotlin
         # compiler daemon's lock files.
         "/tmp"
-        "~/.cache/uv"
       ];
       description = ''
         Paths outside the project that every sandboxed command may write.
@@ -361,6 +362,21 @@ in
         "codeload.github.com"
         "api.github.com"
         "objects.githubusercontent.com"
+        # A "Yes" to a network prompt lasts one session only, so hosts that
+        # come up again and again belong here.
+        "*.githubusercontent.com"
+        "registry.npmjs.org"
+        "pypi.org"
+        "files.pythonhosted.org"
+        "crates.io"
+        "static.crates.io"
+        "index.crates.io"
+        "proxy.golang.org"
+        "sum.golang.org"
+        "search.nixos.org"
+        # The Rex flake input.
+        "pkgs.superlogical.com"
+        "dl.superlogical.com"
       ];
       description = ''
         Hosts sandboxed commands reach without asking. Flake inputs are fetched
