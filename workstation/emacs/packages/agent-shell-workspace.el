@@ -25,7 +25,7 @@
 ;; `agent-shell-workspace-toggle' goes to a tab named "Agents", or back.
 ;; The tab has a sidebar with every agent shell and its status, and a main
 ;; area that shows one shell or several as tiles.  Other buffers opened in
-;; the tab go to the tab you came from.
+;; the tab go to the tab you came from.  The tab is always the first one.
 ;;
 ;; This is a modified copy (December 2026) of
 ;; https://github.com/gveres/agent-shell-workspace at commit b72ccdb.
@@ -555,6 +555,29 @@ Return nil, so that as a display action it lets the next one run."
   (advice-add 'switch-to-buffer :before
               #'agent-shell-workspace--before-switch-to-buffer))
 
+;;; Position: the Agents tab is the first tab
+
+(defun agent-shell-workspace--pin-tab (&rest _)
+  "Make the Agents tab the first tab of every frame that has one."
+  (dolist (frame (frame-list))
+    (let* ((tabs (frame-parameter frame 'tabs))
+           (agents (seq-find (lambda (tab)
+                               (equal (alist-get 'name tab)
+                                      agent-shell-workspace--tab-name))
+                             tabs)))
+      (when (and agents (not (eq agents (car tabs))))
+        (tab-bar-tabs-set (cons agents (remq agents tabs)) frame)
+        (force-mode-line-update t)))))
+
+(defun agent-shell-workspace--keep-first ()
+  "Keep the Agents tab first when tabs are opened, moved or restored."
+  (agent-shell-workspace--pin-tab)
+  (dolist (command '(tab-bar-new-tab-to
+                     tab-bar-move-tab-to
+                     tab-bar-move-tab-to-frame
+                     tab-bar-undo-close-tab))
+    (advice-add command :after #'agent-shell-workspace--pin-tab)))
+
 ;;; Toggle
 
 ;;;###autoload
@@ -573,6 +596,7 @@ Return nil, so that as a display action it lets the next one run."
         (let ((agent-shell-display-action
                '(agent-shell-workspace--display-in-main)))
           (agent-shell))))
+    (agent-shell-workspace--keep-first)
     (agent-shell-workspace--isolate)
     (agent-shell-workspace--open-sidebar)))
 

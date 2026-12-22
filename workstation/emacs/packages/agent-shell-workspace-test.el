@@ -138,6 +138,26 @@
         (should (length= (agent-shell-workspace--main-windows) 1))
         (should (agent-shell-workspace-test--in-sidebar-p))))))
 
+(ert-deftest agent-shell-workspace-test-tab-stays-first ()
+  "The Agents tab is first, also after other tabs are put before it."
+  (cl-flet ((names () (mapcar (lambda (tab) (alist-get 'name tab))
+                              (tab-bar-tabs))))
+    (agent-shell-workspace-test--with (one)
+      (should (equal (car (names)) "Agents"))
+      (agent-shell-workspace-toggle)
+      (should-not (agent-shell-workspace--in-tab-p))
+      (tab-bar-move-tab-to 1)
+      (should (equal (car (names)) "Agents"))
+      (let ((tab-bar-new-tab-to 'leftmost))
+        (tab-bar-new-tab))
+      (tab-bar-rename-tab "other")
+      (should (equal (names) '("Agents" "other" "*scratch*")))
+      (tab-bar-close-tab)
+      (setf (alist-get 'index (car tab-bar-closed-tabs)) 0)
+      (tab-bar-undo-close-tab)
+      (should (equal (car (names)) "Agents"))
+      (should (equal (alist-get 'name (tab-bar--current-tab)) "other")))))
+
 ;;;; Selecting with the keyboard
 
 (ert-deftest agent-shell-workspace-test-select-with-keys ()

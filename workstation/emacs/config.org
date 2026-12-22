@@ -5807,7 +5807,7 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
 
 *** agent-shell-workspace
 
-A tab named "Agents" with a sidebar that lists every agent-shell buffer and its status. Other buffers that you open there go to the previous tab. The package is =packages/agent-shell-workspace.el=, a modified copy of [[https://github.com/gveres/agent-shell-workspace][gveres/agent-shell-workspace]]; its suite is =nix build .#test-agent-shell-workspace -L=.
+A tab named "Agents", always the first tab, with a sidebar that lists every agent-shell buffer and its status. Other buffers that you open there go to the previous tab. The package is =packages/agent-shell-workspace.el=, a modified copy of [[https://github.com/gveres/agent-shell-workspace][gveres/agent-shell-workspace]]; its suite is =nix build .#test-agent-shell-workspace -L=.
 
 - =C-c l w= :: Go to the sidebar in the Agents tab, or back to the previous tab.
 
