@@ -5713,6 +5713,7 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
     ("C-c l f" . agent-shell-send-current-file)
     ("C-c l r" . agent-shell-send-dwim)
     :custom
+    (agent-shell-preferred-agent-config 'claude-code)
     (agent-shell-display-action '(display-buffer-pop-up-window))
     (agent-shell-completion-mode t)
     (agent-shell-file-completion-enabled t)

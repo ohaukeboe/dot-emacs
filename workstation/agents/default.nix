@@ -342,7 +342,8 @@ in
         (lib.optional isDarwin pngpaste) # used by agent-shell
 
         ### Coding agent ###
-        claude-agent-acp
+        # Run the same Claude Code as the CLI, not nixpkgs' older one.
+        (claude-agent-acp.override { claude-code = config.programs.claude-code.finalPackage; })
 
         (collect "packages")
       ];
