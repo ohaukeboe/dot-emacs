@@ -114,7 +114,7 @@ _Avoid_: section (a Magit section is something else)
 
 **Review hand-off**:
 Sending the repository's pending review comments, and the accepted findings of
-its walkthroughs, to its Claude instance as one prompt, which marks them sent.
+its walkthroughs, to its agent-shell as one prompt, which marks them sent.
 It is reviewed in the hand-off buffer first, carries a route, and always goes
 to the project's main conversation, never to a thread. Dismissed findings are
 not mentioned. Findings that were discussed but left unmarked are offered,
@@ -137,11 +137,11 @@ instructions the prompt opens with, until the user edits them.
 _Avoid_: mode, workflow
 
 **Thread**:
-A Claude instance forked from the project's main conversation to discuss one
-review item, named `review-N: <label>` after what it is about. It starts
+An agent-shell forked from the project's main conversation to discuss one
+review item, named `review: <label>` after what it is about. It starts
 with the main conversation's history but adds nothing to it, and it is never
-itself a fork source. An item has at most one. It is shown in the Claude side
-window in place of the main instance, is identified by its conversation, and
+itself a fork source. An item has at most one. It is shown in the
+window of the main shell, in its place, is identified by its conversation, and
 is reopened from that conversation after it was closed. A finding's thread
 survives an Emacs restart; a comment's lasts the session.
 _Avoid_: branch (git), session, side window (where it is shown)

@@ -1266,34 +1266,29 @@ reopens the current branch's plan.
 they were edited, and the route chosen lasts for the session.  =C-u @ s=
 skips the buffer and sends everything pending at once with the current
 route's instructions, and =@ p= pastes that same prompt without
-submitting it, so it can still be edited in the terminal.
+submitting it, so it can still be edited in the prompt of the shell.
 
-The review is sent as a bracketed paste, because typing a multi-line
-string into the terminal would submit it at the first newline.  =@ d=
+The review goes to the project's agent-shell as one prompt, which waits in the queue while the agent is busy.  =@ d=
 writes a direct comment: one comment sent at once on its own, for a quick
 question, leaving other pending comments queued.  On a walkthrough
 finding it reads a message instead and sends that finding alone with it,
 without marking it (below).  Claude can also re-read the review through
 the =magit_review_comments= MCP tool.
 
-=@ d= sends to a /thread/ by default: a Claude instance named =review-N:
-<label>=, forked from the project's main conversation, so it knows the
-context while the main conversation gets nothing (see Claude Code below).  It
-is shown in the Claude window that is already open, in place of the main
-instance; =@ m=, or =C-c m= in the thread, brings the main instance back.
-The prompt is the same as for the main instance, plus a closing line that
+=@ d= sends to a /thread/ by default: an agent-shell named =review: <label>=, forked from the project's main conversation, so it knows the context while the main conversation gets nothing (see [[*Review hand-off][Review hand-off]] below).  It is shown in the agent-shell window that is already open, in place of the main shell; =@ m=, or =C-c m= in the thread, brings the main shell back.
+The prompt is the same as for the main shell, plus a closing line that
 names the item by its key and tells the thread not to edit files and to
 record what was agreed with =set_review_outcome=.  The item is marked sent
 only once the prompt has been delivered; if the fork fails, it stays pending
 and no thread is kept.  With =-m= (d asks the main instance) on in the =@=
 menu, =@ d= goes to the main conversation instead, without the closing line.
-=@ s= and =@ p= always go to the main instance, whatever the option says.
+=@ s= and =@ p= always go to the main shell, whatever the option says.
 
 Each comment and finding keeps the id of the thread =@ d= sent it to, and is
 drawn with =· thread=.  Another =@ d= on the same finding, and a new direct
 comment on the same target (the same hunk lines, file, commits, step or
 passage), go back to that thread: into its buffer while it runs, and
-otherwise by resuming its conversation in a new instance, so a thread can be
+otherwise by resuming its conversation in a new shell, so a thread can be
 closed at any time.  A finding's thread id is kept in the walkthrough's file
 and survives an Emacs restart; a comment's lasts as long as Emacs runs.  A
 conversation that can no longer be resumed is replaced by a new thread, and
@@ -1331,10 +1326,10 @@ ones.
 
 The loop lives in =magit-review.el= (=packages/=), with its ERT suite
 (=nix build .#test-magit-review -L=).  The package names no agent: the
-hand-off goes through =magit-review-send-function=, set here to the shared
-Claude Code paste helper of =claude-review.el=, which also supplies the
-thread's closing line (=magit-review-thread-footer-function=) and what
-=@ m= calls (=magit-review-show-main-function=), and the MCP tool is an
+hand-off goes through =magit-review-send-function=, set here to the
+agent-shell helper of =agent-shell-review.el=, which also supplies what
+=@ m= calls (=magit-review-show-main-function=).  The thread's closing line
+(=magit-review-thread-footer-function=) is that of =claude-review.el=, and the MCP tool is an
 adapter over =magit-review-items= and =magit-review-format=.  Loading it changes
 nothing, so this block binds =@= and draws the comments on every Magit
 refresh.
@@ -1344,11 +1339,11 @@ refresh.
     :after magit
     :demand t
     :custom
-    (magit-review-send-function #'claude-review-paste)
+    (magit-review-send-function #'agent-shell-review-send)
     ;; A thread's prompt ends by naming the item and the tool that records
-    ;; what was agreed, and `@ m' brings the main instance back.
+    ;; what was agreed, and `@ m' brings the main shell back.
     (magit-review-thread-footer-function #'claude-review-thread-footer)
-    (magit-review-show-main-function #'claude-review-show-main)
+    (magit-review-show-main-function #'agent-shell-review-show-main)
     ;; The package names no tracker; design notes are beads issues.
     (magit-review-design-note-hint "(read it with `bd show <id>`)")
     :config
@@ -1474,7 +1469,7 @@ A comment is labelled with the commits of the diff it was made in, so a hunk
 or file comment made in a walkthrough shows in =magit-diff= of the same
 commits too.  A comment on a step or a passage shows only in walkthroughs.
 =@ w= opens the current branch's walkthrough (=C-u= picks another branch's)
-and =@ W= asks the Claude session for one (=C-u= reads the base).
+and =@ W= asks the project's agent-shell for one (=C-u= reads the base).
 
 The same view also shows two kinds of walkthrough about the code at one
 commit rather than a diff.  A /project tour/ (=/project-tour [AREA]=) is the
@@ -1488,7 +1483,7 @@ comment is labelled =code at <commit>=.  A diagram is a fenced block of a
 step's explanation, so =@ c= on its lines comments on it as a passage.  Audit
 findings are marked, replied to and handed off with =@ s= like a
 walkthrough's.  =@ t= and =@ a= open the project's tour and audit (=C-u= picks
-one per area), =@ T= and =@ A= ask the Claude session for one (=C-u= reads
+one per area), =@ T= and =@ A= ask the project's agent-shell for one (=C-u= reads
 the area).
 
 #+begin_src elisp
@@ -1496,7 +1491,7 @@ the area).
     :after magit
     :demand t
     :custom
-    (walkthrough-request-function #'claude-review-paste)
+    (walkthrough-request-function #'agent-shell-review-send)
     (walkthrough-comments-function #'magit-review-walkthrough-comments))
 
   (use-package claude-code-ide
@@ -5819,10 +5814,24 @@ Keys in the sidebar, where =▸= marks the shells on screen:
     ("C-c l w" . agent-shell-workspace-toggle))
 #+end_src
 
+*** Review hand-off
+
+The =@= menu in Magit hands its prompts to agent-shell through =agent-shell-review-send=: review comments, accepted findings, and requests for a walkthrough, tour or audit. The package is =packages/agent-shell-review.el=; its suite is =nix build .#test-agent-shell-review -L=.
+
+- main shell :: The most recently used agent-shell of the project that is not a thread. Without one, nothing is sent.
+- thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked.
+
+Emacs waits until a new thread is ready, at most =agent-shell-review-timeout= seconds. The package uses =agent-shell--start= and other internals of agent-shell, so run the suite after an update of =emacs-overlay=.
+
+#+begin_src elisp
+  (use-package agent-shell-review
+    :commands (agent-shell-review-send agent-shell-review-show-main))
+#+end_src
+
 ** Claude Code
 
-Other sections hand text to Claude Code through two helpers: the Magit
-review hand-off (=@=), the walkthrough requests and the beads transient
+Other sections hand text to Claude Code through two helpers: the design
+documents and the beads transient
 (=#=, =i= and =e=) paste with =claude-review-paste=, and the beads section
 asks =my/claude-code-ide-session-p= whether there is a session.  The paste
 helper and the review threads live in =claude-review.el= (=packages/=), with
@@ -5837,15 +5846,14 @@ most recently used, and a prefix argument asks.  The paste goes through each
 terminal backend's paste primitive rather than being typed, so a newline in
 the text does not submit half of it.
 
-A direct comment goes to a /review thread/ (=@ d=; with =@ -m= it asks the
-main instance instead, see magit-review above): a new instance named
+=claude-review-paste= can also start a /review thread/. Nothing here uses this now, because Magit sends its direct comments to agent-shell (see [[*Review hand-off][Review hand-off]]). A thread is a new instance named
 =review-N: <label>=, the label being the start of the prompt's first =## =
 heading, whose CLI runs with =--resume <id> --fork-session --session-id
 <uuid>=, so it starts with the main conversation's history but adds nothing
 to it.  The =<id>= is the main instance's =sessionId= in
 =~/.claude/sessions/<cli-pid>.json=, read at fork time.  The =<uuid>= is
 chosen by Emacs and is the thread's own conversation id:
-=claude-review-paste= returns it and magit-review keeps it with the item.
+=claude-review-paste= returns it.
 Should the CLI reject =--session-id= beside the other two flags, set
 =claude-review-fork-with-session-id= to nil: the fork then starts without it
 and its id is read from its own session file once it has connected.  A
@@ -5861,8 +5869,7 @@ messages go to the main instance anyway.
 A thread takes the main instance's side-window slot, so there is one Claude
 window: the thread is shown in it in place of the main instance, on every
 delivery, and the window is selected only when the prompt was pasted without
-being submitted.  =claude-review-show-main= (=C-c m= in a thread, =@ m= in
-Magit) swaps the main instance back, and a thread's mode line says =thread
+being submitted.  =claude-review-show-main= (=C-c m= in a thread) swaps the main instance back, and a thread's mode line says =thread
 N/M=.  A later prompt for the same id is pasted into the thread while it
 runs.  Once its buffer was killed, or Emacs was restarted, the id starts an
 instance with =--resume <id>= (no fork) in the same slot and under the same

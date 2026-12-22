@@ -439,6 +439,17 @@
             }).callPackage
               ./tests/agent-shell-workspace.nix
               { };
+          # The ERT suite of workstation/emacs/packages/agent-shell-review.el, run
+          # against the same agent-shell and a fake agent; see the file. A
+          # package for the same reason as test-beads.
+          #   nix build .#test-agent-shell-review -L
+          test-agent-shell-review =
+            (import nixpkgs {
+              inherit system;
+              overlays = [ emacs-overlay.overlay ];
+            }).callPackage
+              ./tests/agent-shell-review.nix
+              { };
           # The ERT suite of workstation/emacs/packages/lsp-mcp; see the file. A
           # package for the same reason as test-beads.
           #   nix build .#test-lsp-mcp -L
