@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>APP flows</title>
+<meta name="claude:search" content="Screen flow map of APP: a screenshot of every screen, with an arrow from every button to the screen it opens, colour-coded for forward, back, cancel and save.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e8e8ea,#16171b);--ink:light-dark(#1b1b22,#e9e9ee);--mute:light-dark(#6b6b76,#9a9aa6);--card:light-dark(#fff,#24262c);--line:light-dark(#d4d4da,#3a3c44);
+--navy:light-dark(#2a2859,#b7b4ff);--onnavy:light-dark(#fff,#16171b);--fwd:light-dark(#1b1b22,#e9e9ee);--back:light-dark(#1f5fd6,#6ea2ff);--cancel:light-dark(#c8231b,#ff6b62);--done:light-dark(#0f8a46,#3fd286);
+--blue:light-dark(#d1f9ff,#1d3a42);--beige:light-dark(#f8f0dd,#3a3426);--yel:light-dark(#fff0c2,#3b3420);--grn:light-dark(#c5f6dc,#1c3a2b)}
+:root{--keep:light-dark(#6b3fc4,#b79cff);--keepbg:light-dark(#f1ebff,#2a2340)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#stage{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background-image:radial-gradient(circle,var(--line) 1.2px,transparent 1.3px)}
+#stage:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
+#stage.drag,#stage.drag *{cursor:grabbing!important}
+#world{position:absolute;left:0;top:0;width:max-content;transform-origin:0 0}
+#world.glide{transition:transform .3s ease}
+@media(prefers-reduced-motion:reduce){#world.glide{transition:none}}
+section+section{margin-top:140px}
+h2{font-size:56px;line-height:1.1;margin:0 0 4px 30px}
+.panel{position:fixed;left:12px;display:flex;flex-wrap:wrap;align-items:center;max-width:calc(100% - 24px);background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px #0002;padding:2px 6px}
+#bar{top:12px;column-gap:16px;padding-inline:12px}
+#nav{bottom:12px}
+#bar label{display:flex;gap:6px;align-items:center;min-height:40px;cursor:pointer}
+#bar input{width:17px;height:17px;margin:0}
+#nav button{font:inherit;color:inherit;background:none;border:0;border-radius:7px;min-height:40px;min-width:40px;padding:0 10px;cursor:pointer}
+#nav button:hover{background:var(--bg)}
+#nav button:focus-visible{outline:2px solid var(--navy)}
+#nav i{width:1px;height:22px;background:var(--line);margin:0 4px}
+#zoom{font-variant-numeric:tabular-nums;width:62px}
+@media(max-width:480px){#nav{padding-inline:2px}#nav button{padding:0 6px;font-size:14px;min-width:34px}#nav #zoom{width:48px}#nav i{margin:0}}
+.sw{display:inline-block;width:28px;height:0;border-top:3px solid;vertical-align:middle}
+svg{display:block}
+svg text{font-family:Inter,system-ui,sans-serif}
+.e path{fill:none;stroke-width:1.8}
+.e.fwd path{stroke:var(--fwd)}.e.back path{stroke:var(--back);stroke-dasharray:6 4}.e.cancel path{stroke:var(--cancel);stroke-dasharray:6 4}.e.done path{stroke:var(--done)}
+.e text{font-size:11px;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.e.fwd text{fill:var(--fwd)}.e.back text{fill:var(--back)}.e.cancel text{fill:var(--cancel)}.e.done text{fill:var(--done)}
+.e path.hit{stroke:transparent;stroke-width:12;stroke-dasharray:none}
+.e:hover path:not(.hit){stroke-width:3.5}
+body.no-fwd .e.fwd,body.no-back .e.back,body.no-cancel .e.cancel,body.no-done .e.done{display:none}
+svg.focus .e:not(.on){opacity:.12}svg.focus .c:not(.on){opacity:.45}
+svg.hov .e:not(.hot){opacity:.12}svg.hov .e.hot{opacity:1}
+.e.hot path:not(.hit){stroke-width:3.5}.e.hot text{font-weight:700}
+.b{fill:transparent}.b:hover{stroke:var(--k);stroke-width:2.5}
+.b.fwd{--k:#1b1b22}.b.back{--k:#1f5fd6}.b.cancel{--k:#c8231b}.b.done{--k:#0f8a46}
+.c{cursor:pointer}
+.c>rect.frame{fill:none;stroke:var(--line)}
+.c.on>rect.frame{stroke:var(--navy);stroke-width:3}
+.t{fill:var(--ink)}.m{fill:var(--mute)}
+.keep rect.zone{fill:var(--keep);fill-opacity:.07;stroke:var(--keep);stroke-width:1.5;stroke-dasharray:2 5}.keep text{fill:var(--keep);font-size:11px}.keep .chip rect{fill:var(--keepbg);stroke:var(--keep)}
+body.no-keep .keep{display:none}
+</style>
+</head><body>
+<main>
+<h1 class="sr">APP flows</h1>
+<div id="stage" tabindex="0" aria-label="Canvas with the flows. Drag or use the arrow keys to move, plus and minus to zoom."><div id="world">
+</div></div>
+<div class="panel" id="bar">
+<label><input type="checkbox" id="f-fwd" checked><span class="sw" style="color:var(--fwd)"></span>Forward</label>
+<label><input type="checkbox" id="f-back" checked><span class="sw" style="color:var(--back);border-top-style:dashed"></span>Back</label>
+<label><input type="checkbox" id="f-cancel" checked><span class="sw" style="color:var(--cancel);border-top-style:dashed"></span>Cancel</label>
+<label><input type="checkbox" id="f-done" checked><span class="sw" style="color:var(--done)"></span>Save: stores</label>
+<label><input type="checkbox" id="f-keep" checked><span class="sw" style="color:var(--keep);border-top-style:dotted"></span>State kept between screens</label>
+</div>
+<div class="panel" id="nav">
+<button data-go="world">All</button><span id="flownav"></span><i></i>
+<button id="out" aria-label="Zoom out">−</button><button id="zoom" title="Zoom to 100%">100%</button><button id="in" aria-label="Zoom in">+</button>
+</div>
+</main>
+<script>
+const IMG=/*IMG*/{};
+const MAN=/*MAN*/{};
+</script>
+<script>
+{
+const W=220,S=W/390,GX=W+110,X0=30,R0=70;
+const col=i=>X0+i*GX;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hOf=img=>MAN[img].h*S;
+// A heading can have the same text as a button below it, so the last match counts.
+// The measured box of the element in screenshot c.img whose text starts with [text], in diagram coordinates.
+function A(c,text){const e=MAN[c.img].els.findLast(e=>e[0].startsWith(text));if(!e)throw new Error(c.img+': '+text);
+  return {l:c.x+e[1]*S,t:c.y+e[2]*S,r:c.x+(e[1]+e[3])*S,b:c.y+(e[2]+e[4])*S,cx:c.x+(e[1]+e[3]/2)*S,cy:c.y+(e[2]+e[4]/2)*S}}
+// The app's own words for back and cancel: set them to the texts its screens show.
+const BACK='Back',CANCEL='Cancel';
+const back=c=>[c.x,A(c,BACK).cy];
+const btn=(c,t)=>[c.x+W,A(c,t).cy];
+// Optional stand-ins drawn over a screenshot, in screenshot pixels (as wide as the capture viewport), keyed by image name.
+// Use one for what a headless browser cannot show, such as a camera picture: OVERLAY['scan']='<rect .../>'.
+const OVERLAY={};
+// One hover area for each button that has an arrow. An arrow belongs to the button that its tip starts with.
+function buttons(c,edges){
+  const by=new Map();
+  edges.forEach((e,i)=>{if(e.f!==c.id)return;const b=MAN[c.img].els.findLast(b=>e.tip.startsWith(b[0]));if(!b)throw new Error(c.img+': '+e.tip);by.set(b,[...(by.get(b)||[]),i])});
+  return [...by].map(([b,is])=>'<rect class="b '+edges[is[0]].k+'" data-e="'+is.join(' ')+'" x="'+(c.x+b[1]*S)+'" y="'+(c.y+b[2]*S)+'" width="'+b[3]*S+'" height="'+b[4]*S+'"><title>'+esc(is.map(i=>edges[i].tip).join('\n'))+'</title></rect>').join('');
+}
+function card(c,edges){
+  const {x,y,h}=c;
+  return '<g class="c" data-id="'+c.id+'"><title>'+esc(c.title)+'</title><image href="data:image/webp;base64,'+IMG[c.img]+'" x="'+x+'" y="'+y+'" width="'+W+'" height="'+h+'"/>'
+   +(OVERLAY[c.img]?'<g transform="translate('+x+' '+y+') scale('+S+')">'+OVERLAY[c.img]+'</g>':'')
+   +'<rect class="frame" x="'+x+'" y="'+y+'" width="'+W+'" height="'+h+'" rx="4"/>'
+   +'<text x="'+x+'" y="'+(y+h+15)+'" font-size="10" class="m">'+esc(c.route)+'</text>'+buttons(c,edges)+'</g>';
+}
+function path(pts){return 'M'+pts.map(p=>p.join(' ')).join(' L')}
+function orth(start,...steps){const pts=[start];let [x,y]=start;for(const s of steps){if(s[0]==='x')x=s[1];else if(s[0]==='y')y=s[1];else{[x,y]=s}pts.push([x,y])}return pts}
+function arrow(pts){const [a,b]=[pts[pts.length-2],pts[pts.length-1]];const dx=Math.sign(b[0]-a[0]),dy=Math.sign(b[1]-a[1]);const [x,y]=b;const L=7,Wd=4;return 'M'+x+' '+y+' L'+(x-dx*L-dy*Wd)+' '+(y-dy*L-dx*Wd)+' L'+(x-dx*L+dy*Wd)+' '+(y-dy*L+dx*Wd)+'Z'}
+// Drawn from the target back to the button, so that the dashes of joined lines fall on each other. split: lines that share their start instead.
+function edge(e){const d=path(e.split?e.p:[...e.p].reverse());let s='<g class="e '+e.k+'" data-f="'+e.f+'" data-t="'+e.t+'"><path class="hit" d="'+d+'"/><path d="'+d+'"/><path d="'+arrow(e.p)+'" style="fill:var(--'+e.k+');stroke:none"/>';
+  if(e.l)s+='<text x="'+e.l[0]+'" y="'+e.l[1]+'" text-anchor="'+(e.l[3]||'start')+'">'+esc(e.l[2])+'</text>';
+  return s+'<title>'+esc(e.tip||'')+'</title></g>'}
+// Every cancel on row 0 joins one shared line to the start screen L.
+const LANE=R0-26;
+const cancel=(c,L,label,tip)=>({k:'cancel',f:c.id,t:'L',p:orth([A(c,CANCEL).cx,c.y],['y',LANE],['x',L.x+W-40],['y',L.y]),l:label&&[A(c,CANCEL).cx-6,LANE-5,label,'end'],tip});
+const mk=(o)=>({...o,h:hOf(o.img)});
+const rowBottom=cs=>Math.max(...cs.map(c=>c.y+c.h));
+
+const $id=id=>document.getElementById(id);
+const flows={};
+// ---------- FLOWS: replace this example with the app's flows ----------
+// One flow is {title, cards, edges, keep?, w, h}. Lay the main path out on row 0 (y=R0) from left to right, and side
+// screens (search, a signed state) on row 1 (y=R1) below the screen they leave from. Each card names its screenshot (img),
+// and each edge starts at a button measured in that screenshot: A(card,'Button text'), btn(card,'Text'), back(card).
+// k is the arrow kind: fwd, back, cancel or done. tip starts with the button's text, so hovering the button lights it.
+{
+const L=mk({id:'L',x:col(0),y:R0,img:'home',title:'Home',route:'/'});
+const F=mk({id:'F',x:col(1),y:R0,img:'form',title:'New order',route:'/orders/new'});
+const C=mk({id:'C',x:col(2),y:R0,img:'confirm',title:'Confirm order',route:'/orders/confirm'});
+const E=mk({id:'E',x:col(3),y:R0,img:'home-done',title:'Home: Order saved',route:'/?done=order'});
+const es=[
+ {k:'fwd',f:'L',t:'F',p:orth(btn(L,'New order'),['x',F.x]),tip:'New order'},
+ {k:'back',f:'F',t:'L',p:orth(back(F),['x',L.x+W]),tip:'Back'},
+ cancel(F,L,'empties the draft','Cancel: empties the draft'),
+ {k:'fwd',f:'F',t:'C',p:orth(btn(F,'Continue'),['x',C.x]),tip:'Continue'},
+ {k:'back',f:'C',t:'F',p:orth(back(C),['x',F.x+W]),tip:'Back'},
+ cancel(C,L,'empties the draft','Cancel: empties the draft'),
+ {k:'done',f:'C',t:'E',p:orth(btn(C,'Save'),['x',E.x]),l:[C.x+W+4,A(C,'Save').cy-6,'stores'],tip:'Save: stores the order'},
+];
+// keep: where state lives between screens (sessionStorage, memory, URL), and a chip under each screen that touches it.
+const kb=rowBottom([F,C])+76;
+const keep={x:F.x-18,y:R0-14,w:C.x+W+36-F.x,h:kb-(R0-14),label:'Draft kept in sessionStorage on these screens. A reload keeps it. Cancel and Save clear it.',
+ chips:{F:'writes the draft',C:'reads the draft',E:'clears the draft'}};
+flows.order={title:'New order',cards:[L,F,C,E],edges:es,keep,w:col(3)+W+30,h:kb+24};
+}
+
+for(const [name,f] of Object.entries(flows)){
+ $id('world').insertAdjacentHTML('beforeend','<section id="'+name+'"><h2>'+esc(f.title)+'</h2><svg id="svg-'+name+'"></svg></section>');
+ $id('flownav').insertAdjacentHTML('beforeend','<button data-go="'+name+'">'+esc(f.title)+'</button>');
+ const svg=document.getElementById('svg-'+name);
+ svg.setAttribute('viewBox','0 0 '+f.w+' '+f.h);svg.setAttribute('width',f.w);svg.setAttribute('height',f.h);
+ svg.setAttribute('role','img');svg.setAttribute('aria-label','Screen flow of '+name+', with an arrow from every button to the screen it opens');
+ const k=f.keep;
+ const zone=k?'<g class="keep"><rect class="zone" x="'+k.x+'" y="'+k.y+'" width="'+k.w+'" height="'+k.h+'" rx="12"/><text x="'+(k.x+12)+'" y="'+(k.y+k.h-12)+'">'+esc(k.label)+'</text></g>':'';
+ const chips=k?'<g class="keep">'+f.cards.filter(c=>k.chips[c.id]).map(c=>{const t=k.chips[c.id],w=t.length*5.7+16;return '<g class="chip"><rect x="'+c.x+'" y="'+(c.y+c.h+22)+'" width="'+w+'" height="18" rx="9"/><text x="'+(c.x+8)+'" y="'+(c.y+c.h+35)+'">'+esc(t)+'</text></g>'}).join('')+'</g>':'';
+ svg.innerHTML='<rect width="100%" height="100%" fill="transparent" class="bgr"/>'+zone+f.cards.map(c=>card(c,f.edges)).join('')+f.edges.map(edge).join('')+chips;
+ const arrows=[...svg.querySelectorAll('.e')];
+ for(const b of svg.querySelectorAll('.b')){
+  const mine=b.dataset.e.split(' ').map(i=>arrows[i]);
+  b.addEventListener('pointerenter',()=>{svg.classList.add('hov');mine.forEach(e=>e.classList.add('hot'))});
+  b.addEventListener('pointerleave',()=>{svg.classList.remove('hov');mine.forEach(e=>e.classList.remove('hot'))});
+ }
+ svg.addEventListener('click',ev=>{
+  for(const o of document.querySelectorAll('svg.focus'))if(o!==svg){o.classList.remove('focus');delete o.dataset.sel;o.querySelectorAll('.on').forEach(n=>n.classList.remove('on'))}
+  const c=ev.target.closest('.c');const id=c?.dataset.id;const was=svg.dataset.sel;
+  svg.querySelectorAll('.on').forEach(n=>n.classList.remove('on'));
+  if(!c||id===was){svg.classList.remove('focus');delete svg.dataset.sel;return}
+  svg.dataset.sel=id;svg.classList.add('focus');c.classList.add('on');
+  svg.querySelectorAll('.e').forEach(e=>{if(e.dataset.f===id||e.dataset.t===id){e.classList.add('on');svg.querySelector('.c[data-id="'+(e.dataset.f===id?e.dataset.t:e.dataset.f)+'"]')?.classList.add('on')}});
+ });
+}
+for(const k of ['fwd','back','cancel','done','keep'])document.getElementById('f-'+k).addEventListener('change',e=>document.body.classList.toggle('no-'+k,!e.target.checked));
+}
+</script>
+<script>
+{
+// The canvas: drag, scroll or arrow keys move it; pinch, Ctrl/Cmd + scroll or the buttons zoom it.
+const $=id=>document.getElementById(id),stage=$('stage'),world=$('world');
+let x=0,y=0,z=1,at=null;
+const clamp=v=>Math.min(3,Math.max(.08,v));
+function draw(){
+  world.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';
+  let g=24*z;while(g<16)g*=2;
+  stage.style.backgroundSize=g+'px '+g+'px';stage.style.backgroundPosition=x+'px '+y+'px';
+  $('zoom').textContent=Math.round(z*100)+'%';
+}
+function move(dx,dy){at=null;world.classList.remove('glide');x+=dx;y+=dy;draw()}
+function zoomAt(k,cx,cy,glide){at=null;world.classList.toggle('glide',!!glide);const n=clamp(z*k);x=cx-(cx-x)*n/z;y=cy-(cy-y)*n/z;z=n;draw()}
+const mid=()=>[stage.clientWidth/2,stage.clientHeight/2];
+// Fits one flow, or all of them, in the space between the two panels.
+function go(id,glide){
+  const el=$(id),w=el.offsetWidth,h=el.offsetHeight,l=id==='world'?0:el.offsetLeft,t=id==='world'?0:el.offsetTop;
+  const top=$('bar').offsetHeight+24,bot=$('nav').offsetHeight+24,W=stage.clientWidth,H=stage.clientHeight-top-bot;
+  z=clamp(Math.min((W-24)/w,H/h,1));x=(W-w*z)/2-l*z;y=top+(H-h*z)/2-t*z;at=id;
+  world.classList.toggle('glide',!!glide);draw();
+}
+for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>go(b.dataset.go,true);
+$('in').onclick=()=>zoomAt(1.3,...mid(),true);
+$('out').onclick=()=>zoomAt(1/1.3,...mid(),true);
+$('zoom').onclick=()=>zoomAt(1/z,...mid(),true);
+stage.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const u=e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1;
+  if(e.ctrlKey||e.metaKey)zoomAt(Math.exp(-Math.max(-60,Math.min(60,e.deltaY*u))*.008),e.clientX,e.clientY);
+  else if(e.shiftKey&&!e.deltaX)move(-e.deltaY*u,0);
+  else move(-e.deltaX*u,-e.deltaY*u);
+},{passive:false});
+const ps=new Map();let from=null,moved=false;
+stage.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse'&&e.button>1)return;
+  if(e.button===1)e.preventDefault();
+  if(!ps.size)moved=false;
+  ps.set(e.pointerId,[e.clientX,e.clientY]);from=[e.clientX,e.clientY];
+});
+stage.addEventListener('pointermove',e=>{
+  const p=ps.get(e.pointerId);if(!p)return;
+  // Below 4 px it is still a click on a screen, not a drag.
+  if(!moved&&ps.size===1&&Math.hypot(e.clientX-from[0],e.clientY-from[1])<4)return;
+  if(!moved){moved=true;stage.classList.add('drag')}
+  if(!stage.hasPointerCapture(e.pointerId))stage.setPointerCapture(e.pointerId);
+  const n=[e.clientX,e.clientY];
+  if(ps.size===1)move(n[0]-p[0],n[1]-p[1]);
+  else{
+    const o=[...ps].find(([id])=>id!==e.pointerId)[1],d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])||1;
+    const m0=[(p[0]+o[0])/2,(p[1]+o[1])/2],m1=[(n[0]+o[0])/2,(n[1]+o[1])/2];
+    move(m1[0]-m0[0],m1[1]-m0[1]);zoomAt(d(n,o)/d(p,o),...m1);
+  }
+  ps.set(e.pointerId,n);
+});
+const end=e=>{ps.delete(e.pointerId);if(!ps.size)stage.classList.remove('drag')};
+addEventListener('pointerup',end);addEventListener('pointercancel',end);
+stage.addEventListener('click',e=>{if(moved){e.stopPropagation();moved=false;return}
+  if(!e.target.closest('svg'))for(const s of document.querySelectorAll('svg.focus'))s.querySelector('.bgr').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+},true);
+stage.addEventListener('dragstart',e=>e.preventDefault());
+// Trackpad pinch in Safari.
+let gz=1;
+stage.addEventListener('gesturestart',e=>{e.preventDefault();gz=1});
+stage.addEventListener('gesturechange',e=>{e.preventDefault();if(ps.size)return;zoomAt(e.scale/gz,e.clientX,e.clientY);gz=e.scale});
+stage.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k={ArrowLeft:()=>move(80,0),ArrowRight:()=>move(-80,0),ArrowUp:()=>move(0,80),ArrowDown:()=>move(0,-80),'+':()=>zoomAt(1.3,...mid(),true),'=':()=>zoomAt(1.3,...mid(),true),'-':()=>zoomAt(1/1.3,...mid(),true),'0':()=>go('world',true)}[e.key];
+  if(k){e.preventDefault();k()}
+});
+// Until the canvas is moved by hand, a resize keeps the same flow in view.
+addEventListener('resize',()=>{if(at)go(at)});
+go(document.querySelector('#world section')?.id||'world');
+document.fonts?.ready.then(()=>{if(at)go(at)});
+}
+</script>
+</body></html>
