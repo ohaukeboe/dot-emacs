@@ -99,6 +99,17 @@ in
       '';
     };
 
+    clientSecretFile = lib.mkOption {
+      type = lib.types.str;
+      default = "/root/agentico-e2e-client-secret";
+      description = ''
+        Root-only file with the client secret of the test GitHub App, for the web UI login
+        (agentico specs/006). The unit gets it as a systemd credential at
+        /run/credentials/agentico-e2e.service/client-secret. The unit does not start when this
+        file is missing.
+      '';
+    };
+
     user = lib.mkOption {
       type = lib.types.str;
       default = config.user.username;
@@ -156,6 +167,7 @@ in
         LoadCredential = [
           "claude-token:${cfg.tokenFile}"
           "github-key:${cfg.githubKeyFile}"
+          "client-secret:${cfg.clientSecretFile}"
         ];
         BindReadOnlyPaths = "${cfg.requestDir}:${inDir}";
         StateDirectory = "agentico-e2e";
