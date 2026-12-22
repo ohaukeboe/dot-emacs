@@ -211,6 +211,11 @@
       flake = false;
     };
 
+    agent-shell-workspace-src = {
+      url = "github:gveres/agent-shell-workspace";
+      flake = false;
+    };
+
     # pele.el from main: 0.0.1 shows a mermaid block's Babel result image
     # beside its live preview; main hides it. Back to nvfetcher (a release)
     # once one ships with the fix.
