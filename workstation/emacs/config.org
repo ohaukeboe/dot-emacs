@@ -5722,9 +5722,9 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
     ;; (agent-shell-anthropic-default-model-id "opusplan")
     (agent-shell-anthropic-default-session-mode-id "auto")
     :config
-    (setq agent-shell-anthropic-claude-environment
-          (agent-shell-make-environment-variables
-           "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" "1"))
+    ;; (setq agent-shell-anthropic-claude-environment
+    ;;       (agent-shell-make-environment-variables
+    ;;        "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" "1"))
     (advice-add 'agent-shell-other-buffer :around
                 (lambda (orig-fn &rest args)
                   (let (new-win)
