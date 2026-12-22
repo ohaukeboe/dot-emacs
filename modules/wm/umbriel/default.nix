@@ -278,8 +278,10 @@ let
     };
 
     window_rule = [
+      # Only Zen windows opened at login (the first 60 s, see below).
       {
         match.app_id = "^zen-beta$";
+        match.at_startup = true;
         default_workspace = 1;
       }
       # Only the Emacs frame opened at login; later frames open where the
