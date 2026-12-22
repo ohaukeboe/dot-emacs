@@ -5725,6 +5725,8 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
     (agent-shell-completion-mode t)
     (agent-shell-file-completion-enabled t)
     (agent-shell-session-strategy 'new)
+    ;; The default shows only the title of a resumed session.
+    (agent-shell-session-restore-verbosity 'full)
     (agent-shell-goose-authentication
      (agent-shell-make-goose-authentication :none t))
     ;; (agent-shell-anthropic-default-model-id "opusplan")
