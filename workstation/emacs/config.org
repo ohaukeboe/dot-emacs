@@ -5796,20 +5796,25 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
 
 *** agent-shell-workspace
 
-A tab named "Agents" with a sidebar that lists every agent-shell buffer and its status. In the sidebar, =t= tiles the shells and =s= turns on quick switch.
+A tab named "Agents" with a sidebar that lists every agent-shell buffer and its status. Other buffers that you open there go to the previous tab. The package is =packages/agent-shell-workspace.el=, a modified copy of [[https://github.com/gveres/agent-shell-workspace][gveres/agent-shell-workspace]]; its suite is =nix build .#test-agent-shell-workspace -L=.
 
-- =C-c l w= :: Go to the Agents tab, or back to the previous tab.
+- =C-c l w= :: Go to the sidebar in the Agents tab, or back to the previous tab.
+
+Keys in the sidebar, where =▸= marks the shells on screen:
+
+- =n=, =p=, =RET= :: Move between the shells, and go to the shell at point.
+- =s= :: Turn quick switch on or off: the shell at point shows while you move.
+- =t= :: Tile all shells, or go back to only the shell at point.
+- =a=, =x= :: Add the shell at point to the tiles, or remove it.
+- =c=, =r=, =R= :: Start a new shell in the same project, restart the shell at point, or rename it.
+- =k=, =d= :: Kill the shell at point, or delete all shells whose process ended.
+- =m=, =M= :: Pick the session mode, or go to the next one.
+- =C-c C-c= :: Interrupt the agent.
 
 #+begin_src elisp
   (use-package agent-shell-workspace
     :bind
-    ("C-c l w" . agent-shell-workspace-toggle)
-    :config
-    ;; Upstream's lookup fails on the function entries in
-    ;; `agent-shell-agent-configs'.  Remove this once it is fixed there:
-    ;; https://github.com/gveres/agent-shell-workspace/pull/2
-    (advice-add 'agent-shell-workspace--buffer-config
-                :override #'agent-shell-get-config))
+    ("C-c l w" . agent-shell-workspace-toggle))
 #+end_src
 
 ** Claude Code

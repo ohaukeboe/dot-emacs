@@ -256,10 +256,9 @@ in
 
             # Packages previously installed via use-package :vc, now built from
             # source. The branch-HEAD ones (claude-code-ide, gptel-quick,
-            # consult-mu, agent-shell-workspace) are flake inputs advancing on
-            # `nix flake update`; the version-pinned ones (pgmacs, lsp-ltex-plus,
-            # rexel) come from nvfetcher (pkgs.nvSources) and move on
-            # `just update-sources`.
+            # consult-mu) are flake inputs advancing on `nix flake update`; the
+            # version-pinned ones (pgmacs, lsp-ltex-plus, rexel) come from nvfetcher
+            # (pkgs.nvSources) and move on `just update-sources`.
             (epkgs.trivialBuild {
               pname = "claude-code-ide";
               version = inputs.claude-code-ide-src.shortRev or "unstable";
@@ -288,12 +287,6 @@ in
                 embark
                 mu4e
               ];
-            })
-            (epkgs.trivialBuild {
-              pname = "agent-shell-workspace";
-              version = inputs.agent-shell-workspace-src.shortRev or "unstable";
-              src = inputs.agent-shell-workspace-src;
-              packageRequires = [ agent-shell ];
             })
             (epkgs.trivialBuild {
               pname = "pgmacs";

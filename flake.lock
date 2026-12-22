@@ -1,21 +1,5 @@
 {
   "nodes": {
-    "agent-shell-workspace-src": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1773924112,
-        "narHash": "sha256-GwqsVSIrd9hksPOl6+O2N9BBXZvMp/E14YK1UJHwjcQ=",
-        "owner": "gveres",
-        "repo": "agent-shell-workspace",
-        "rev": "b72ccdb0b602d9a8ecd94f16aa3456155ba0b2e9",
-        "type": "github"
-      },
-      "original": {
-        "owner": "gveres",
-        "repo": "agent-shell-workspace",
-        "type": "github"
-      }
-    },
     "anthropic-cybersecurity-skills": {
       "flake": false,
       "locked": {
@@ -944,7 +928,6 @@
     },
     "root": {
       "inputs": {
-        "agent-shell-workspace-src": "agent-shell-workspace-src",
         "anthropic-cybersecurity-skills": "anthropic-cybersecurity-skills",
         "anthropics-skills": "anthropics-skills",
         "cavekit": "cavekit",

@@ -211,11 +211,6 @@
       flake = false;
     };
 
-    agent-shell-workspace-src = {
-      url = "github:gveres/agent-shell-workspace";
-      flake = false;
-    };
-
     # pele.el from main: 0.0.1 shows a mermaid block's Babel result image
     # beside its live preview; main hides it. Back to nvfetcher (a release)
     # once one ships with the fix.
@@ -433,6 +428,17 @@
           test-claude-remote = nixpkgsFor.${system}.callPackage ./tests/claude-remote.nix {
             inherit (inputs) claude-code-ide-src;
           };
+          # The ERT suite of workstation/emacs/packages/agent-shell-workspace.el,
+          # run against the agent-shell of emacs-overlay that the configs
+          # deploy; see the file. A package for the same reason as test-beads.
+          #   nix build .#test-agent-shell-workspace -L
+          test-agent-shell-workspace =
+            (import nixpkgs {
+              inherit system;
+              overlays = [ emacs-overlay.overlay ];
+            }).callPackage
+              ./tests/agent-shell-workspace.nix
+              { };
           # The ERT suite of workstation/emacs/packages/lsp-mcp; see the file. A
           # package for the same reason as test-beads.
           #   nix build .#test-lsp-mcp -L
