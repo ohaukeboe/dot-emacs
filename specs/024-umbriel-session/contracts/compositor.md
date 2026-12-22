@@ -36,9 +36,12 @@ Rules:
 | Call         | Mango                            | Umbriel (`umbriel` …)               |
 |--------------|----------------------------------|-------------------------------------|
 | stream       | `mmsg watch all-tags`            | `subscribe workspaces,outputs`      |
-| `switchTo`   | `mmsg dispatch viewcrossmon,I,O` | `msg workspace-switch I --output O` |
+| `switchTo`   | `mmsg dispatch viewcrossmon,I,O` | switch to workspace I, see below    |
 | `nextLayout` | `mango-layout next O`            | switch to O, then the toggle below  |
 | windows      | `mmsg get all-clients`           | `windows --json`                    |
+
+Umbriel's switch (a bare argument is a workspace name since 1.1.0):
+`umbriel msg workspace-switch --index I --output O`.
 
 Umbriel's layout step:
 `umbriel msg workspace-set-layout toggle master scrolling dwindle`.

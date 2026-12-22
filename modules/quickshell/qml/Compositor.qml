@@ -31,7 +31,7 @@ Singleton {
 
   function switchTo(output, index) {
     if (kind === "umbriel")
-      Quickshell.execDetached([Config.umbriel, "msg", "workspace-switch", String(index), "--output", output]);
+      Quickshell.execDetached([Config.umbriel, "msg", "workspace-switch", "--index", String(index), "--output", output]);
     else
       Quickshell.execDetached([Config.mmsg, "dispatch", "viewcrossmon," + index + "," + output]);
   }
@@ -54,7 +54,7 @@ Singleton {
     }
     const active = (workspaces[output] ?? []).find(w => w.active);
     Quickshell.execDetached(["sh", "-c",
-      '[ -z "$2" ] || "$0" msg workspace-switch "$2" --output "$1"; "$0" msg workspace-set-layout toggle master scrolling dwindle',
+      '[ -z "$2" ] || "$0" msg workspace-switch --index "$2" --output "$1"; "$0" msg workspace-set-layout toggle master scrolling dwindle',
       Config.umbriel, output, active ? String(active.index) : ""]);
   }
 

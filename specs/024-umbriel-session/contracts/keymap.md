@@ -73,8 +73,8 @@ Mango's Mod+Shift+Return (swap with master) has no Umbriel bind.
 
 | Chord                 | Mango chord | Umbriel action                         |
 |-----------------------|-------------|----------------------------------------|
-| Mod+1..9              | same        | `workspace-switch N`                   |
-| Mod+Shift+1..9        | same        | `window-move-to-workspace N`           |
+| Mod+1..9              | same        | `workspace-switch --index N`           |
+| Mod+Shift+1..9        | same        | `window-move-to-workspace --index N`   |
 | Mod+Comma/Period      | same        | `output-focus-previous`, `-next`       |
 | Mod+Page_Up/Down      | none        | same as Mod+Comma/Period               |
 | +Shift                | +Shift      | `window-move-to-output-previous`, …    |

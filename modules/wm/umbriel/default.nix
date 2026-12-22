@@ -166,8 +166,8 @@ let
         i = toString n;
       in
       [
-        (nameValuePair "Mod+${i}" "workspace-switch ${i}")
-        (nameValuePair "Mod+Shift+${i}" "window-move-to-workspace ${i}")
+        (nameValuePair "Mod+${i}" "workspace-switch --index ${i}")
+        (nameValuePair "Mod+Shift+${i}" "window-move-to-workspace --index ${i}")
       ]
     ) (range 1 9)
   );
