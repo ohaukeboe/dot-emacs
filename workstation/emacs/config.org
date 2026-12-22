@@ -5722,10 +5722,24 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
      (agent-shell-make-goose-authentication :none t))
     ;; (agent-shell-anthropic-default-model-id "opusplan")
     (agent-shell-anthropic-default-session-mode-id "auto")
+    (agent-shell-anthropic-authentication
+     (agent-shell-anthropic-make-authentication :login t))
+    ;; Share the Emacs tools server of `claude-code-ide'; its IDE
+    ;; connection (`openDiff', `executeCode') is not part of this.
+    ;; shortcut: nothing unregisters the session, so the server runs until
+    ;; Emacs exits; add a buffer kill hook if that matters.
+    (agent-shell-mcp-servers
+     `(((name . "emacs-tools")
+        (type . "http")
+        (headers . ())
+        (url . ,(lambda ()
+                  (require 'claude-code-ide) ; its :config registers the tools
+                  (let ((id (format "agent-shell-%s" (format-time-string "%s%N")))
+                        (port (claude-code-ide-mcp-server-ensure-server)))
+                    (claude-code-ide-mcp-server-register-session
+                     id (agent-shell-cwd) nil)
+                    (format "http://localhost:%d/mcp/%s" port id)))))))
     :config
-    ;; (setq agent-shell-anthropic-claude-environment
-    ;;       (agent-shell-make-environment-variables
-    ;;        "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" "1"))
     (advice-add 'agent-shell-other-buffer :around
                 (lambda (orig-fn &rest args)
                   (let (new-win)
@@ -5735,11 +5749,6 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
                       (apply orig-fn args))
                     (when (window-live-p new-win)
                       (select-window new-win))))))
-       ;; ((name . "serena")
-       ;;  (type . "stdio")
-       ;;  (command . "nix")
-       ;;  (args . ("run" "github:oraios/serena" "--" "start-mcp-server"))
-       ;;  (env . [])))))
 #+end_src
 
 ** Claude Code
