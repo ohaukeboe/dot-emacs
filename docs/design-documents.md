@@ -16,7 +16,7 @@ specification. Claude says so when a brief is that small.
 
 - The home configuration is built and activated, so the `design-document` and
   `design` skills, `design-doc.el` and `design-doc-run` are installed.
-- Emacs is running and connected to the Claude session (claude-code-ide), so
+- The Claude session runs in agent-shell in your Emacs (`C-c l l`), so
   the `open_design_doc` MCP tool exists. Without it Claude still writes the
   file and gives you its path, but nothing opens or renders.
 

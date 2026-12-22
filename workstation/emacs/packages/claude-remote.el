@@ -291,14 +291,6 @@ It is `$CLAUDE_CONFIG_DIR' there, or `~/.claude', as reached here."
   (claude-remote-host-file where (or (claude-remote--env where "CLAUDE_CONFIG_DIR")
                                      "~/.claude")))
 
-(defun claude-remote-claude-file (session-or-directory file)
-  "Return FILE of Claude Code's configuration on the instance's machine.
-FILE is relative to that machine's `$CLAUDE_CONFIG_DIR' or `~/.claude',
-as \"sessions/42.json\" is.  SESSION-OR-DIRECTORY names the machine as
-for `claude-remote-host-file'."
-  (concat (file-name-as-directory (claude-remote--claude-config-dir session-or-directory))
-          file))
-
 (defun claude-remote-host-config-file (session-or-directory file)
   "Return FILE of the user configuration on the instance's machine.
 FILE is relative to that machine's `$XDG_CONFIG_HOME' or `~/.config'.

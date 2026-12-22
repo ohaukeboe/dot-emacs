@@ -414,13 +414,6 @@
           # the file. A package for the same reason as test-beads.
           #   nix build .#test-magit-review -L
           test-magit-review = nixpkgsFor.${system}.callPackage ./tests/magit-review.nix { };
-          # The ERT suite of workstation/emacs/packages/claude-review.el, run
-          # against the real claude-code-ide and a fake CLI; see the file. A
-          # package for the same reason as test-beads.
-          #   nix build .#test-claude-review -L
-          test-claude-review = nixpkgsFor.${system}.callPackage ./tests/claude-review.nix {
-            inherit (inputs) claude-code-ide-src;
-          };
           # The ERT suite of workstation/emacs/packages/claude-remote.el, run
           # against the real claude-code-ide, a stubbed rexel and a fake CLI;
           # see the file. A package for the same reason as test-beads.

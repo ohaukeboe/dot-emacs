@@ -1327,9 +1327,9 @@ ones.
 The loop lives in =magit-review.el= (=packages/=), with its ERT suite
 (=nix build .#test-magit-review -L=).  The package names no agent: the
 hand-off goes through =magit-review-send-function=, set here to the
-agent-shell helper of =agent-shell-review.el=, which also supplies what
-=@ m= calls (=magit-review-show-main-function=).  The thread's closing line
-(=magit-review-thread-footer-function=) is that of =claude-review.el=, and the MCP tool is an
+agent-shell helper of =agent-shell-review.el=, which also supplies the
+thread's closing line (=magit-review-thread-footer-function=) and what
+=@ m= calls (=magit-review-show-main-function=), and the MCP tool is an
 adapter over =magit-review-items= and =magit-review-format=.  Loading it changes
 nothing, so this block binds =@= and draws the comments on every Magit
 refresh.
@@ -1342,7 +1342,7 @@ refresh.
     (magit-review-send-function #'agent-shell-review-send)
     ;; A thread's prompt ends by naming the item and the tool that records
     ;; what was agreed, and `@ m' brings the main shell back.
-    (magit-review-thread-footer-function #'claude-review-thread-footer)
+    (magit-review-thread-footer-function #'agent-shell-review-thread-footer)
     (magit-review-show-main-function #'agent-shell-review-show-main)
     ;; The package names no tracker; design notes are beads issues.
     (magit-review-design-note-hint "(read it with `bd show <id>`)")
@@ -1707,16 +1707,16 @@ plus =bd blocked= only when some issue has a dependency at all, and one
 
 Each of those calls costs 300-550 ms, nearly all of it Dolt opening the embedded database, and they cannot overlap because the database is locked -- about two seconds on every open and every refresh of the status buffer.  So the section caches what =bd= answered, per repository, for as long as the tracker's stored state is unchanged: reading leaves the Dolt manifest's contents and its journal's size alone and every write changes them, whoever makes it.  =beads-cache-ttl= (five minutes) bounds the one change no write marks, a deferred issue whose date passes.  Commands acting on an issue always ask =bd=, and a tracker served by a Dolt server is never cached.
 
-The transient also hands an issue to the project's Claude Code session.
-=i= pastes =Beads issue <id>: = into the session's input without submitting
+The transient also hands an issue to the project's agent-shell.
+=i= pastes =Beads issue <id>: = into the shell's input without submitting
 it and switches there, for the rest of the prompt to be typed by hand -- with
 the region active it names every issue in it.  =e= submits
 =beads-agent-explore-prompt=: the agent reads the issue through =bd show=,
 explores the code it concerns and comes back with its understanding and the
 decisions still open, as questions, without implementing anything, so which
 skill (if any) carries out the work stays my choice.  Both are grey when the
-project has no session; with several, the helpers in the Claude Code section
-choose one, and =C-u= before =i= or =e= asks.
+project has no shell; with several, the most recently used one gets the prompt
+(see [[*Review hand-off][Review hand-off]]), and =C-u= before =i= or =e= asks.
 
 The section is gated on =.beads/= existing at the repository root, so
 repositories without a tracker make no =bd= call at all.  =beads-show= also
@@ -1728,8 +1728,8 @@ unbound, since no prefix has an obvious free key for it yet.
     :after magit
     :demand t
     :custom
-    (beads-agent-available-function #'my/claude-code-ide-session-p)
-    (beads-agent-send-function #'claude-review-paste)
+    (beads-agent-available-function #'agent-shell-review-available-p)
+    (beads-agent-send-function #'agent-shell-review-send)
     :config
     (magit-add-section-hook 'magit-status-sections-hook
                             #'beads-insert-issues
@@ -2984,7 +2984,7 @@ Keys, under =C-c C-d= (it shadows =org-deadline=, which a design document does n
 
 - =r= writes a remark after the element at point (after the drawer on a heading, after the region's end with a region),
 - =d= decides the decision at point: pick an option, the recommended one first, and a reason,
-- =s= saves and sends the remarks to the project's Claude,
+- =s= saves and sends the remarks to the project's agent-shell,
 - =f= asks for a specification of the proposed feature at point; with =C-u=, or outside a feature once confirmed, of the whole design,
 - =n= moves to the next open decision,
 - =R= renders every diagram anew, =c= runs the checks.
@@ -2997,11 +2997,9 @@ Start a document with =/design <brief>= in Claude; the usage guide is =docs/desi
     :demand t
     :hook (org-mode . design-doc-maybe-enable)
     :custom
-    ;; No thread: the prompt goes to the project's main instance.
+    ;; No thread: the prompt goes to the project's main shell.
     (design-doc-send-function
-     (lambda (prompt)
-       (require 'claude-review)
-       (claude-review-paste prompt t))))
+     (lambda (prompt) (agent-shell-review-send prompt t))))
 #+end_src
 
 ** biblatex
@@ -5816,94 +5814,24 @@ Keys in the sidebar, where =▸= marks the shells on screen:
 
 *** Review hand-off
 
-The =@= menu in Magit hands its prompts to agent-shell through =agent-shell-review-send=: review comments, accepted findings, and requests for a walkthrough, tour or audit. The package is =packages/agent-shell-review.el=; its suite is =nix build .#test-agent-shell-review -L=.
+The =@= menu in Magit hands its prompts to agent-shell through =agent-shell-review-send=: review comments, accepted findings, and requests for a walkthrough, tour or audit. The beads menu (=#=, =i= and =e=) and the design documents use it too, always for the main shell. The package is =packages/agent-shell-review.el=; its suite is =nix build .#test-agent-shell-review -L=.
 
-- main shell :: The most recently used agent-shell of the project that is not a thread. Without one, nothing is sent.
-- thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked.
+- main shell :: The most recently used agent-shell of the project that is not a thread. With several, a prefix argument asks for one. Without one, nothing is sent.
+- thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked. A thread's prompt ends with the closing line of =agent-shell-review-thread-footer=: the item's key, "do not edit files", and how to record the conclusion with =set_review_outcome=.
 
 Emacs waits until a new thread is ready, at most =agent-shell-review-timeout= seconds. The package uses =agent-shell--start= and other internals of agent-shell, so run the suite after an update of =emacs-overlay=.
 
 #+begin_src elisp
   (use-package agent-shell-review
-    :commands (agent-shell-review-send agent-shell-review-show-main))
+    :commands (agent-shell-review-send
+               agent-shell-review-show-main
+               agent-shell-review-available-p
+               agent-shell-review-thread-footer))
 #+end_src
 
 ** Claude Code
 
-Other sections hand text to Claude Code through two helpers: the design
-documents and the beads transient
-(=#=, =i= and =e=) paste with =claude-review-paste=, and the beads section
-asks =my/claude-code-ide-session-p= whether there is a session.  The paste
-helper and the review threads live in =claude-review.el= (=packages/=), with
-its ERT suite (=nix build .#test-claude-review -L=), which runs the glue
-against the real =claude-code-ide= and a fake CLI. Both are set up outside
-the =use-package= block of =claude-code-ide= below so they exist before that
-package loads -- the session check must answer "no" rather than fail when
-nothing has started it yet, and =claude-review.el= requires the package only
-when a prompt is delivered.  Which instance receives the text is
-=claude-code-ide='s own choice: the only one, the only visible one, or the
-most recently used, and a prefix argument asks.  The paste goes through each
-terminal backend's paste primitive rather than being typed, so a newline in
-the text does not submit half of it.
-
-=claude-review-paste= can also start a /review thread/. Nothing here uses this now, because Magit sends its direct comments to agent-shell (see [[*Review hand-off][Review hand-off]]). A thread is a new instance named
-=review-N: <label>=, the label being the start of the prompt's first =## =
-heading, whose CLI runs with =--resume <id> --fork-session --session-id
-<uuid>=, so it starts with the main conversation's history but adds nothing
-to it.  The =<id>= is the main instance's =sessionId= in
-=~/.claude/sessions/<cli-pid>.json=, read at fork time.  The =<uuid>= is
-chosen by Emacs and is the thread's own conversation id:
-=claude-review-paste= returns it.
-Should the CLI reject =--session-id= beside the other two flags, set
-=claude-review-fork-with-session-id= to nil: the fork then starts without it
-and its id is read from its own session file once it has connected.  A
-submitted prompt goes in as the CLI's initial prompt; a pasted one, or one
-too long for a command-line argument, waits until the new instance is
-connected and its terminal is quiet, at most =claude-review-thread-timeout=
-seconds, and is pasted there (then submitted if it was to be).  A thread
-starts without =--dangerously-load-development-channels= (see
-=claude-review-thread-dropped-flags=): that flag opens an approval dialog
-first, a pasted prompt would land in it and could pick Exit, and channel
-messages go to the main instance anyway.
-
-A thread takes the main instance's side-window slot, so there is one Claude
-window: the thread is shown in it in place of the main instance, on every
-delivery, and the window is selected only when the prompt was pasted without
-being submitted.  =claude-review-show-main= (=C-c m= in a thread) swaps the main instance back, and a thread's mode line says =thread
-N/M=.  A later prompt for the same id is pasted into the thread while it
-runs.  Once its buffer was killed, or Emacs was restarted, the id starts an
-instance with =--resume <id>= (no fork) in the same slot and under the same
-name; if that conversation is gone, a new thread is forked and a message
-says so.  After each delivery the thread's id is read again from its session
-file, in case resuming changed it.  Threads are left out when picking the
-main instance, so one is never forked from or sent a plain hand-off, and the
-panel toggle below skips them, so it never shows two buffers in one slot.  A
-thread's prompt ends with the closing line of =claude-review-thread-footer=:
-the item's key, "do not edit files", and how to record the conclusion with
-=set_review_outcome=; the sentences about filing a design note with =bd
-create= are left out in a repository without =.beads/=.
-
-The glue leans on =claude-code-ide= internals
-(=claude-code-ide--resolve-session=,
-=claude-code-ide-mcp--sessions-for-project=,
-=claude-code-ide--get-working-directory=,
-=claude-code-ide--terminal-send-return=, =claude-code-ide--start-session=,
-=claude-code-ide--read-instance-name=,
-=claude-code-ide-mcp-session-cli-pid=,
-=claude-code-ide--session-display-name=, the dynamic variable
-=claude-code-ide--session=, =claude-code-ide-mcp-session-instance-name=,
-=claude-code-ide-mcp-session-client=, =claude-code-ide--assign-window-slot=,
-=claude-code-ide-mcp-session-window-slot=,
-=claude-code-ide--display-buffer-in-side-window=) and on Claude Code's own
-=~/.claude/sessions/*.json=; re-check them when bumping the flake input.  The
-suite fails at build time when one of them is renamed.
-
 #+begin_src elisp
-  ;; Loaded here, before claude-code-ide: it requires that package only
-  ;; when a prompt is delivered.
-  (use-package claude-review
-    :demand t)
-
   (defun my/claude-pointer-flags (&optional directory)
     "Return Claude's flags for Claude Pointer on the machine of DIRECTORY.
 DIRECTORY defaults to `default-directory'.  Under a TRAMP prefix the
@@ -5919,13 +5847,6 @@ file is looked for on that machine and named as it names it."
           (concat "--mcp-config " (shell-quote-argument (file-local-name config))
                   " --dangerously-load-development-channels server:claude-pointer")
         "")))
-
-  (defun my/claude-code-ide-session-p ()
-    "Return non-nil when this project has a Claude Code session."
-    (and (featurep 'claude-code-ide)
-         (claude-code-ide-mcp--sessions-for-project
-          (claude-code-ide--get-working-directory))
-         t))
 
   (defconst my/claude-code-ide-execute-code-rule
     "The executeCode tool evaluates Elisp in the user's Emacs, which runs \
@@ -6053,17 +5974,14 @@ through executeCode."
     (defun my/claude-code-ide--instances-to-show ()
       "Return the current project's instances that a plain open should show.
   Prefers instances hidden by the last toggle, then the most recently used
-  one.  Review threads are skipped: a thread has the main instance's
-  side-window slot, so showing both would put two buffers in one slot.
-  Nil when the project has no instance but threads.  With none in this
+  one.  Nil when the project has no instance.  With none in this
   Emacs, an instance still running in its Rex tab, as after an Emacs
   restart, is taken up first (`claude-remote-take-up-project')."
       (let* ((project-dir (claude-code-ide--get-working-directory))
              (find (lambda ()
                      (cl-remove-if-not
                       (lambda (s)
-                        (and (buffer-live-p (claude-code-ide-mcp-session-buffer s))
-                             (not (claude-review-thread-p s))))
+                        (buffer-live-p (claude-code-ide-mcp-session-buffer s)))
                       (claude-code-ide-mcp--sessions-for-project project-dir))))
              (sessions (or (funcall find)
                            (and (bound-and-true-p claude-remote-mode)
@@ -6072,7 +5990,7 @@ through executeCode."
         (when sessions
           (or (cl-remove-if-not (lambda (s) (memq s sessions))
                                 (claude-code-ide--hidden-panel-get :all))
-              ;; The most recently used one that is not a thread.
+              ;; The most recently used one.
               (list (car (sort (copy-sequence sessions)
                                (lambda (a b)
                                  (> (or (claude-code-ide-mcp-session-last-used a) 0)

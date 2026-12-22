@@ -125,7 +125,8 @@ Return them oldest first, each as (SESSION-ID . TEXT)."
     (let ((main (agent-shell-review-test--main)))
       (should (eq (agent-shell-review-send "one\ntwo" nil) main))
       (with-current-buffer main
-        (should (string-suffix-p "one\ntwo" (buffer-string))))
+        (should (string-suffix-p "one\ntwo" (buffer-string)))
+        (should (eobp)))
       (should-not (agent-shell-review-test--requests "session/prompt")))))
 
 (ert-deftest agent-shell-review-test-busy-queues ()
@@ -218,6 +219,55 @@ Return them oldest first, each as (SESSION-ID . TEXT)."
     (agent-shell-review-test--main)
     (should-error (agent-shell-review-send "one" t 'new) :type 'user-error)
     (should (length= (agent-shell-buffers) 1))))
+
+(ert-deftest agent-shell-review-test-available ()
+  "A project is available when it has a main shell."
+  (agent-shell-review-test--with-project
+    (should-not (agent-shell-review-available-p))
+    (agent-shell-review-test--main)
+    (should (agent-shell-review-available-p))))
+
+(ert-deftest agent-shell-review-test-prefix-asks ()
+  "With a prefix argument, the user picks one of several main shells."
+  (agent-shell-review-test--with-project
+    (let ((shells (list (agent-shell-review-test--main)
+                        (agent-shell-review-test--main)))
+          (current-prefix-arg '(4)))
+      (dolist (shell shells)
+        (cl-letf (((symbol-function 'completing-read)
+                   (lambda (&rest _) (buffer-name shell))))
+          (should (eq (agent-shell-review-send "x" nil) shell)))))))
+
+(ert-deftest agent-shell-review-test-thread-footer ()
+  "The footer names the item and the tool that records the outcome.
+It tells the thread to file a design note only where there is a tracker."
+  (let* ((root (file-name-as-directory
+                (file-truename (make-temp-file "agent-shell-review-footer" t))))
+         (default-directory root)
+         (plain (concat
+                 "This is a side discussion about review item `comment:7`. Do not edit files.\n"
+                 "When we reach a conclusion, call set_review_outcome with that item and one\n"
+                 "paragraph saying what we agreed."))
+         (tracked (concat
+                   "This is a side discussion about review item `finding:a.json:s1-f2`. Do not edit files.\n"
+                   "When we reach a conclusion, call set_review_outcome with that item and one\n"
+                   "paragraph saying what we agreed. If the design needs more than a paragraph,\n"
+                   "or I say it goes the spec route, first file it with\n"
+                   "`bd create --type=task --title=… --design=…` and pass the id as design_note.\n"
+                   "If filing fails, still call set_review_outcome and tell me the note is missing.")))
+    (unwind-protect
+        (progn
+          (should (equal (agent-shell-review-thread-footer "comment:7") plain))
+          (make-directory (expand-file-name ".beads" root))
+          (should (equal (agent-shell-review-thread-footer "finding:a.json:s1-f2") tracked))
+          ;; From a directory inside the repository too.
+          (make-directory (expand-file-name ".git" root))
+          (make-directory (expand-file-name "sub/dir" root) t)
+          (let ((default-directory (file-name-as-directory
+                                    (expand-file-name "sub/dir" root))))
+            (should (equal (agent-shell-review-thread-footer "finding:a.json:s1-f2")
+                           tracked))))
+      (delete-directory root t))))
 
 (provide 'agent-shell-review-test)
 ;;; agent-shell-review-test.el ends here

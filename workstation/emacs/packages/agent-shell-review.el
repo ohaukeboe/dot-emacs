@@ -4,9 +4,10 @@
 
 ;;; Commentary:
 
-;; `agent-shell-review-send' is what `magit-review-send-function' and
-;; `walkthrough-request-function' are set to: it hands a prompt to the
-;; project's main agent-shell, or to a review thread.
+;; `agent-shell-review-send' is what `magit-review-send-function',
+;; `walkthrough-request-function' and `beads-agent-send-function' are set
+;; to: it hands a prompt to the project's main agent-shell, or to a review
+;; thread.
 ;;
 ;; A thread is a shell whose session is forked from the main one, so it
 ;; starts with the main conversation's history but adds nothing to it.  It
@@ -23,7 +24,8 @@
 
 (require 'seq)
 (require 'map)
-(require 'claude-review)
+(require 'project)
+(require 'subr-x)
 
 (declare-function agent-shell--start "agent-shell" (&rest args))
 (declare-function agent-shell-buffers "agent-shell" ())
@@ -99,14 +101,31 @@ the shell does not start."
   (and (process-live-p (get-buffer-process buffer))
        (not (agent-shell-review--state buffer :failure))))
 
+(defun agent-shell-review--mains ()
+  "Return this project's shells that are not threads, last used first."
+  (seq-filter (lambda (buffer)
+                (and (agent-shell-review--usable-p buffer)
+                     (not (buffer-local-value 'agent-shell-review-thread-mode
+                                              buffer))))
+              (agent-shell-project-buffers)))
+
 (defun agent-shell-review--main ()
-  "Return this project's most recently used shell that is not a thread."
-  (or (seq-find (lambda (buffer)
-                  (and (agent-shell-review--usable-p buffer)
-                       (not (buffer-local-value 'agent-shell-review-thread-mode
-                                                buffer))))
-                (agent-shell-project-buffers))
-      (user-error "No agent-shell for this project; start one with M-x agent-shell")))
+  "Return this project's most recently used shell that is not a thread.
+With a prefix argument and several such shells, ask which one."
+  (let ((shells (agent-shell-review--mains)))
+    (cond
+     ((null shells)
+      (user-error "No agent-shell for this project; start one with M-x agent-shell"))
+     ((and current-prefix-arg (cdr shells))
+      (get-buffer (completing-read "Send to agent-shell: "
+                                   (mapcar #'buffer-name shells) nil t)))
+     (t (car shells)))))
+
+(defun agent-shell-review-available-p ()
+  "Return non-nil when this project has a main shell to send to."
+  (and (featurep 'agent-shell)
+       (agent-shell-review--mains)
+       t))
 
 (defun agent-shell-review--find (id)
   "Return the running shell with session ID, or nil."
@@ -131,6 +150,12 @@ Signal a `user-error' when it fails, or takes longer than
       (accept-process-output nil 0.1)))
   buffer)
 
+(defun agent-shell-review--label (text)
+  "Return a short label for a thread from TEXT's first `## ' heading, or nil.
+It is cut to 30 characters, with an ellipsis when cut."
+  (when (string-match "^## +\\(.+\\)$" text)
+    (truncate-string-to-width (string-trim (match-string 1 text)) 30 nil nil "…")))
+
 (defun agent-shell-review--start (main text &rest session)
   "Start a thread beside the shell MAIN and return its buffer once ready.
 It is named after TEXT's first heading.  SESSION is `:fork-session-id' or
@@ -143,7 +168,7 @@ It is named after TEXT's first heading.  SESSION is `:fork-session-id' or
                        :new-session t
                        :no-focus t
                        :buffer-name (concat "review: "
-                                            (or (claude-review--label text) "thread"))
+                                            (or (agent-shell-review--label text) "thread"))
                        :fixed-buffer-name t
                        session))
         (ready nil))
@@ -193,7 +218,11 @@ Return BUFFER."
         ;; It acts on the current shell, and submits at once when that is idle.
         (agent-shell-prompt-queue text)
       (let ((agent-shell-prefer-viewport-interaction nil))
-        (agent-shell-insert :text text :no-focus t :shell-buffer buffer))))
+        (agent-shell-insert :text text :no-focus t :shell-buffer buffer))
+      ;; So that the user can type on after TEXT.
+      (goto-char (point-max))
+      (dolist (window (get-buffer-window-list buffer nil t))
+        (set-window-point window (point-max)))))
   buffer)
 
 (defun agent-shell-review--deliver-thread (buffer text submit)
@@ -202,9 +231,38 @@ Show the thread, and select it unless SUBMIT.  Return its session id."
   (agent-shell-review--deliver buffer text submit)
   (let ((window (save-selected-window (agent-shell-review--show buffer))))
     (unless submit
-      (select-window window)
-      (goto-char (point-max))))
+      (select-window window)))
   (agent-shell-session-id :shell-buffer buffer))
+
+;;; The closing line of a threaded prompt
+
+(defun agent-shell-review--tracker-p ()
+  "Return non-nil when the current repository has a beads tracker.
+That is a .beads directory at the project's root, or in
+`default-directory' when that is in no project."
+  (file-directory-p
+   (expand-file-name ".beads"
+                     (if-let* ((project (project-current)))
+                         (project-root project)
+                       default-directory))))
+
+(defun agent-shell-review-thread-footer (key)
+  "Return the closing line of a prompt that goes to a thread about item KEY.
+KEY is the review item's key, as `magit-review-item-key' returns it.
+The line tells the thread that it is a side discussion and how to
+record what was agreed with the `set_review_outcome' tool.  It asks for
+a design note filed with bd only where the repository has a tracker.
+Meant for `magit-review-thread-footer-function'."
+  (concat
+   (format "This is a side discussion about review item `%s`. Do not edit files.\n" key)
+   "When we reach a conclusion, call set_review_outcome with that item and one\n"
+   "paragraph saying what we agreed."
+   (when (agent-shell-review--tracker-p)
+     (concat
+      " If the design needs more than a paragraph,\n"
+      "or I say it goes the spec route, first file it with\n"
+      "`bd create --type=task --title=… --design=…` and pass the id as design_note.\n"
+      "If filing fails, still call set_review_outcome and tell me the note is missing."))))
 
 (provide 'agent-shell-review)
 ;;; agent-shell-review.el ends here

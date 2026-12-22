@@ -35,8 +35,6 @@ runCommand "test-agent-shell-review"
     mkdir -p package
     cp ${../workstation/emacs/packages/agent-shell-review.el} package/agent-shell-review.el
     cp ${../workstation/emacs/packages/agent-shell-review-test.el} package/agent-shell-review-test.el
-    # For the label of a thread.
-    cp ${../workstation/emacs/packages/claude-review.el} package/claude-review.el
     cd package
 
     if ! emacs -batch -L . -l agent-shell-review-test.el -f ert-run-tests-batch-and-exit; then
