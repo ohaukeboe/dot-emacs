@@ -348,6 +348,9 @@ in
       ];
 
     programs.claude-code.enable = true;
+    # memory-cap.nix wraps this and sets programs.claude-code.package.
+    agents.memoryCap.package =
+      inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
     # The timer is a systemd user unit, so Linux only.
     agents.usage.enable = lib.mkDefault isLinux;
     # programs.claude-code.settings.remoteControlAtStartup = true;

@@ -188,6 +188,13 @@
       flake = false;
     };
 
+    # Claude Code CLI, updated upstream within hours of each release; nixpkgs
+    # lags. Set as agents.memoryCap.package in workstation/agents/default.nix.
+    claude-code-nix = {
+      url = "github:sadjow/claude-code-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Emacs packages previously installed via use-package :vc
     claude-code-ide-src = {
       url = "github:manzaltu/claude-code-ide.el";
