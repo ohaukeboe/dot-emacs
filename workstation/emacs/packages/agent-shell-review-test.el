@@ -239,35 +239,10 @@ Return them oldest first, each as (SESSION-ID . TEXT)."
           (should (eq (agent-shell-review-send "x" nil) shell)))))))
 
 (ert-deftest agent-shell-review-test-thread-footer ()
-  "The footer names the item and the tool that records the outcome.
-It tells the thread to file a design note only where there is a tracker."
-  (let* ((root (file-name-as-directory
-                (file-truename (make-temp-file "agent-shell-review-footer" t))))
-         (default-directory root)
-         (plain (concat
-                 "This is a side discussion about review item `comment:7`. Do not edit files.\n"
-                 "When we reach a conclusion, call set_review_outcome with that item and one\n"
-                 "paragraph saying what we agreed."))
-         (tracked (concat
-                   "This is a side discussion about review item `finding:a.json:s1-f2`. Do not edit files.\n"
-                   "When we reach a conclusion, call set_review_outcome with that item and one\n"
-                   "paragraph saying what we agreed. If the design needs more than a paragraph,\n"
-                   "or I say it goes the spec route, first file it with\n"
-                   "`bd create --type=task --title=… --design=…` and pass the id as design_note.\n"
-                   "If filing fails, still call set_review_outcome and tell me the note is missing.")))
-    (unwind-protect
-        (progn
-          (should (equal (agent-shell-review-thread-footer "comment:7") plain))
-          (make-directory (expand-file-name ".beads" root))
-          (should (equal (agent-shell-review-thread-footer "finding:a.json:s1-f2") tracked))
-          ;; From a directory inside the repository too.
-          (make-directory (expand-file-name ".git" root))
-          (make-directory (expand-file-name "sub/dir" root) t)
-          (let ((default-directory (file-name-as-directory
-                                    (expand-file-name "sub/dir" root))))
-            (should (equal (agent-shell-review-thread-footer "finding:a.json:s1-f2")
-                           tracked))))
-      (delete-directory root t))))
+  "The footer names the item and asks to record the outcome."
+  (should (equal (agent-shell-review-thread-footer "comment:7")
+                 (concat "Review item: `comment:7`. When we agree on a conclusion, "
+                         "record it with set_review_outcome."))))
 
 (provide 'agent-shell-review-test)
 ;;; agent-shell-review-test.el ends here

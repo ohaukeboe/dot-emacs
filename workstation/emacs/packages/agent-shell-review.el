@@ -24,7 +24,6 @@
 
 (require 'seq)
 (require 'map)
-(require 'project)
 (require 'subr-x)
 
 (declare-function agent-shell--start "agent-shell" (&rest args))
@@ -236,33 +235,12 @@ Show the thread, and select it unless SUBMIT.  Return its session id."
 
 ;;; The closing line of a threaded prompt
 
-(defun agent-shell-review--tracker-p ()
-  "Return non-nil when the current repository has a beads tracker.
-That is a .beads directory at the project's root, or in
-`default-directory' when that is in no project."
-  (file-directory-p
-   (expand-file-name ".beads"
-                     (if-let* ((project (project-current)))
-                         (project-root project)
-                       default-directory))))
-
 (defun agent-shell-review-thread-footer (key)
   "Return the closing line of a prompt that goes to a thread about item KEY.
 KEY is the review item's key, as `magit-review-item-key' returns it.
-The line tells the thread that it is a side discussion and how to
-record what was agreed with the `set_review_outcome' tool.  It asks for
-a design note filed with bd only where the repository has a tracker.
-Meant for `magit-review-thread-footer-function'."
-  (concat
-   (format "This is a side discussion about review item `%s`. Do not edit files.\n" key)
-   "When we reach a conclusion, call set_review_outcome with that item and one\n"
-   "paragraph saying what we agreed."
-   (when (agent-shell-review--tracker-p)
-     (concat
-      " If the design needs more than a paragraph,\n"
-      "or I say it goes the spec route, first file it with\n"
-      "`bd create --type=task --title=… --design=…` and pass the id as design_note.\n"
-      "If filing fails, still call set_review_outcome and tell me the note is missing."))))
+It asks the thread to record what is agreed with the `set_review_outcome'
+tool.  Meant for `magit-review-thread-footer-function'."
+  (format "Review item: `%s`. When we agree on a conclusion, record it with set_review_outcome." key))
 
 (provide 'agent-shell-review)
 ;;; agent-shell-review.el ends here

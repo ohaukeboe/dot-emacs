@@ -59,8 +59,8 @@
 ;; `magit-review-send-function' by its third argument.  The function
 ;; returns the thread's id, which is kept with the item, so the next direct
 ;; comment on the same thing goes back to the same thread.  The prompt
-;; then ends with what `magit-review-thread-footer-function' returns for
-;; the item's key.  The menu's option `-m' (d asks the main instance)
+;; then ends, when the comment was made in a walkthrough, with what
+;; `magit-review-thread-footer-function' returns for the item's key.  The menu's option `-m' (d asks the main instance)
 ;; sends direct comments to the main conversation instead.  It is read by
 ;; `magit-review-comment-send' only: a hand-off of the pending items always
 ;; goes to the main conversation.  It keeps its value for the rest of the
@@ -174,9 +174,10 @@ configured."
 (defcustom magit-review-thread-footer-function nil
   "Function that returns the closing line of a threaded direct comment.
 Called with the item's key (see `magit-review-item-key') when
-`magit-review-comment-send' sends a comment or a finding to a thread.
+`magit-review-comment-send' sends a comment or a finding to a thread
+from a walkthrough buffer.  Other Magit buffers get no such line.
 The string it returns is appended to the prompt after an empty line; it
-tells the thread what it is about and how to record what was agreed.
+names the item, so that the thread can record what was agreed about it.
 Nil, or a nil or empty result, adds nothing.  A direct comment that goes
 to the main conversation gets no such line."
   :type '(choice (const :tag "No closing line" nil) function))
@@ -547,11 +548,7 @@ about a finding does not accept it."
       (magit-review--send-finding no-submit)
     (let ((comment (magit-review--add text)))
       (magit-review--hand-off
-       (list comment)
-       (if (magit-review--step-comment-p comment)
-           "Here is a comment on a walkthrough step: a question or a request.  It names "
-         "Here is a review comment: a question or a request.  It names ")
-       no-submit
+       (list comment) "" no-submit
        ;; It goes to the thread of its target, unless the main instance
        ;; is asked.
        (and (magit-review--thread-mode)
@@ -574,9 +571,7 @@ paste the prompt and show the agent's buffer."
                                 (user-error "No finding %s in %s" id file)))
                            :reply message)))
       (magit-review--hand-off
-       (list item)
-       "Here is a review finding with my reply: a question or a request.  It names "
-       no-submit
+       (list item) "" no-submit
        ;; It goes to the finding's thread, unless the main instance is
        ;; asked.
        (and (magit-review--thread-mode)
@@ -769,26 +764,19 @@ outcome closes with
 it, quoted, and with the id of its design note
 \(`magit-review--outcome-block').  A comment on a walkthrough's step or
 passage is headed by the step, its files and the diff, and quotes the
-passage; the prompt then closes by saying how to treat such comments.
-INTRO that ends in a newline is the prompt's whole opening, such as the
-instructions of a hand-off buffer.  Any other INTRO starts the prompt's
-opening sentence, which goes on to say what each item names.  With KEYS
-non-nil, the line below each heading names the item's key (see
-`magit-review-item-key'), for an answer that must name the items."
+passage.
+INTRO, which ends in a newline, is the prompt's opening, such as the
+instructions of a hand-off buffer.  An empty INTRO gives no opening, and
+nil a short default sentence.  With KEYS non-nil, the line below each
+heading names the item's key (see `magit-review-item-key'), for an
+answer that must name the items."
   (concat
-   (if (and intro (string-suffix-p "\n" intro))
-       (concat intro "\n")
-     (concat
-      (or intro
+   (cond ((null intro)
           (if (seq-some #'magit-review--finding-p items)
-              "Please address my review comments and the review findings I accepted.  Each one names "
-            "Please address my review comments.  Each one names "))
-      "what it is on: a file with its new/old line range and the diff or commit it "
-      "refers to, one or more commits, "
-      (if (seq-some #'magit-review--step-comment-p items)
-          "a walkthrough step, "
-        "")
-      "or another item Magit shows.\n\n"))
+              "Please address my review comments and the review findings I accepted.\n\n"
+            "Please address my review comments.\n\n"))
+         ((string-empty-p intro) "")
+         (t (concat intro "\n")))
    (mapconcat
     (lambda (item)
       (let ((patch (plist-get item :patch)))
@@ -812,13 +800,7 @@ non-nil, the line below each heading names the item's key (see
                    (if (string-suffix-p "\n" patch) "" "\n")))
          (when-let* ((agreed (magit-review--outcome-block item)))
            (concat "\n" agreed)))))
-    items "\n")
-   (when (seq-some #'magit-review--step-comment-p items)
-     (concat "\nA comment on a walkthrough step quotes the passage of the"
-             " step's explanation it answers, or quotes nothing when it is"
-             " about the step as a whole.  Answer or act on these comments"
-             " here in the conversation; do not rewrite or re-issue the"
-             " walkthrough.\n"))))
+    items "\n")))
 
 (defun magit-review--commit-line (entry)
   "Describe commit ENTRY of a `commits' comment in one line."
@@ -888,7 +870,7 @@ numbered by its :step and :steps."
        (let* ((step (plist-get item :step))
               (files (plist-get step :files))
               (title (plist-get step :title)))
-         (format "%s (%s%s)"
+         (format "%s (walkthrough; %s%s)"
                  (pcase (magit-review--step-number step)
                    (`(,number . ,count)
                     (format "Step %d/%d: %s" number count title))
@@ -1048,8 +1030,10 @@ is the latest."
 
 (defun magit-review--thread-footer (item)
   "Return the closing line of a threaded direct comment about ITEM, or nil.
-It comes from `magit-review-thread-footer-function'."
-  (when-let* ((magit-review-thread-footer-function)
+It comes from `magit-review-thread-footer-function'.  Only a comment made
+in a walkthrough gets one: elsewhere no outcome is recorded."
+  (when-let* (((derived-mode-p 'walkthrough-mode))
+              (magit-review-thread-footer-function)
               (footer (funcall magit-review-thread-footer-function
                                (magit-review-item-key item))))
     (and (stringp footer) (not (string-blank-p footer)) footer)))

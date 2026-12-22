@@ -1276,9 +1276,10 @@ without marking it (below).  Claude can also re-read the review through
 the =magit_review_comments= MCP tool.
 
 =@ d= sends to a /thread/ by default: an agent-shell named =review: <label>=, forked from the project's main conversation, so it knows the context while the main conversation gets nothing (see [[*Review hand-off][Review hand-off]] below).  It is shown in the agent-shell window that is already open, in place of the main shell; =@ m=, or =C-c m= in the thread, brings the main shell back.
-The prompt is the same as for the main shell, plus a closing line that
-names the item by its key and tells the thread not to edit files and to
-record what was agreed with =set_review_outcome=.  The item is marked sent
+The prompt holds only what the comment is on and its text, without
+instructions.  In a thread started from a walkthrough, a closing line gives
+the item's key and asks Claude to record what was agreed with
+=set_review_outcome=; from any other Magit buffer there is none.  The item is marked sent
 only once the prompt has been delivered; if the fork fails, it stays pending
 and no thread is kept.  With =-m= (d asks the main instance) on in the =@=
 menu, =@ d= goes to the main conversation instead, without the closing line.
@@ -5832,7 +5833,7 @@ Keys in the sidebar, where =▸= marks the shells on screen:
 The =@= menu in Magit hands its prompts to agent-shell through =agent-shell-review-send=: review comments, accepted findings, and requests for a walkthrough, tour or audit. The beads menu (=#=, =i= and =e=) and the design documents use it too, always for the main shell. The package is =packages/agent-shell-review.el=; its suite is =nix build .#test-agent-shell-review -L=.
 
 - main shell :: The most recently used agent-shell of the project that is not a thread. With several, a prefix argument asks for one. Without one, nothing is sent.
-- thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked. A thread's prompt ends with the closing line of =agent-shell-review-thread-footer=: the item's key, "do not edit files", and how to record the conclusion with =set_review_outcome=.
+- thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked. A prompt sent from a walkthrough ends with the closing line of =agent-shell-review-thread-footer=, which gives the item's key and asks to record the conclusion with =set_review_outcome=. A prompt from another Magit buffer has no such line.
 
 Emacs waits until a new thread is ready, at most =agent-shell-review-timeout= seconds. The package uses =agent-shell--start= and other internals of agent-shell, so run the suite after an update of =emacs-overlay=.
 

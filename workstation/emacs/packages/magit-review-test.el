@@ -179,11 +179,6 @@ SECTION-TYPE is as for `magit-review-test--goto'."
   (magit-review-test--goto to section-type)
   (goto-char (line-end-position)))
 
-(defconst magit-review-test--opening-end
-  (concat "what it is on: a file with its new/old line range and the diff or commit it "
-          "refers to, one or more commits, or another item Magit shows.\n\n")
-  "How the opening sentence of every prompt ends.")
-
 (defun magit-review-test--prompt ()
   "Return the text of the latest hand-off; fail when there was none."
   (or (car (car magit-review-test--sent))
@@ -222,8 +217,7 @@ a thread, with three (see `magit-review-test--with-threads')."
       (magit-review-test--send))
     (should (equal magit-review-test--sent
                    `((,(concat
-                        "Please address my review comments.  Each one names "
-                        magit-review-test--opening-end
+                        "Please address my review comments.\n\n"
                         "## a.el new L7-13 old L7-13 (unstaged changes)\n"
                         "\n"
                         "Rename this\n"
@@ -253,8 +247,7 @@ The comments are handed off oldest first."
       (magit-review-test--send))
     (should (equal (magit-review-test--prompt)
                    (concat
-                    "Please address my review comments.  Each one names "
-                    magit-review-test--opening-end
+                    "Please address my review comments.\n\n"
                     "## a.el new L10-10 (unstaged changes)\n"
                     "\n"
                     "Added line\n"
@@ -310,8 +303,7 @@ The comments are handed off oldest first."
       (magit-review-test--send))
     (should (equal (magit-review-test--prompt)
                    (concat
-                    "Please address my review comments.  Each one names "
-                    magit-review-test--opening-end
+                    "Please address my review comments.\n\n"
                     "## a.el (unstaged changes)\n"
                     "\n"
                     "Whole file\n"
@@ -352,8 +344,6 @@ Sent items are left out unless INCLUDE-SENT; each sent one is marked
       (magit-review-test--with-main (magit-review-comment-send "Why staged?"))
       (should (equal magit-review-test--sent
                      `((,(concat
-                          "Here is a review comment: a question or a request.  "
-                          "It names " magit-review-test--opening-end
                           "## b.el new L1-2 old L1-2 (staged changes)\n"
                           "\n"
                           "Why staged?\n"
@@ -635,8 +625,7 @@ label is that range's."
                        `((,(concat one " feat/x one") . "\n    ▶ Split this"))))
         (magit-review-test--send))
       (should (equal (magit-review-test--prompt)
-                     (concat "Please address my review comments.  Each one names "
-                             magit-review-test--opening-end
+                     (concat "Please address my review comments.\n\n"
                              "## Commit " one " one\n"
                              "\n"
                              "Split this\n"))))))
@@ -681,8 +670,7 @@ lists them."
                           . "\n    ▶ Squash these\n    ▶ Or reorder them"))))
         (magit-review-test--send))
       (should (equal (magit-review-test--prompt)
-                     (concat "Please address my review comments.  Each one names "
-                             magit-review-test--opening-end
+                     (concat "Please address my review comments.\n\n"
                              "## Commits\n\n" both "\nSquash these\n"
                              "\n"
                              "## Commits\n\n" both "\nOr reorder them\n"))))))
@@ -767,8 +755,7 @@ mentions does not make the comment about that commit."
                                      "\n    ▶ Reword")))))
         (magit-review-test--send))
       (should (equal (magit-review-test--prompt)
-                     (concat "Please address my review comments.  Each one names "
-                             magit-review-test--opening-end
+                     (concat "Please address my review comments.\n\n"
                              one "On the headers\n\n"
                              one "On the author\n\n"
                              one "On the summary\n\n"
@@ -796,8 +783,7 @@ buffer, below its headers."
           (should (equal (cdr (car drawn)) "\n    ▶ Parent note"))))
       (magit-review-test--send)
       (should (equal (magit-review-test--prompt)
-                     (concat "Please address my review comments.  Each one names "
-                             magit-review-test--opening-end
+                     (concat "Please address my review comments.\n\n"
                              "## Commit " short-base " base\n\nParent note\n"))))))
 
 (ert-deftest magit-review-test-stash ()
@@ -825,8 +811,7 @@ the status, stash list and stash buffers."
                        '(("stash@{1} On feat/x: stashed b" . "\n    ▶ Still needed?"))))
         (magit-review-test--send)
         (should (equal (magit-review-test--prompt)
-                       (concat "Please address my review comments.  Each one names "
-                               magit-review-test--opening-end
+                       (concat "Please address my review comments.\n\n"
                                "## Stash " stash " (stash@{0}) On feat/x: stashed b\n"
                                "\n"
                                "Still needed?\n")))
@@ -837,8 +822,7 @@ the status, stash list and stash buffers."
                           . "\n    ▶ Still needed? (sent)\n    ▶ Drop both"))))
         (magit-review-test--send)
         (should (equal (magit-review-test--prompt)
-                       (concat "Please address my review comments.  Each one names "
-                               magit-review-test--opening-end
+                       (concat "Please address my review comments.\n\n"
                                "## Stashes\n"
                                "\n"
                                "- " (magit-review-test--short "stash@{0}")
@@ -876,8 +860,7 @@ A comment on any of them is a stash comment, drawn on the stash's row."
                        `(("stash@{0} On feat/x: everything" . ,drawn))))
         (magit-review-test--send))
       (should (equal (magit-review-test--prompt)
-                     (concat "Please address my review comments.  Each one names "
-                             magit-review-test--opening-end
+                     (concat "Please address my review comments.\n\n"
                              stash "Whole stash\n\n"
                              stash "Staged part\n\n"
                              stash "Untracked part\n\n"
@@ -901,8 +884,7 @@ A comment on any of them is a stash comment, drawn on the stash's row."
                        ("Staged changes (1)" . "\n    ▶ Write a commit message"))))
       (magit-review-test--send))
     (should (equal (magit-review-test--prompt)
-                   (concat "Please address my review comments.  Each one names "
-                           magit-review-test--opening-end
+                   (concat "Please address my review comments.\n\n"
                            "## All staged changes\n\nWrite a commit message\n\n"
                            "## All unstaged changes\n\nStage these?\n\n"
                            "## All untracked files\n\nIgnore these\n")))))
@@ -931,8 +913,7 @@ comment shows in the status and refs buffers alike."
         (should (equal (cdr (car drawn)) "\n    ▶ Rebase onto main")))
       (magit-review-test--send))
     (should (equal (magit-review-test--prompt)
-                   (concat "Please address my review comments.  Each one names "
-                           magit-review-test--opening-end
+                   (concat "Please address my review comments.\n\n"
                            "## branch feat/x, shown as \"Head: feat/x one\"\n"
                            "\n"
                            "Rebase onto main\n"
@@ -950,9 +931,7 @@ comment shows in the status and refs buffers alike."
       (magit-review-test--with-main
         (magit-review-comment-send "Is this released?")))
     (should (equal magit-review-test--sent
-                   `((,(concat "Here is a review comment: a question or a request.  "
-                               "It names " magit-review-test--opening-end
-                               "## tag v1, shown as \"v1 base\"\n"
+                   `((,(concat "## tag v1, shown as \"v1 base\"\n"
                                "\n"
                                "Is this released?\n")
                       t))))))
@@ -1027,8 +1006,7 @@ in a walkthrough of that one commit."
                          ("+fixture" . "\n    ▶ Root note"))))
         (magit-review-test--send))
       (should (equal (magit-review-test--prompt)
-                     (concat "Please address my review comments.  Each one names "
-                             magit-review-test--opening-end
+                     (concat "Please address my review comments.\n\n"
                              "## README new L1-1 (diff of " init ")\n"
                              "\n"
                              "Root note\n"
@@ -1096,8 +1074,7 @@ again goes out once more, as a follow-up."
       (should (equal (magit-review-test--prompt)
                      (concat
                       "Please address my review comments and the review "
-                      "findings I accepted.  Each one names "
-                      magit-review-test--opening-end
+                      "findings I accepted.\n\n"
                       "## a.el new L17-23 old L17-23 (" label ")\n"
                       "\n"
                       "Hunk note\n"
@@ -1126,8 +1103,7 @@ again goes out once more, as a follow-up."
       (should (equal (magit-review-test--prompt)
                      (concat
                       "Please address my review comments and the review "
-                      "findings I accepted.  Each one names "
-                      magit-review-test--opening-end
+                      "findings I accepted.\n\n"
                       "## Follow-up on finding [high] Line 20 is wrong: "
                       "a.el new L20-20 (" label ")\n"
                       "\n"
@@ -1177,8 +1153,6 @@ unmarked, an accepted, a dismissed and a sent finding stay what they
 were.  Other pending items stay queued."
   (magit-review-test--with-repo
     (let ((label (format "diff of %s..%s" base head))
-          (intro (concat "Here is a review finding with my reply: a question or "
-                         "a request.  It names " magit-review-test--opening-end))
           (excerpt (concat "```diff\n"
                            "@@ -18,6 +18,6 @@ line 16\n"
                            " line 18\n line 19\n"
@@ -1210,8 +1184,7 @@ were.  Other pending items stay queued."
               (call-interactively #'magit-review-comment-send)))
           (should (member initial '(nil "")))))
       (should (equal magit-review-test--sent
-                     `((,(concat intro
-                                 "## Finding [low] General remark: no file (" label ")\n"
+                     `((,(concat "## Finding [low] General remark: no file (" label ")\n"
                                  "\n"
                                  "Not tied to a line.\n"
                                  "\n"
@@ -1230,8 +1203,7 @@ were.  Other pending items stay queued."
         (magit-review-test--goto-finding "Line 20 is wrong")
         (magit-review-test--ask-main "Paste only" t))
       (should (equal (car magit-review-test--sent)
-                     (list (concat intro
-                                   "## Finding [high] Line 20 is wrong: a.el new L20-20 ("
+                     (list (concat "## Finding [high] Line 20 is wrong: a.el new L20-20 ("
                                    label ")\n"
                                    "\n"
                                    "The changed line breaks the count.\n"
@@ -1428,8 +1400,8 @@ and no thread id is stored, though the target has a thread."
   (magit-review-test--with-repo
     (magit-review-test--with-threads
       (let ((magit-review-thread-footer-function (lambda (key) (concat "Footer " key))))
-        (with-current-buffer (magit-review-test--status)
-          (magit-review-test--goto "^@@ -7,7 \\+7,7 @@")
+        (with-current-buffer (magit-review-test--walkthrough base head)
+          (magit-review-test--goto "^@@ -17,7 \\+17,7 @@")
           (magit-review-comment-send "First")
           (magit-review-test--with-main
             (magit-review-comment-send "Main"))
@@ -1444,8 +1416,8 @@ and no thread id is stored, though the target has a thread."
 Without a footer function the prompt has no extra line."
   (magit-review-test--with-repo
     (magit-review-test--with-threads
-      (with-current-buffer (magit-review-test--status)
-        (magit-review-test--goto "^@@ -7,7 \\+7,7 @@")
+      (with-current-buffer (magit-review-test--walkthrough base head)
+        (magit-review-test--goto "^@@ -17,7 \\+17,7 @@")
         (let ((magit-review-thread-footer-function nil))
           (magit-review-comment-send "Same"))
         (let* ((plain (magit-review-test--prompt))
@@ -1466,6 +1438,17 @@ Without a footer function the prompt has no extra line."
           (let ((magit-review-thread-footer-function #'ignore))
             (magit-review-comment-send "Same"))
           (should (equal (magit-review-test--prompt) plain)))))))
+
+(ert-deftest magit-review-test-thread-footer-walkthrough-only ()
+  "A direct comment made outside a walkthrough gets no footer."
+  (magit-review-test--with-repo
+    (magit-review-test--with-threads
+      (let ((magit-review-thread-footer-function (lambda (key) (concat "Footer " key))))
+        (with-current-buffer (magit-review-test--status)
+          (magit-review-test--goto "^@@ -7,7 \\+7,7 @@")
+          (magit-review-comment-send "Plain"))
+        (should (equal (cdar magit-review-test--sent) '(t new)))
+        (should-not (string-search "Footer" (magit-review-test--prompt)))))))
 
 (ert-deftest magit-review-test-thread-finding ()
   "`@ d' on a finding goes to the finding's thread, or starts one.
@@ -2200,8 +2183,7 @@ shadowed by the buffer's keys."
         (should (eq (key-binding "m") #'self-insert-command))
         (magit-review-test--key "C-c C-c"))
       (should (string-prefix-p
-               (concat "Please address my review comments.  Each one names "
-                       magit-review-test--opening-end
+               (concat "Please address my review comments.\n\n"
                        "## a.el new L7-13 old L7-13 (unstaged changes)\n")
                (magit-review-test--prompt))))))
 
@@ -2697,7 +2679,7 @@ sent are collected in `magit-review-test--marked'."
         (should (string-search
                  "## Plan step: Weak table\n\nItems: comment:1\nTouches: a.el\n\nKeeps threads in a weak table.\n"
                  prompt))
-        (should (string-search (format "## Step 1/2: Weak table (%s)\n\nUse a hash table.\n"
+        (should (string-search (format "## Step 1/2: Weak table (walkthrough; %s)\n\nUse a hash table.\n"
                                        (magit-review-test--plan-label))
                                prompt)))
       (should (equal (alist-get 'state (walkthrough--read file)) "sent"))
@@ -2791,12 +2773,12 @@ the steps.  A comment on the design step itself is headed \"Design\"."
           ;; A comment made before targets carried the shown number.
           (old (comment '(:step 2 :steps 2 :title "Cleanup" :files nil :quote nil))))
       (should (equal (magit-review--heading second)
-                     "Step 1/2: Core (files a.el; diff of a..b)"))
-      (should (equal (magit-review--heading design) "Design (diff of a..b)"))
+                     "Step 1/2: Core (walkthrough; files a.el; diff of a..b)"))
+      (should (equal (magit-review--heading design) "Design (walkthrough; diff of a..b)"))
       (should (equal (magit-review--heading titled)
-                     "Design: How it fits (diff of a..b)"))
-      (should (equal (magit-review--heading old) "Step 2/2: Cleanup (diff of a..b)"))
-      (should (string-search "\n## Step 1/2: Core (files a.el; diff of a..b)\n\nWhy?\n"
+                     "Design: How it fits (walkthrough; diff of a..b)"))
+      (should (equal (magit-review--heading old) "Step 2/2: Cleanup (walkthrough; diff of a..b)"))
+      (should (string-search "\n## Step 1/2: Core (walkthrough; files a.el; diff of a..b)\n\nWhy?\n"
                              (magit-review-format (list second))))
       (should (equal (magit-review--entry-title second) "Step 1 · Why?"))
       (should (equal (magit-review--entry-title design) "Design · Why?"))
