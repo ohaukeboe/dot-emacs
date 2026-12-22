@@ -25,7 +25,12 @@
 ;; `agent-shell-workspace-toggle' goes to a tab named "Agents", or back.
 ;; The tab has a sidebar with every agent shell and its status, and a main
 ;; area that shows one shell or several as tiles.  Other buffers opened in
-;; the tab go to the tab you came from.  The tab is always the first one.
+;; the tab go to the tab of the shell's project.  The Agents tab is always
+;; the first one.
+;;
+;; Each project has one tab, which its worktrees share.  The project is stored
+;; on the tab the first time a shell needs it: on the tab whose current buffer
+;; is in the project, or else on a new tab.
 ;;
 ;; This is a modified copy (December 2026) of
 ;; https://github.com/gveres/agent-shell-workspace at commit b72ccdb.
@@ -42,6 +47,7 @@
 (require 'agent-shell)
 (require 'hl-line)
 (require 'map)
+(require 'project)
 (require 'seq)
 (require 'tab-bar)
 
@@ -300,7 +306,8 @@ Keep point on the same shell in the buffer and in each of its windows."
   "a" #'agent-shell-workspace-tile-add
   "x" #'agent-shell-workspace-tile-remove
   "R" #'agent-shell-workspace-sidebar-rename
-  "s" #'agent-shell-workspace-quick-switch-mode)
+  "s" #'agent-shell-workspace-quick-switch-mode
+  "o" #'agent-shell-workspace-open-project)
 
 (defvar agent-shell-workspace--timer nil
   "Timer that refreshes the sidebar.")
@@ -507,6 +514,102 @@ The main area shows another shell when none of its shells is left."
     (agent-shell-workspace--tile (remq buffer shown))
     (agent-shell-workspace-sidebar-refresh)))
 
+;;; Project tabs
+
+(defun agent-shell-workspace--root (directory)
+  "Return the root of the project of DIRECTORY, or DIRECTORY without one.
+A worktree has its own root."
+  (let ((project (project-current nil directory)))
+    (file-name-as-directory
+     (file-truename (if project (project-root project) directory)))))
+
+(defun agent-shell-workspace--main-root (directory)
+  "Return the root for DIRECTORY that all worktrees of its project share."
+  (let* ((root (agent-shell-workspace--root directory))
+         (top (locate-dominating-file root ".git"))
+         (git (and top (expand-file-name ".git" top))))
+    (or (when (and git (file-regular-p git))
+          (with-temp-buffer
+            (insert-file-contents git)
+            ;; The .git file of a submodule does not match.
+            (when (looking-at "gitdir: \\(.*?\\)\\(?:/\\.git\\)?/worktrees/[^/\n]+/?$")
+              (let ((main (match-string 1)))
+                (file-name-as-directory
+                 (file-truename
+                  (expand-file-name
+                   (file-relative-name root top)
+                   (if (file-name-absolute-p main)
+                       (concat (file-remote-p root) main)
+                     (expand-file-name main top)))))))))
+        root)))
+
+(defun agent-shell-workspace--directory ()
+  "Return the directory of the shell at point or in the selected window.
+Return nil on a line of the sidebar without a shell."
+  (with-current-buffer (window-buffer)
+    (if (derived-mode-p 'agent-shell-workspace-sidebar-mode)
+        (when-let* ((buffer (agent-shell-workspace--buffer-at (point)))
+                    ((buffer-live-p buffer)))
+          (buffer-local-value 'default-directory buffer))
+      default-directory)))
+
+(defun agent-shell-workspace--shows-project-p (tab project)
+  "Return non-nil if the current buffer of TAB is in PROJECT.
+TAB must have no project of its own, and must not be the Agents tab."
+  (when-let* (((not (alist-get 'agent-shell-workspace-project tab)))
+              ((not (equal (alist-get 'name tab)
+                           agent-shell-workspace--tab-name)))
+              (buffer (if (eq (car tab) 'current-tab)
+                          (window-buffer)
+                        (seq-find (lambda (buffer)
+                                    (and (buffer-live-p buffer)
+                                         (not (string-prefix-p
+                                               " " (buffer-name buffer)))))
+                                  (alist-get 'wc-bl tab))))
+              (directory (buffer-local-value 'default-directory buffer))
+              ;; Do not connect to the hosts of other tabs.
+              ((equal (file-remote-p directory) (file-remote-p project))))
+    (equal (agent-shell-workspace--main-root directory) project)))
+
+(defun agent-shell-workspace--select-project-tab (directory)
+  "Go to the tab of the project of DIRECTORY, or make one."
+  (let* ((project (agent-shell-workspace--main-root directory))
+         (tabs (tab-bar-tabs))
+         (tab (or (seq-find (lambda (tab)
+                              (equal (alist-get 'agent-shell-workspace-project
+                                                tab)
+                                     project))
+                            tabs)
+                  (seq-find (lambda (tab)
+                              (agent-shell-workspace--shows-project-p
+                               tab project))
+                            tabs))))
+    (if tab
+        (tab-bar-select-tab (1+ (seq-position tabs tab #'eq)))
+      (tab-bar-new-tab)
+      (dired project))
+    (setf (alist-get 'agent-shell-workspace-project
+                     (cdr (tab-bar--current-tab-find)))
+          project)))
+
+;;;###autoload
+(defun agent-shell-workspace-open-project ()
+  "Go to the project tab of the shell at point or in the selected window.
+If no window there shows a buffer from the checkout of the shell, which
+can be a worktree, open the directory of that checkout."
+  (interactive)
+  (let* ((directory (or (agent-shell-workspace--directory)
+                        (user-error "No agent shell on this line")))
+         (root (agent-shell-workspace--root directory)))
+    (agent-shell-workspace--select-project-tab directory)
+    (unless (seq-some (lambda (window)
+                        (equal (agent-shell-workspace--root
+                                (buffer-local-value 'default-directory
+                                                    (window-buffer window)))
+                               root))
+                      (window-list))
+      (dired root))))
+
 ;;; Isolation: other buffers do not open in the Agents tab
 
 (defun agent-shell-workspace--in-tab-p ()
@@ -535,23 +638,30 @@ with a space, or a minibuffer is active."
                              (string-match-p "\\*agent-shell.*\\(traffic\\|log\\)"
                                              (buffer-name))))))))))
 
-(defun agent-shell-workspace--leave (&rest _)
-  "Go to the tab used before the Agents tab.
+(defun agent-shell-workspace--leave ()
+  "Go to the tab used before the Agents tab."
+  (tab-bar-switch-to-recent-tab))
+
+(defun agent-shell-workspace--leave-to-project (&rest _)
+  "Go to the project tab of the shell at point or in the selected window.
+Without a shell, go to the tab used before the Agents tab.
 Return nil, so that as a display action it lets the next one run."
-  (tab-bar-switch-to-recent-tab)
+  (if-let* ((directory (agent-shell-workspace--directory)))
+      (agent-shell-workspace--select-project-tab directory)
+    (agent-shell-workspace--leave))
   nil)
 
 (defun agent-shell-workspace--before-switch-to-buffer (buffer-or-name &rest _)
   "Leave the Agents tab if BUFFER-OR-NAME must not open in it."
   (when (and buffer-or-name
              (agent-shell-workspace--foreign-p buffer-or-name))
-    (agent-shell-workspace--leave)))
+    (agent-shell-workspace--leave-to-project)))
 
 (defun agent-shell-workspace--isolate ()
   "Keep other buffers out of the Agents tab."
   (add-to-list 'display-buffer-alist
                '(agent-shell-workspace--foreign-p
-                 (agent-shell-workspace--leave)))
+                 (agent-shell-workspace--leave-to-project)))
   (advice-add 'switch-to-buffer :before
               #'agent-shell-workspace--before-switch-to-buffer))
 

@@ -5807,13 +5807,17 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
 
 *** agent-shell-workspace
 
-A tab named "Agents", always the first tab, with a sidebar that lists every agent-shell buffer and its status. Other buffers that you open there go to the previous tab. The package is =packages/agent-shell-workspace.el=, a modified copy of [[https://github.com/gveres/agent-shell-workspace][gveres/agent-shell-workspace]]; its suite is =nix build .#test-agent-shell-workspace -L=.
+A tab named "Agents", always the first tab, with a sidebar that lists every agent-shell buffer and its status. Other buffers that you open there go to the tab of the project of the shell at point, or of the shell you are in. The package is =packages/agent-shell-workspace.el=, a modified copy of [[https://github.com/gveres/agent-shell-workspace][gveres/agent-shell-workspace]]; its suite is =nix build .#test-agent-shell-workspace -L=.
+
+Each repository has one project tab, which its worktrees share. The first time a shell needs it, this is the tab whose current buffer is in the repository, or else a new tab. After that the tab keeps its project until you close it.
 
 - =C-c l w= :: Go to the sidebar in the Agents tab, or back to the previous tab.
+- =C-c l o= :: Go to the project tab of the shell at point, or of the shell you are in. If the tab shows nothing from the checkout of the shell, for example a worktree, its directory opens.
 
 Keys in the sidebar, where =▸= marks the shells on screen:
 
 - =n=, =p=, =RET= :: Move between the shells, and go to the shell at point.
+- =o= :: Go to the project tab of the shell at point, like =C-c l o=.
 - =s= :: Turn quick switch on or off: the shell at point shows while you move.
 - =t= :: Tile all shells, or go back to only the shell at point.
 - =a=, =x= :: Add the shell at point to the tiles, or remove it.
@@ -5825,7 +5829,8 @@ Keys in the sidebar, where =▸= marks the shells on screen:
 #+begin_src elisp
   (use-package agent-shell-workspace
     :bind
-    ("C-c l w" . agent-shell-workspace-toggle))
+    ("C-c l w" . agent-shell-workspace-toggle)
+    ("C-c l o" . agent-shell-workspace-open-project))
 #+end_src
 
 *** Review hand-off

@@ -37,7 +37,8 @@
 (defun agent-shell-workspace-test--reset ()
   "Remove the tabs, the shells and the sidebar."
   (tab-bar-close-other-tabs)
-  (tab-bar-rename-tab "")
+  ;; Forget the name and the project of the tab that is left.
+  (set-frame-parameter nil 'tabs nil)
   (let ((ignore-window-parameters t))
     (delete-other-windows))
   (set-window-dedicated-p nil nil)
@@ -470,7 +471,7 @@
 ;;;; Isolation
 
 (ert-deftest agent-shell-workspace-test-other-buffers-leave-the-tab ()
-  "A buffer that is not a shell opens in the previous tab."
+  "A buffer that is not a shell opens in another tab."
   (dolist (open (list #'switch-to-buffer #'pop-to-buffer #'display-buffer))
     (agent-shell-workspace-test--with (one)
       (funcall open (get-buffer-create "notes"))
@@ -507,6 +508,119 @@
     (switch-to-buffer "notes")
     (should (equal (buffer-name (window-buffer)) "notes"))
     (should (length= (tab-bar-tabs) 2))))
+
+;;;; Project tabs
+
+(defmacro agent-shell-workspace-test--with-repos (&rest body)
+  "Run BODY with repositories `a' and `b', and worktrees of `a'.
+Bind them to A and B, and the worktrees to WT and RELATIVE.  The .git file
+of RELATIVE has a relative path."
+  (declare (indent 0))
+  `(let* ((base (file-name-as-directory
+                 (file-truename (make-temp-file "repos" t))))
+          (a (concat base "a/"))
+          (b (concat base "b/"))
+          (wt (concat a ".claude/worktrees/wt/"))
+          (relative (concat base "relative/")))
+     (ignore b wt relative)
+     (dolist (directory (list (concat a ".git/") (concat b ".git/")
+                              wt relative))
+       (make-directory directory t))
+     (write-region (format "gitdir: %s.git/worktrees/wt\n" a) nil
+                   (concat wt ".git"))
+     (write-region "gitdir: ../a/.git/worktrees/relative\n" nil
+                   (concat relative ".git"))
+     (unwind-protect
+         (progn ,@body)
+       (dolist (buffer (buffer-list))
+         (when (string-prefix-p
+                base (or (buffer-local-value 'default-directory buffer) ""))
+           (kill-buffer buffer)))
+       (delete-directory base t))))
+
+(defun agent-shell-workspace-test--shell-in (directory)
+  "Show a new shell in DIRECTORY in the sidebar and move to it."
+  (let ((shell (agent-shell-workspace-test--shell
+                (file-name-nondirectory (directory-file-name directory))
+                directory)))
+    (unless (agent-shell-workspace--in-tab-p)
+      (agent-shell-workspace-toggle))
+    (agent-shell-workspace-sidebar-refresh)
+    (agent-shell-workspace-test--to shell)
+    shell))
+
+(ert-deftest agent-shell-workspace-test-main-root ()
+  "Worktrees have the root of their main checkout, also after removal."
+  (agent-shell-workspace-test--with-repos
+    (dolist (directory (list a wt relative (concat a "gone/")
+                             (concat a ".claude/worktrees/gone/")))
+      (should (equal (agent-shell-workspace--main-root directory) a)))
+    (should (equal (agent-shell-workspace--main-root b) b))
+    (write-region "gitdir: ../a/.git/modules/b\n" nil (concat relative ".git"))
+    (should (equal (agent-shell-workspace--main-root relative) relative))))
+
+(ert-deftest agent-shell-workspace-test-open-project ()
+  "`o' makes one tab for each repository and finds it again."
+  (agent-shell-workspace-test--with-repos
+    (agent-shell-workspace-test--with (spare)
+      (cl-flet ((open-in (directory)
+                  (agent-shell-workspace-test--shell-in directory)
+                  (agent-shell-workspace-test--keys "o")
+                  (should-not (agent-shell-workspace--in-tab-p))
+                  (list (length (tab-bar-tabs)) default-directory)))
+        ;; The first tab, the Agents tab and the tab of `a'.
+        (should (equal (open-in a) (list 3 a)))
+        (should (length= (window-list) 1))
+        (should (equal (open-in b) (list 4 b)))
+        ;; The worktree opens in the tab of its repository.
+        (should (equal (open-in wt) (list 4 wt)))
+        (should (equal (open-in a) (list 4 a)))
+        ;; The tab keeps its project when it shows something else.
+        (switch-to-buffer "*scratch*")
+        (should (equal (open-in a) (list 4 a)))
+        ;; A tab that shows the checkout keeps its buffer.
+        (find-file (concat a "file"))
+        (open-in a)
+        (should (equal (buffer-name) "file"))))))
+
+(ert-deftest agent-shell-workspace-test-open-project-uses-your-tab ()
+  "A tab that you made for the project is used."
+  (agent-shell-workspace-test--with-repos
+    (agent-shell-workspace-test--with (spare)
+      (agent-shell-workspace-toggle)
+      (find-file (concat a "file"))
+      (tab-bar-new-tab)
+      (switch-to-buffer "*scratch*")
+      (agent-shell-workspace-test--shell-in a)
+      (agent-shell-workspace-test--keys "o")
+      (should (length= (tab-bar-tabs) 3))
+      (should (equal (buffer-name) "file")))))
+
+(ert-deftest agent-shell-workspace-test-other-buffers-go-to-the-project ()
+  "Other buffers open in the project tab, not in the most recent tab."
+  (dolist (open (list #'switch-to-buffer #'pop-to-buffer #'display-buffer))
+    (agent-shell-workspace-test--with-repos
+      (agent-shell-workspace-test--with (spare)
+        (cl-flet ((project ()
+                    (alist-get 'agent-shell-workspace-project
+                               (tab-bar--current-tab-find))))
+          (let ((shell (agent-shell-workspace-test--shell-in a)))
+            (agent-shell-workspace-test--keys "o")
+            (agent-shell-workspace-test--shell-in b)
+            (agent-shell-workspace-test--keys "o")
+            ;; From the sidebar.
+            (agent-shell-workspace-toggle)
+            (agent-shell-workspace-test--to shell)
+            (funcall open (get-buffer-create "notes"))
+            (should (equal (project) a))
+            (should (get-buffer-window "notes"))
+            ;; From the shell itself.
+            (agent-shell-workspace-test--shell-in b)
+            (agent-shell-workspace-test--to shell)
+            (agent-shell-workspace-test--keys "RET")
+            (funcall open (get-buffer-create "more"))
+            (should (equal (project) a))
+            (should (get-buffer-window "more"))))))))
 
 ;;;; Timer
 
