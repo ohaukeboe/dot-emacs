@@ -5702,7 +5702,25 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
 - =C-c l u= :: Resume: pick an earlier session of the project and open it in a new shell.
 - =C-c l b= :: Switch to another agent-shell buffer, with a preview of the current candidate.
 
+Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-shell-and-others][Claude Pointer]] in Zen start a turn in the shell that they are sent to. If the prompt holds a draft, the comment waits and Emacs shows a message; ask the agent to "pick up comments" to read it.
+
 #+begin_src elisp
+  (defvar-local my/claude-pointer-id nil
+    "Identifies this shell to `my/claude-pointer-arrived'.")
+
+  (defun my/claude-pointer-arrived (id)
+    "Ask the agent in the shell with ID to read its browser comments."
+    (when-let* ((buffer (seq-find (lambda (b)
+                                    (equal id (buffer-local-value 'my/claude-pointer-id b)))
+                                  (buffer-list))))
+      (with-current-buffer buffer
+        (if (and (not (shell-maker-busy)) (agent-shell--input))
+            ;; Submitting now would also send the draft in the prompt.
+            (message "Browser comments wait for %s" (buffer-name))
+          (agent-shell-prompt-queue
+           "Call the claude-pointer tool `pick_up_comments` and act on the comments.")))
+      nil))
+
   (use-package agent-shell
     :ensure t
     :bind
@@ -5741,7 +5759,17 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
                         (port (claude-code-ide-mcp-server-ensure-server)))
                     (claude-code-ide-mcp-server-register-session
                      id (agent-shell-cwd) nil)
-                    (format "http://localhost:%d/mcp/%s" port id)))))))
+                    (format "http://localhost:%d/mcp/%s" port id)))))
+       ;; Installed by workstation/agents/claude-pointer.nix (Linux only).
+       ,@(when (executable-find "claude-pointer")
+           `(((name . "claude-pointer")
+              (command . "claude-pointer")
+              (args . ("channel" "--no-push" "--on-comment" "emacsclient" "--eval"
+                       ,(lambda ()
+                          (setq my/claude-pointer-id (format-time-string "%s%N"))
+                          (format "(my/claude-pointer-arrived %S)"
+                                  my/claude-pointer-id))))
+              (env . ()))))))
     :init
     (defun my/agent-shell-resume ()
       "Pick an earlier session of this project and resume it in a new shell."

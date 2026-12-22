@@ -14,7 +14,7 @@ buildNpmPackage (finalAttrs: {
   pname = "claude-pointer";
   inherit version src;
   nodejs = nodejs_24;
-  npmDepsHash = "sha256-K6h1qWKc9/CQHnTlEuoEivKsr57JQ8eQtyIS/WZRZ08=";
+  npmDepsHash = "sha256-L2tDYkg06CY1AaeaIruqs4EUOQ4Pn/tDTtYa+Ay8kQA=";
 
   nativeBuildInputs = [
     makeWrapper

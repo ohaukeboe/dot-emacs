@@ -109,11 +109,11 @@
     "claude-pointer": {
       "flake": false,
       "locked": {
-        "lastModified": 1793814832,
-        "narHash": "sha256-fnjr8SEo0MwriIUVzl5bXAtIwYIHCBgWpLQpPDKXC5s=",
+        "lastModified": 1797966510,
+        "narHash": "sha256-1t5j6R3eejb0urS5H4SUAX6BFyskGqEBcWewkPcE2Uo=",
         "owner": "ohaukeboe",
         "repo": "claude-pointer",
-        "rev": "737b7b4ea2a081cbdaebe817c0fba54edcf1c9ac",
+        "rev": "eff5456e05da6d48043df1bca1aa216283cb2036",
         "type": "github"
       },
       "original": {
