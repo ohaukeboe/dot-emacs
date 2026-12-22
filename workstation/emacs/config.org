@@ -5704,6 +5704,10 @@ MCP support is also nice :)
 
 Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client Protocol]].
 
+- =C-c l c= :: Clear: restart the current shell with a new session, in the same window.
+- =C-c l u= :: Resume: pick an earlier session of the project and open it in a new shell.
+- =C-c l b= :: Switch to another agent-shell buffer, with a preview of the current candidate.
+
 #+begin_src elisp
   (use-package agent-shell
     :ensure t
@@ -5712,6 +5716,9 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
     ("C-c l l" . agent-shell)
     ("C-c l f" . agent-shell-send-current-file)
     ("C-c l r" . agent-shell-send-dwim)
+    ("C-c l c" . agent-shell-restart)
+    ("C-c l u" . my/agent-shell-resume)
+    ("C-c l b" . agent-shell-switch-buffer)
     :custom
     (agent-shell-preferred-agent-config 'claude-code)
     (agent-shell-display-action '(display-buffer-pop-up-window))
@@ -5739,7 +5746,43 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
                     (claude-code-ide-mcp-server-register-session
                      id (agent-shell-cwd) nil)
                     (format "http://localhost:%d/mcp/%s" port id)))))))
+    :init
+    (defun my/agent-shell-resume ()
+      "Pick an earlier session of this project and resume it in a new shell."
+      (interactive)
+      (require 'agent-shell)
+      ;; Shell buffers have a local value, so a plain `let' there would not
+      ;; reach the new buffer.
+      (cl-letf (((default-value 'agent-shell-session-strategy) 'prompt))
+        (agent-shell-new-shell)))
     :config
+    ;; Preview the shell of the current candidate.  The candidates are in the
+    ;; order of `agent-shell-buffers', but do not carry their buffer.
+    (advice-add 'agent-shell-switch-buffer :around
+                (lambda (orig-fn &rest args)
+                  (require 'consult)
+                  (let* ((buffers (agent-shell-buffers))
+                         (read-fn completing-read-function)
+                         (completing-read-function
+                          (lambda (prompt table &rest read-args)
+                            (let ((completing-read-function read-fn)
+                                  (cands (all-completions "" table))
+                                  selection)
+                              (consult--with-preview-f
+                               consult-preview-key
+                               (consult--buffer-preview)
+                               (lambda (_narrow _input cand)
+                                 (when-let* ((i (seq-position cands cand)))
+                                   (nth i buffers)))
+                               (apply-partially
+                                #'run-hook-with-args-until-success
+                                'consult--completion-candidate-hook)
+                               nil
+                               (lambda ()
+                                 (setq selection
+                                       (apply read-fn prompt table read-args))))
+                              selection))))
+                    (apply orig-fn args))))
     (advice-add 'agent-shell-other-buffer :around
                 (lambda (orig-fn &rest args)
                   (let (new-win)
