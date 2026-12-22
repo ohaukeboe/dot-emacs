@@ -5751,6 +5751,21 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
       (cl-letf (((default-value 'agent-shell-session-strategy) 'prompt))
         (agent-shell-new-shell)))
     :config
+    ;; Scrolling up takes point out of the input field, and agent-shell only
+    ;; follows its output while point is at the end.  Put point back once the
+    ;; end is in view again.
+    (define-advice ultra-scroll (:after (event &rest _) my/agent-shell-follow)
+      (when (< (or (cdr (nth 4 event)) 0) 0) ; scrolling down
+        (with-selected-window (mwheel-event-window event)
+          (when (and (derived-mode-p 'agent-shell-mode)
+                     comint-last-prompt
+                     ;; Leave point alone inside a draft.
+                     (< (point) (cdr comint-last-prompt))
+                     (pos-visible-in-window-p (point-max)))
+            (goto-char (point-max))
+            ;; Or ultra-scroll's timer moves point to its old column.
+            (set-window-parameter nil 'ultra-scroll--start-col nil)))))
+
     ;; Preview the shell of the current candidate.  The candidates are in the
     ;; order of `agent-shell-buffers', but do not carry their buffer.
     (advice-add 'agent-shell-switch-buffer :around
