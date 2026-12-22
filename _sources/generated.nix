@@ -8,13 +8,13 @@
 {
   beads = {
     pname = "beads";
-    version = "v1.4.0";
+    version = "v1.4.2";
     src = fetchFromGitHub {
       owner = "gastownhall";
       repo = "beads";
-      rev = "v1.4.0";
+      rev = "v1.4.2";
       fetchSubmodules = false;
-      sha256 = "sha256-dKmS7r0yerq1fa6VSurdg9tTj+e+GkpM4kUP9UY0NY8=";
+      sha256 = "sha256-fWNbwm9yVvrroCy4KrhOcdc2YLdLiAzqFkrvkNhpSI4=";
     };
   };
   boilerplate = {
@@ -38,21 +38,21 @@
   };
   chrome-devtools-mcp = {
     pname = "chrome-devtools-mcp";
-    version = "1.16.0";
+    version = "1.17.0";
     src = fetchurl {
-      url = "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.16.0.tgz";
-      sha256 = "sha256-uDgx43xQTAGx1kygMPBdaihY9vhRiAehNPAXTueRqsU=";
+      url = "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.17.0.tgz";
+      sha256 = "sha256-wdc528GzNFveQIXM5tke1N5Md8wIDQIBln7tlBvZoAM=";
     };
   };
   code-review-graph = {
     pname = "code-review-graph";
-    version = "v2.4.0";
+    version = "v2.4.0.1";
     src = fetchFromGitHub {
       owner = "tirth8205";
       repo = "code-review-graph";
-      rev = "v2.4.0";
+      rev = "v2.4.0.1";
       fetchSubmodules = false;
-      sha256 = "sha256-prDngvKn/a4V6iegxqiZMrC+OmO+ywM9yNE/mf8BKN4=";
+      sha256 = "sha256-j4ZEQyydtcT9XTA1xvim3yT/2hXTcL5HQBoRCmh9tUM=";
     };
   };
   embr = {
@@ -79,10 +79,10 @@
   };
   mobile-mcp = {
     pname = "mobile-mcp";
-    version = "1.0.21";
+    version = "1.0.23";
     src = fetchurl {
-      url = "https://registry.npmjs.org/@mobilenext/mobile-mcp/-/mobile-mcp-1.0.21.tgz";
-      sha256 = "sha256-ZOT4TRvn0NhQkV4lWXU+AGDSCy5ZFkWZp9FgiJRgPHE=";
+      url = "https://registry.npmjs.org/@mobilenext/mobile-mcp/-/mobile-mcp-1.0.23.tgz";
+      sha256 = "sha256-K0wuSsV+KnaUbPdwD3ev9kW8cVmxJY2mZPj0JVO0saA=";
     };
   };
   ok = {
@@ -109,13 +109,13 @@
   };
   rexel = {
     pname = "rexel";
-    version = "v0.7.0";
+    version = "v0.8.0";
     src = fetchFromGitHub {
       owner = "dakra";
       repo = "rexel";
-      rev = "v0.7.0";
+      rev = "v0.8.0";
       fetchSubmodules = false;
-      sha256 = "sha256-U1D4BI4YwpwpcyER8AgIQdRsbjZcJyXRaVGkeCmuLXg=";
+      sha256 = "sha256-S2clu9c15kH2oF13mmHSOHtEaCT+xqAReA1y1bj4hCs=";
     };
   };
 }

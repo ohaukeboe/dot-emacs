@@ -13,12 +13,12 @@
             "name": null,
             "owner": "gastownhall",
             "repo": "beads",
-            "rev": "v1.4.0",
-            "sha256": "sha256-dKmS7r0yerq1fa6VSurdg9tTj+e+GkpM4kUP9UY0NY8=",
+            "rev": "v1.4.2",
+            "sha256": "sha256-fWNbwm9yVvrroCy4KrhOcdc2YLdLiAzqFkrvkNhpSI4=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "v1.4.0"
+        "version": "v1.4.2"
     },
     "boilerplate": {
         "cargoLock": null,
@@ -65,11 +65,11 @@
         "pinned": false,
         "src": {
             "name": null,
-            "sha256": "sha256-uDgx43xQTAGx1kygMPBdaihY9vhRiAehNPAXTueRqsU=",
+            "sha256": "sha256-wdc528GzNFveQIXM5tke1N5Md8wIDQIBln7tlBvZoAM=",
             "type": "url",
-            "url": "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.16.0.tgz"
+            "url": "https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.17.0.tgz"
         },
-        "version": "1.16.0"
+        "version": "1.17.0"
     },
     "code-review-graph": {
         "cargoLock": null,
@@ -85,12 +85,12 @@
             "name": null,
             "owner": "tirth8205",
             "repo": "code-review-graph",
-            "rev": "v2.4.0",
-            "sha256": "sha256-prDngvKn/a4V6iegxqiZMrC+OmO+ywM9yNE/mf8BKN4=",
+            "rev": "v2.4.0.1",
+            "sha256": "sha256-j4ZEQyydtcT9XTA1xvim3yT/2hXTcL5HQBoRCmh9tUM=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "v2.4.0"
+        "version": "v2.4.0.1"
     },
     "embr": {
         "cargoLock": null,
@@ -143,11 +143,11 @@
         "pinned": false,
         "src": {
             "name": null,
-            "sha256": "sha256-ZOT4TRvn0NhQkV4lWXU+AGDSCy5ZFkWZp9FgiJRgPHE=",
+            "sha256": "sha256-K0wuSsV+KnaUbPdwD3ev9kW8cVmxJY2mZPj0JVO0saA=",
             "type": "url",
-            "url": "https://registry.npmjs.org/@mobilenext/mobile-mcp/-/mobile-mcp-1.0.21.tgz"
+            "url": "https://registry.npmjs.org/@mobilenext/mobile-mcp/-/mobile-mcp-1.0.23.tgz"
         },
-        "version": "1.0.21"
+        "version": "1.0.23"
     },
     "ok": {
         "cargoLock": null,
@@ -205,11 +205,11 @@
             "name": null,
             "owner": "dakra",
             "repo": "rexel",
-            "rev": "v0.7.0",
-            "sha256": "sha256-U1D4BI4YwpwpcyER8AgIQdRsbjZcJyXRaVGkeCmuLXg=",
+            "rev": "v0.8.0",
+            "sha256": "sha256-S2clu9c15kH2oF13mmHSOHtEaCT+xqAReA1y1bj4hCs=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "v0.7.0"
+        "version": "v0.8.0"
     }
 }

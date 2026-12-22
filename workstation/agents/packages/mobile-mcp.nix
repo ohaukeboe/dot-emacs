@@ -11,10 +11,12 @@ buildNpmPackage {
   src = nvSources.mobile-mcp.src;
   sourceRoot = "package";
   npmDepsFetcherVersion = 2;
-  npmDepsHash = "sha256-Gc3cHKR/WG6wOLTTm0YASvw7eacJ9ViPgduDg1L8Nro=";
+  npmDepsHash = "sha256-JFKla09R0TicdxbE9kBRioFgpIPucGIB42Kpabv9aMA=";
   npmFlags = [
     "--omit=dev"
     "--ignore-scripts"
+    # upstream 1.0.23 pins @modelcontextprotocol/server 2.4.0 below the ^2.6.0 peer of @modelcontextprotocol/node
+    "--legacy-peer-deps"
   ];
   dontNpmBuild = true;
   preInstall = "mkdir -p node_modules";

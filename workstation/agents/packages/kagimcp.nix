@@ -27,6 +27,10 @@ let
         brokenAt = "3.4.1";
         reason = "via py-key-value-aio → aioboto3 → chalice: flaky pexpect TIMEOUTs in acceptance tests";
       };
+      cyclopts = expiringSkipTests pyprev.cyclopts {
+        brokenAt = "5.7.5";
+        reason = "via fastmcp: flaky pexpect TIMEOUT in tests/completion/test_behavior.py (zsh-flag-prefix)";
+      };
       inline-snapshot = expiringSkipTests pyprev.inline-snapshot {
         brokenAt = "0.34.2";
         reason = "via http-snapshot → openai/mocket: test_docs.py black-formatting assertions fail";

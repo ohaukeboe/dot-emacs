@@ -262,7 +262,7 @@ ColumnLayout {
       text: "Notifications"
     }
     Detail {
-      visible: notifications.isAnyDimissable
+      visible: notifications.isAnyDismissable
       Layout.topMargin: 6
       text: "Clear all"
       font.weight: Font.DemiBold
