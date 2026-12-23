@@ -1821,6 +1821,8 @@ without asking, as long as the command is a plain =git commit -m=.
 ** Forge
 Make magit integrate with github and other git hosting services.
 
+- =M-g= :: In the buffer of a new pull request, let the agent write the title and the body, as =M-g= does for a commit message. A background thread of agent-shell reads the branch and fills in the template (see [[*Review hand-off][Review hand-off]]). Edit the text, then submit it with =C-c C-c=. If you change the buffer in the meantime, your text stays and the new text goes to the kill ring.
+
 #+begin_src elisp
   (use-package forge
     :ensure t
@@ -1833,7 +1835,52 @@ Make magit integrate with github and other git hosting services.
             "api.github.uio.no"           ; APIHOST
             "github.uio.no"               ; WEBHOST and INSTANCE-ID
             forge-github-repository)    ; CLASS
-          forge-alist))
+          forge-alist)
+
+    (defvar my/forge-pullreq-prompt "## Pull request text
+
+  Write the title and the description of a pull request that merges `%1$s` into `%2$s`.
+
+  - Read the commits (`git log %2$s..%1$s`) and the changes (`git diff %2$s...%1$s`). Do not change any files and do not create the pull request.
+  - If this conversation is about these changes, use it to explain why they were made.
+  - The first line is `# ` and the title. Then come an empty line and the description in Markdown.
+  - Say what changes and why. Keep it short, and do not list every file.
+  - The current draft is below. If it has a template, keep its structure and fill it in.
+
+  Current draft:
+
+  %3$s"
+      "Prompt of `my/forge-generate-pullreq'.
+  Its arguments are the source branch, the target branch and the draft.")
+
+    (defun my/forge-generate-pullreq ()
+      "Let an agent-shell thread write the pull request in this buffer."
+      (interactive)
+      (unless (eq forge-edit-post-action 'new-pullreq)
+        (user-error "Not the buffer of a new pull request"))
+      (let ((buffer (current-buffer))
+            (draft (buffer-substring-no-properties (point-min) (point-max)))
+            ;; The draft is a file in the Git directory.
+            (default-directory (or (magit-toplevel)
+                                   (user-error "No working tree"))))
+        (message "Generating pull request text...")
+        (agent-shell-review-ask
+         (format my/forge-pullreq-prompt
+                 forge--buffer-head-branch forge--buffer-base-branch draft)
+         (lambda (text)
+           (if (not (and (buffer-live-p buffer)
+                         (equal draft (with-current-buffer buffer
+                                        (buffer-substring-no-properties
+                                         (point-min) (point-max))))))
+               (progn (kill-new text)
+                      (message "The draft changed; the generated text is in the kill ring"))
+             (with-current-buffer buffer
+               (undo-boundary)
+               (erase-buffer)
+               (insert text "\n")
+               (goto-char (point-min)))
+             (message "Generating pull request text...done"))))))
+    (keymap-set forge-post-mode-map "M-g" #'my/forge-generate-pullreq))
 #+end_src
 
 ** Project.el
@@ -5946,11 +5993,14 @@ The =@= menu in Magit hands its prompts to agent-shell through =agent-shell-revi
 - main shell :: The most recently used agent-shell of the project that is not a thread. With several, a prefix argument asks for one. If there is none, a new one is started and shown.
 - thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked. If there is no main shell to fork, the thread starts with an empty session. A prompt sent from a walkthrough ends with the closing line of =agent-shell-review-thread-footer=, which gives the item's key and asks to record the conclusion with =set_review_outcome=. A prompt from another Magit buffer has no such line.
 
+=agent-shell-review-ask= asks one question in a thread that stays in the background, and kills the thread after the answer. The thread shows itself if it asks for a permission, fails or gives no answer. Forge uses it to write pull requests.
+
 Emacs waits until a new shell is ready, at most =agent-shell-review-timeout= seconds. The package uses =agent-shell--start= and other internals of agent-shell, so run the suite after an update of =emacs-overlay=.
 
 #+begin_src elisp
   (use-package agent-shell-review
     :commands (agent-shell-review-send
+               agent-shell-review-ask
                agent-shell-review-show-main
                agent-shell-review-thread-footer))
 #+end_src

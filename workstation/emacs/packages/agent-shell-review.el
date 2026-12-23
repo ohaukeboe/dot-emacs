@@ -15,6 +15,9 @@
 ;; to the shell that has the session, or to a new shell that resumes it.
 ;; Without a main shell to fork, a new thread starts an empty session.
 ;;
+;; `agent-shell-review-ask' asks one question in a thread that stays in the
+;; background, and hands the answer to a function.
+;;
 ;; The suite is agent-shell-review-test.el, run with
 ;; `nix build .#test-agent-shell-review -L' against the real agent-shell and
 ;; a fake agent.  It fails when one of the agent-shell internals used here
@@ -39,6 +42,7 @@
 (declare-function agent-shell-prompt-queue "agent-shell-prompt-queue" (prompt))
 (declare-function agent-shell-select-config "agent-shell" (&rest args))
 (declare-function agent-shell-session-id "agent-shell" (&rest args))
+(declare-function agent-shell-subscribe-to "agent-shell" (&rest args))
 (defvar agent-shell--state)
 (defvar agent-shell-display-action)
 (defvar agent-shell-prefer-viewport-interaction)
@@ -255,6 +259,59 @@ Show the thread, and select it unless SUBMIT.  Return its session id."
     (unless submit
       (select-window window)))
   (agent-shell-session-id :shell-buffer buffer))
+
+;;; One question, answered in the background
+
+(defun agent-shell-review-ask (text on-answer)
+  "Ask TEXT in a new background thread; call ON-ANSWER with the answer.
+The thread is forked as for `agent-shell-review-send', and killed once it
+has answered.  It is shown instead when it needs the user: it asks for a
+permission, fails, or ends its turn without an answer.  An answer from a
+later turn still counts.  Return the thread's buffer."
+  (require 'agent-shell)
+  (let ((thread (agent-shell-review--fork text))
+        (reply ""))
+    (agent-shell-subscribe-to
+     :shell-buffer thread
+     :on-event
+     (lambda (event)
+       (pcase (map-elt event :event)
+         ('agent-message-chunk
+          (setq reply (concat reply (map-nested-elt event '(:data :text-chunk)))))
+         ((or 'error 'permission-request)
+          (agent-shell-review--show thread))
+         ('turn-complete
+          ;; Later, as agent-shell still uses the buffer after this event.
+          (run-at-time 0 nil #'agent-shell-review--answered
+                       thread reply on-answer)))))
+    (agent-shell-review--deliver
+     thread
+     (concat text "\n\nPut only the final answer between a line `<answer>` "
+             "and a line `</answer>`.")
+     t)))
+
+(defun agent-shell-review--answered (thread reply on-answer)
+  "Call ON-ANSWER with the answer in REPLY and kill THREAD.
+Show THREAD when REPLY has no answer."
+  (when (buffer-live-p thread)
+    (if-let* ((answer (agent-shell-review--answer reply)))
+        (progn
+          (let ((kill-buffer-query-functions nil))
+            (kill-buffer thread))
+          (funcall on-answer answer))
+      (agent-shell-review--show thread)
+      (message "%s gave no answer" (buffer-name thread)))))
+
+(defun agent-shell-review--answer (reply)
+  "Return the text of the last <answer> block in REPLY, or nil."
+  (with-temp-buffer
+    (insert reply)
+    (when-let* ((end (search-backward "</answer>" nil t))
+                ((search-backward "<answer>" nil t))
+                (answer (string-trim
+                         (buffer-substring (match-end 0) end)))
+                ((not (string-empty-p answer))))
+      answer)))
 
 ;;; The closing line of a threaded prompt
 

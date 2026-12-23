@@ -9,7 +9,8 @@
 ;; fake: a Python script that speaks the Agent Client Protocol and logs each
 ;; request it gets, one JSON object per line.  It refuses to load a session
 ;; whose id starts with "gone", and answers a prompt that contains "wait"
-;; only when the file `release' exists.
+;; only when the file `release' exists.  It streams an answer to a prompt
+;; that asks for an <answer>, or only a remark when that contains "refuse".
 
 ;;; Code:
 
@@ -40,6 +41,16 @@ for line in sys.stdin:
         if 'wait' in json.dumps(params['prompt']):
             while not os.path.exists('release'):
                 time.sleep(0.05)
+        prompt = json.dumps(params['prompt'])
+        chunks = []
+        if '<answer>' in prompt:
+            chunks = ['I look first.'] if 'refuse' in prompt else [
+                'I look first.', '<answer>\\n# Ti', 'tle\\n\\nBody\\n</answer>']
+        for chunk in chunks:
+            print(json.dumps({'jsonrpc': '2.0', 'method': 'session/update', 'params': {
+                'sessionId': params['sessionId'], 'update': {
+                    'sessionUpdate': 'agent_message_chunk',
+                    'content': {'type': 'text', 'text': chunk}}}}), flush=True)
         answer['result'] = {'stopReason': 'end_turn'}
     print(json.dumps({'jsonrpc': '2.0', 'id': request['id'], **answer}), flush=True)
 "
@@ -264,6 +275,29 @@ Return them oldest first, each as (SESSION-ID . TEXT)."
         (cl-letf (((symbol-function 'completing-read)
                    (lambda (&rest _) (buffer-name shell))))
           (should (eq (agent-shell-review-send "x" nil) shell)))))))
+
+(ert-deftest agent-shell-review-test-ask ()
+  "An answer comes from a hidden fork, which is then killed."
+  (agent-shell-review-test--with-project
+    (let* ((main (agent-shell-review-test--main))
+           (answer nil)
+           (thread (agent-shell-review-ask "Title?" (lambda (a) (setq answer a)))))
+      (should-not (get-buffer-window thread))
+      (with-timeout (10 (ert-fail "No answer in time"))
+        (while (not answer) (accept-process-output nil 0.05)))
+      (should (equal answer "# Title\n\nBody"))
+      (should (length= (agent-shell-review-test--requests "session/fork") 1))
+      (should (equal (agent-shell-buffers) (list main))))))
+
+(ert-deftest agent-shell-review-test-ask-no-answer ()
+  "A thread that ends its turn without an answer is shown, not killed."
+  (agent-shell-review-test--with-project
+    (agent-shell-review-test--main)
+    (let* ((answer nil)
+           (thread (agent-shell-review-ask "refuse" (lambda (a) (setq answer a)))))
+      (with-timeout (10 (ert-fail "The thread was not shown in time"))
+        (while (not (get-buffer-window thread)) (accept-process-output nil 0.05)))
+      (should-not answer))))
 
 (ert-deftest agent-shell-review-test-thread-footer ()
   "The footer names the item and asks to record the outcome."
