@@ -1646,6 +1646,9 @@ raw text is cut before Magit washes it, so its sections stay sound."
                          entries)))
          (git-args (list "diff" magit-buffer-diff-range "-p" "--no-prefix"
                          args "--" paths)))
+    ;; Without paths git would show the whole range, as for a design step.
+    (unless paths
+      (magit-cancel-section))
     (if (null ranged)
         (magit-git-wash #'magit-diff-wash-diffs git-args)
       (let ((beg (point)))

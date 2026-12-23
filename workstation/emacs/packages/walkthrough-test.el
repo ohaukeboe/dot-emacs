@@ -2937,6 +2937,8 @@ EXPLANATION replaces the design step's explanation."
                                  steps)))
           (should (equal (length steps) 3))
           (should (equal (car headings) "Design"))
+          ;; It owns no files, so it shows no diff.
+          (should-not (oref (car steps) children))
           (should (string-prefix-p "Step 1/2  Core" (nth 1 headings)))
           (should (string-prefix-p "Step 2/2  Cleanup" (nth 2 headings)))
           (should (= (walkthrough-test--count "^Step [0-9]+/3") 0))
