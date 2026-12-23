@@ -5699,6 +5699,9 @@ MCP support is also nice :)
 
 Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client Protocol]].
 
+- =C-c l l= :: Open the shell of the project in a normal window.
+- =C-c l s= :: Show the shell of the project in a sidebar with a fixed width, or hide the sidebar. With =C-u=, start a new shell there.
+- =C-c l m= :: Move the shell between the sidebar and a normal window.
 - =C-c l c= :: Clear: restart the current shell with a new session, in the same window.
 - =C-c l u= :: Resume: pick an earlier session of the project and open it in a new shell.
 - =C-c l b= :: Switch to another agent-shell buffer, with a preview of the current candidate.
@@ -5729,6 +5732,8 @@ Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-sh
     ("C-c l l" . agent-shell)
     ("C-c l f" . agent-shell-send-current-file)
     ("C-c l r" . agent-shell-send-dwim)
+    ("C-c l s" . my/agent-shell-sidebar-toggle)
+    ("C-c l m" . my/agent-shell-sidebar-move)
     ("C-c l c" . agent-shell-restart)
     ("C-c l u" . my/agent-shell-resume)
     ("C-c l b" . agent-shell-switch-buffer)
@@ -5781,6 +5786,69 @@ Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-sh
       (cl-letf (((default-value 'agent-shell-session-strategy) 'prompt))
         (agent-shell-new-shell)))
     :config
+    ;; `preserve-size' keeps the width through frame resizes and
+    ;; `balance-windows'.  The width is that of `claude-code-ide-window-width'.
+    (defvar my/agent-shell-sidebar-action
+      '(display-buffer-in-side-window
+        (side . right)
+        (window-width . (body-columns . 42))
+        (preserve-size . (t . nil))
+        (dedicated . t)
+        (window-parameters . ((no-delete-other-windows . t))))
+      "Display action that shows an agent shell in the sidebar.")
+
+    (defun my/agent-shell--sidebar-window (&optional buffer)
+      "Return the side window in this tab that shows BUFFER, or any shell."
+      (seq-find (lambda (window)
+                  (and (window-parameter window 'window-side)
+                       (if buffer
+                           (eq (window-buffer window) buffer)
+                         (with-current-buffer (window-buffer window)
+                           (derived-mode-p 'agent-shell-mode)))))
+                (window-list nil 'nomini)))
+
+    (defun my/agent-shell--to-sidebar (shell)
+      "Show SHELL in the sidebar, and no longer in a normal window."
+      (when-let* ((window (get-buffer-window shell))
+                  ((not (window-parameter window 'window-side))))
+        (quit-restore-window window 'bury))
+      (select-window (display-buffer shell my/agent-shell-sidebar-action)))
+
+    (defun my/agent-shell-sidebar-toggle (&optional arg)
+      "Hide the agent shell sidebar, or show this project's shell in it.
+  Start a shell when the project has none, or always with prefix ARG."
+      (interactive "P")
+      (let ((window (my/agent-shell--sidebar-window))
+            (shell (agent-shell--shell-buffer :no-create t :no-error t)))
+        (cond
+         ((and window (not arg)) (delete-window window))
+         ((and shell (not arg)) (my/agent-shell--to-sidebar shell))
+         (t (let ((agent-shell-display-action my/agent-shell-sidebar-action))
+              (agent-shell (and arg '(4))))))))
+
+    (defun my/agent-shell-sidebar-move ()
+      "Move the agent shell between the sidebar and a normal window.
+  Take the current shell, else the one in the sidebar, else the project's."
+      (interactive)
+      (let* ((sidebar (my/agent-shell--sidebar-window))
+             (shell (or (agent-shell--current-shell)
+                        (and sidebar (window-buffer sidebar))
+                        (agent-shell--shell-buffer :no-create t)))
+             (window (my/agent-shell--sidebar-window shell)))
+        (if (not window)
+            (my/agent-shell--to-sidebar shell)
+          (delete-window window)
+          (agent-shell--display-buffer shell))))
+
+    ;; Killing the old shell also deletes its dedicated window, so
+    ;; `agent-shell-restart' cannot reuse the sidebar by itself.
+    (define-advice agent-shell-restart (:around (fn &rest args) my/keep-sidebar)
+      (let ((agent-shell-display-action
+             (if (my/agent-shell--sidebar-window (current-buffer))
+                 my/agent-shell-sidebar-action
+               agent-shell-display-action)))
+        (apply fn args)))
+
     ;; Scrolling up takes point out of the input field, and agent-shell only
     ;; follows its output while point is at the end.  Put point back once the
     ;; end is in view again.

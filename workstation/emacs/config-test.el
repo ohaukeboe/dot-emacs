@@ -12,6 +12,7 @@
 
 (require 'ert)
 (require 'subr-x)
+(require 'cl-lib)
 
 (defvar config-test-file
   (expand-file-name "config.org"
@@ -175,6 +176,74 @@ document look replaces with its own display."
   "The document look folds link targets itself, so org-modern must not box them."
   (should (string-match-p "(org-modern-internal-target nil)"
                           (config-test--org-section "Org-modern"))))
+
+;;;; agent-shell sidebar
+
+(defun config-test--load-agent-shell-sidebar ()
+  "Evaluate the sidebar code of config.org, from its variable to its advice."
+  (with-temp-buffer
+    (insert-file-contents config-test-file)
+    (search-forward "(defvar my/agent-shell-sidebar-action")
+    (goto-char (match-beginning 0))
+    (let (form)
+      (while (not (eq (car form) 'define-advice))
+        (setq form (read (current-buffer)))
+        (eval form t)))))
+
+(ert-deftest config-test-agent-shell-sidebar ()
+  "The sidebar keeps its width and its shell, and the shell moves out and in."
+  (skip-unless (require 'agent-shell nil t))
+  (config-test--load-agent-shell-sidebar)
+  (let* ((agent-shell-display-action '(display-buffer-pop-up-window))
+         (shell (generate-new-buffer "shell"))
+         (new (generate-new-buffer "new"))
+         (width (lambda () (window-body-width (my/agent-shell--sidebar-window)))))
+    (dolist (buffer (list shell new))
+      (with-current-buffer buffer (setq major-mode 'agent-shell-mode)))
+    (cl-letf (((symbol-function 'agent-shell--shell-buffer) (lambda (&rest _) shell))
+              ((symbol-function 'agent-shell--current-shell) #'ignore)
+              ((symbol-function 'agent-shell)
+               (lambda (&rest _) (agent-shell--display-buffer new))))
+      (set-frame-size nil 200 60)
+      (switch-to-buffer "*scratch*")
+      (my/agent-shell-sidebar-toggle)
+      (should (eq (window-buffer) shell))
+      (should (= (funcall width) 42))
+      ;; The width survives other windows and frame sizes.
+      (select-window (window-main-window))
+      (split-window-right)
+      (balance-windows)
+      (should (= (funcall width) 42))
+      (dolist (columns '(120 250 60 200))
+        (set-frame-size nil columns 60)
+        (should (= (funcall width) 42)))
+      (delete-other-windows)
+      (should (my/agent-shell--sidebar-window shell))
+      ;; Out, and back in.
+      (my/agent-shell-sidebar-move)
+      (should-not (my/agent-shell--sidebar-window))
+      (should (eq (window-buffer) shell))
+      (should (length= (window-list) 2))
+      (my/agent-shell-sidebar-move)
+      (should (my/agent-shell--sidebar-window shell))
+      (should (length= (get-buffer-window-list shell) 1))
+      (should (length= (window-list) 2))
+      ;; A new shell replaces the one in the sidebar.
+      (my/agent-shell-sidebar-toggle '(4))
+      (should (my/agent-shell--sidebar-window new))
+      (should (length= (window-list) 2))
+      (should (= (funcall width) 42))
+      ;; Hide.
+      (my/agent-shell-sidebar-toggle)
+      (should (length= (window-list) 1))
+      ;; A restart stays in the sidebar.
+      (my/agent-shell-sidebar-toggle)
+      (with-current-buffer shell
+        (agent-shell-restart@my/keep-sidebar
+         (lambda ()
+           (kill-buffer shell)
+           (agent-shell--display-buffer new))))
+      (should (my/agent-shell--sidebar-window new)))))
 
 (provide 'config-test)
 
