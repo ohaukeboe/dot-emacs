@@ -5704,6 +5704,7 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
 - =C-c l c= :: Clear: restart the current shell with a new session, in the same window.
 - =C-c l u= :: Resume: pick an earlier session of the project and open it in a new shell.
 - =C-c l b= :: Switch to another agent-shell buffer, with a preview of the current candidate.
+- =C-M-x= :: In a shell, evaluate the code block at point as Emacs Lisp. It does not check the language of the block.
 
 Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-shell-and-others][Claude Pointer]] in Zen start a turn in the shell that they are sent to. If the prompt holds a draft, the comment waits and Emacs shows a message; ask the agent to "pick up comments" to read it.
 
@@ -5736,6 +5737,8 @@ Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-sh
     ("C-c l c" . agent-shell-restart)
     ("C-c l u" . my/agent-shell-resume)
     ("C-c l b" . agent-shell-switch-buffer)
+    (:map agent-shell-mode-map
+          ("C-M-x" . my/agent-shell-eval-block))
     :custom
     (agent-shell-preferred-agent-config 'claude-code)
     (agent-shell-display-action '(display-buffer-pop-up-window))
@@ -5785,6 +5788,13 @@ Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-sh
       (cl-letf (((default-value 'agent-shell-session-strategy) 'prompt))
         (agent-shell-new-shell)))
     :config
+    (defun my/agent-shell-eval-block ()
+      "Evaluate the code block at point as Emacs Lisp."
+      (interactive)
+      (if-let* ((body (agent-shell-markdown-source-block-at-point)))
+          (message "%S" (eval (car (read-from-string (format "(progn %s\n)" body))) t))
+        (user-error "No code block at point")))
+
     ;; `preserve-size' keeps the width through frame resizes and
     ;; `balance-windows'.  The width is that of `claude-code-ide-window-width'.
     (defvar my/agent-shell-sidebar-action
