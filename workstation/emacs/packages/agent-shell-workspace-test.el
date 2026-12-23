@@ -8,6 +8,9 @@
 ;; The suite's Emacs has the real agent-shell.  The shells are fake: buffers
 ;; with agent-shell's own state structure and a `cat' process, but no agent.
 ;; Keys go through `execute-kbd-macro', so the tests see what a user gets.
+;;
+;; The tests of the workspace's own frame need a terminal, because batch Emacs
+;; cannot make frames.  `agent-shell-workspace-test-run-frames' runs them.
 
 ;;; Code:
 
@@ -356,18 +359,28 @@
 (ert-deftest agent-shell-workspace-test-status-finished ()
   "A shell is finished from the end of its turn until the user selects it."
   (agent-shell-workspace-test--with (one)
-    (cl-flet ((status () (agent-shell-workspace--status one)))
-      (should (eq (status) 'ready))
-      (agent-shell-workspace-test--set-busy one t)
-      (should (eq (status) 'busy))
-      (agent-shell-workspace-test--set-busy one nil)
-      (should (eq (status) 'finished))
-      (should (eq (status) 'finished))
-      (agent-shell-workspace-test--to one)
-      (agent-shell-workspace-test--keys "RET")
-      (should (eq (status) 'ready))
-      (agent-shell-workspace-test--to one)
-      (should (eq (status) 'ready)))))
+    (let ((focus t))
+      (cl-letf (((symbol-function 'frame-focus-state) (lambda (&rest _) focus)))
+        (cl-flet ((status () (agent-shell-workspace--status one)))
+          (should (eq (status) 'ready))
+          (agent-shell-workspace-test--set-busy one t)
+          (should (eq (status) 'busy))
+          (agent-shell-workspace-test--set-busy one nil)
+          (should (eq (status) 'finished))
+          (should (eq (status) 'finished))
+          (agent-shell-workspace-test--to one)
+          (agent-shell-workspace-test--keys "RET")
+          (should (eq (status) 'ready))
+          ;; The turn ends while the user is in another frame.
+          (agent-shell-workspace-test--set-busy one t)
+          (should (eq (status) 'busy))
+          (setq focus nil)
+          (agent-shell-workspace-test--set-busy one nil)
+          (should (eq (status) 'finished))
+          (setq focus t)
+          (should (eq (status) 'ready))
+          (agent-shell-workspace-test--to one)
+          (should (eq (status) 'ready)))))))
 
 (ert-deftest agent-shell-workspace-test-lines-fit ()
   "Long names are cut to the width of the sidebar."
@@ -664,6 +677,96 @@ of RELATIVE has a relative path."
       (agent-shell-workspace-sidebar-mode)
       (should (= (timers) 1)))
     (should (= (timers) 0))))
+
+;;;; A frame of its own
+
+(defmacro agent-shell-workspace-test--with-frame (names &rest body)
+  "Run BODY in the workspace's own frame, with fake shells NAMES.
+Bind MAIN to the frame that was there before."
+  (declare (indent 1))
+  `(progn
+     (skip-when noninteractive)
+     (let ((main (selected-frame)))
+       (agent-shell-workspace-test--with ,names
+         ;; The fixture opened the tab.
+         (unwind-protect
+             (progn (agent-shell-workspace-toggle-frame)
+                    ,@body)
+           (select-frame main)
+           (delete-other-frames main))))))
+
+(ert-deftest agent-shell-workspace-test-frame-toggle ()
+  "The Agents tab moves to a new frame, and both toggles go there and back."
+  (agent-shell-workspace-test--with-frame (one two)
+    (should-not (eq (selected-frame) main))
+    (should (agent-shell-workspace--in-tab-p))
+    (should (agent-shell-workspace-test--in-sidebar-p))
+    (should (length= (tab-bar-tabs) 1))
+    (should-not (seq-some (lambda (tab) (equal (alist-get 'name tab) "Agents"))
+                          (tab-bar-tabs main)))
+    (let ((frame (selected-frame)))
+      (dolist (toggle '(agent-shell-workspace-toggle
+                        agent-shell-workspace-toggle-frame))
+        (funcall toggle)
+        (should (eq (selected-frame) main))
+        (funcall toggle)
+        (should (eq (selected-frame) frame))
+        (should (agent-shell-workspace-test--in-sidebar-p))))
+    (should (length= (frame-list) 2))))
+
+(ert-deftest agent-shell-workspace-test-frame-keeps-tiles ()
+  "The tiles move to the new frame."
+  (skip-when noninteractive)
+  (let ((main (selected-frame)))
+    (agent-shell-workspace-test--with (one two three)
+      (agent-shell-workspace--tile (list one two))
+      (agent-shell-workspace-toggle)
+      (unwind-protect
+          (progn
+            (agent-shell-workspace-toggle-frame)
+            (should-not (eq (selected-frame) main))
+            (should (equal (agent-shell-workspace--shown) (list one two))))
+        (select-frame main)
+        (delete-other-frames main)))))
+
+(ert-deftest agent-shell-workspace-test-frame-other-buffers ()
+  "Other buffers open in the project tab of the other frame."
+  (dolist (open (list #'switch-to-buffer #'pop-to-buffer #'display-buffer))
+    (agent-shell-workspace-test--with-repos
+      (agent-shell-workspace-test--with-frame (spare)
+        (agent-shell-workspace-test--shell-in a)
+        (funcall open (get-buffer-create "notes"))
+        (should (eq (selected-frame) main))
+        (should (get-buffer-window "notes" main))
+        (should (equal (alist-get 'agent-shell-workspace-project
+                                  (tab-bar--current-tab-find))
+                       a))
+        (agent-shell-workspace-toggle)
+        (should-not (eq (selected-frame) main))
+        (should (length= (tab-bar-tabs) 1))
+        (agent-shell-workspace-test--keys "o")
+        (should (eq (selected-frame) main))))))
+
+(ert-deftest agent-shell-workspace-test-frame-is-the-only-one ()
+  "Without another frame, other buffers open in a new tab."
+  (agent-shell-workspace-test--with-frame (one)
+    (cl-letf (((symbol-function 'frame-list)
+               (let ((frame (selected-frame))) (lambda () (list frame)))))
+      (switch-to-buffer "notes")
+      (should-not (agent-shell-workspace--in-tab-p))
+      (should (length= (tab-bar-tabs) 2)))))
+
+(defun agent-shell-workspace-test-run-frames (report)
+  "Run the frame tests, write the results to the file REPORT and exit."
+  (let ((stats (ert-run-tests-interactively
+                "\\`agent-shell-workspace-test-frame-")))
+    (with-current-buffer "*ert*"
+      (write-region nil nil report))
+    (kill-emacs (if (and (> (ert-stats-total stats) 0)
+                         (= (ert-stats-completed-expected stats)
+                            (ert-stats-total stats))
+                         (= (ert-stats-skipped stats) 0))
+                    0 1))))
 
 (provide 'agent-shell-workspace-test)
 

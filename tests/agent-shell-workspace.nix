@@ -15,6 +15,7 @@
   emacs,
   emacsPackagesFor,
   coreutils,
+  util-linux,
 }:
 
 let
@@ -26,6 +27,8 @@ runCommand "test-agent-shell-workspace"
       emacsWithPackages
       # The fake shells run cat.
       coreutils
+      # `script` runs the frame tests on a pseudo-terminal.
+      util-linux
     ];
   }
   ''
@@ -39,6 +42,18 @@ runCommand "test-agent-shell-workspace"
 
     if ! emacs -batch -L . -l agent-shell-workspace-test.el -f ert-run-tests-batch-and-exit; then
       echo "agent-shell-workspace ERT suite failed (see the report above)"
+      exit 1
+    fi
+
+    # Batch Emacs cannot make frames, so the frame tests run in a terminal.
+    # The timeout turns an Emacs that waits for a key into a failure.
+    export TERM=xterm
+    status=0
+    timeout 120 script -qec "stty rows 60 cols 200; emacs -nw -Q -L . -l agent-shell-workspace-test.el --eval '(agent-shell-workspace-test-run-frames \"report.txt\")'" /dev/null \
+      > /dev/null || status=$?
+    cat report.txt || true
+    if [ "$status" -ne 0 ] || [ ! -f report.txt ]; then
+      echo "agent-shell-workspace frame tests failed (exit status $status)"
       exit 1
     fi
 

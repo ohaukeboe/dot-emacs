@@ -28,6 +28,9 @@
 ;; the tab go to the tab of the shell's project.  The Agents tab is always
 ;; the first one.
 ;;
+;; `agent-shell-workspace-toggle-frame' does the same with a frame of its own.
+;; Other buffers then go to the frame that was used last.
+;;
 ;; Each project has one tab, which its worktrees share.  The project is stored
 ;; on the tab the first time a shell needs it: on the tab whose current buffer
 ;; is in the project, or else on a new tab.
@@ -122,7 +125,9 @@ This is `finished' from the end of a turn until the user selects BUFFER."
     (when (and (eq status 'ready)
                (memq (gethash buffer agent-shell-workspace--last-status)
                      '(busy blocked finished))
-               (not (eq buffer (window-buffer))))
+               ;; In a frame of its own, the sidebar also shows while the
+               ;; user is in another frame.
+               (not (and (eq buffer (window-buffer)) (frame-focus-state))))
       (setq status 'finished))
     (puthash buffer status agent-shell-workspace--last-status)))
 
@@ -585,6 +590,7 @@ TAB must have no project of its own, and must not be the Agents tab."
 
 (defun agent-shell-workspace--select-project-tab (directory)
   "Go to the tab of the project of DIRECTORY, or make one."
+  (agent-shell-workspace--leave-frame)
   (let* ((project (agent-shell-workspace--main-root directory))
          (tabs (tab-bar-tabs))
          (tab (or (seq-find (lambda (tab)
@@ -622,6 +628,33 @@ can be a worktree, open the directory of that checkout."
                       (window-list))
       (dired root))))
 
+;;; A frame of its own
+
+(defun agent-shell-workspace--frame ()
+  "Return the frame that was made for the Agents tab, or nil."
+  (seq-find (lambda (frame) (frame-parameter frame 'agent-shell-workspace))
+            (frame-list)))
+
+(defun agent-shell-workspace--leave-frame ()
+  "Go from the Agents tab in its own frame to the frame used last.
+Return nil if the Agents tab is not in its own frame, or if there is no
+other frame."
+  (when-let* (((agent-shell-workspace--in-tab-p))
+              ((eq (selected-frame) (agent-shell-workspace--frame)))
+              (frames (seq-remove
+                       (lambda (frame)
+                         (or (eq frame (selected-frame))
+                             (frame-parameter frame 'parent-frame)
+                             ;; The frame that a daemon starts with.
+                             (equal (terminal-name frame) "initial_terminal")))
+                       (frame-list))))
+    (select-frame-set-input-focus
+     (car (sort frames
+                :key (lambda (frame)
+                       (window-use-time (frame-selected-window frame)))
+                :reverse t)))
+    t))
+
 ;;; Isolation: other buffers do not open in the Agents tab
 
 (defun agent-shell-workspace--in-tab-p ()
@@ -651,8 +684,9 @@ with a space, or a minibuffer is active."
                                              (buffer-name))))))))))
 
 (defun agent-shell-workspace--leave ()
-  "Go to the tab used before the Agents tab."
-  (tab-bar-switch-to-recent-tab))
+  "Go to the tab or the frame used before the Agents tab."
+  (or (agent-shell-workspace--leave-frame)
+      (tab-bar-switch-to-recent-tab)))
 
 (defun agent-shell-workspace--leave-to-project (&rest _)
   "Go to the project tab of the shell at point or in the selected window.
@@ -704,23 +738,50 @@ Return nil, so that as a display action it lets the next one run."
 
 ;;;###autoload
 (defun agent-shell-workspace-toggle ()
-  "Go to the sidebar in the Agents tab, or back to the previous tab."
+  "Go to the sidebar in the Agents tab, or back to the previous tab.
+If the Agents tab has its own frame, go to that frame, or back."
   (interactive)
   (if (agent-shell-workspace--in-tab-p)
       (agent-shell-workspace--leave)
+    (when-let* ((frame (agent-shell-workspace--frame)))
+      (select-frame-set-input-focus frame))
     (if-let* ((index (tab-bar--tab-index-by-name
                       agent-shell-workspace--tab-name)))
         (tab-bar-select-tab (1+ index))
       (tab-bar-new-tab)
-      (tab-bar-rename-tab agent-shell-workspace--tab-name)
-      (if-let* ((shells (agent-shell-buffers)))
-          (switch-to-buffer (car shells))
-        (let ((agent-shell-display-action
-               '(agent-shell-workspace-display-tile)))
-          (agent-shell))))
-    (agent-shell-workspace--keep-first)
-    (agent-shell-workspace--isolate)
+      (agent-shell-workspace--fill-tab))
     (agent-shell-workspace--open-sidebar)))
+
+(defun agent-shell-workspace--fill-tab ()
+  "Make the current tab the Agents tab and show a shell in it."
+  (tab-bar-rename-tab agent-shell-workspace--tab-name)
+  (agent-shell-workspace--keep-first)
+  (agent-shell-workspace--isolate)
+  (if-let* ((shells (agent-shell-buffers)))
+      (switch-to-buffer (car shells))
+    (let ((agent-shell-display-action '(agent-shell-workspace-display-tile)))
+      (agent-shell))))
+
+;;;###autoload
+(defun agent-shell-workspace-toggle-frame ()
+  "Go to the Agents tab in a frame of its own, or back.
+Make the frame if there is none.  If this frame has the Agents tab, the
+tab moves to the new frame with its tiles."
+  (interactive)
+  (if (agent-shell-workspace--frame)
+      (agent-shell-workspace-toggle)
+    (let (shown)
+      (when-let* ((index (tab-bar--tab-index-by-name
+                          agent-shell-workspace--tab-name)))
+        (tab-bar-select-tab (1+ index))
+        (setq shown (agent-shell-workspace--shown))
+        (tab-bar-close-tab))
+      (select-frame-set-input-focus
+       (make-frame '((agent-shell-workspace . t))))
+      (agent-shell-workspace--fill-tab)
+      (when shown
+        (agent-shell-workspace--tile shown))
+      (agent-shell-workspace--open-sidebar))))
 
 (provide 'agent-shell-workspace)
 

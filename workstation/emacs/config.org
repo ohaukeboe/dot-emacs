@@ -5965,6 +5965,7 @@ A tab named "Agents", always the first tab, with a sidebar that lists every agen
 Each repository has one project tab, which its worktrees share. The first time a shell needs it, this is the tab whose current buffer is in the repository, or else a new tab. After that the tab keeps its project until you close it.
 
 - =C-c l w= :: Go to the sidebar in the Agents tab, or back to the previous tab.
+- =C-c l W= :: The same in a frame of its own. If the Agents tab is open in this frame, it moves to the new frame with its tiles. While that frame exists, =C-c l w= also goes there, and other buffers that you open there go to the frame that you used last.
 - =C-c l o= :: Go to the project tab of the shell at point, or of the shell you are in. If the tab shows nothing from the checkout of the shell, for example a worktree, its directory opens.
 
 A new shell that you start in the Agents tab is added to the shells on screen as a tile. With eight tiles it replaces the last one, and if the frame is too small for another tile, it shows alone. =RET= on a shell that is not on screen, or =t=, goes back to one shell.
@@ -5986,6 +5987,7 @@ Keys in the sidebar, where =▸= marks the shells on screen:
     :commands agent-shell-workspace-display-tile
     :bind
     ("C-c l w" . agent-shell-workspace-toggle)
+    ("C-c l W" . agent-shell-workspace-toggle-frame)
     ("C-c l o" . agent-shell-workspace-open-project))
 #+end_src
 
