@@ -96,6 +96,17 @@
       sha256 = "sha256-Wtxe/mTDmk6c+zXRROlaUI8dP0DN07WUjMNfvNvwwc0=";
     };
   };
+  pdf-tools = {
+    pname = "pdf-tools";
+    version = "v2.3.1";
+    src = fetchFromGitHub {
+      owner = "alberti42";
+      repo = "pdf-tools";
+      rev = "v2.3.1";
+      fetchSubmodules = false;
+      sha256 = "sha256-8q2NdbPqdzEoAdsL83afZNcYSpMgB6XUzkzWrNQlIgQ=";
+    };
+  };
   pgmacs = {
     pname = "pgmacs";
     version = "v0.31";

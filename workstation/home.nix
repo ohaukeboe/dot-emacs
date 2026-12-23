@@ -149,6 +149,11 @@ in
             fixedIn = "10.0";
             reason = "org-latex-preview ships in Org 10.0; also delete workstation/emacs/org-main.nix and the org-src input";
           } (_: final.callPackage ./emacs/org-main.nix { src = inputs.org-src; });
+          # The maintained fork; nixpkgs builds MELPA's vedang/pdf-tools.
+          pdf-tools = prev.pdf-tools.overrideAttrs {
+            version = lib.removePrefix "v" pkgs.nvSources.pdf-tools.version;
+            inherit (pkgs.nvSources.pdf-tools) src;
+          };
           # Two menus are defined behind autoload cookies as
           # `(when (require 'hydra ...) ...)` and the same for transient, so
           # the autoloads file loads both libraries at every Emacs start

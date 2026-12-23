@@ -170,6 +170,27 @@
         },
         "version": "v6.0.0"
     },
+    "pdf-tools": {
+        "cargoLock": null,
+        "date": null,
+        "extract": null,
+        "name": "pdf-tools",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "alberti42",
+            "repo": "pdf-tools",
+            "rev": "v2.3.1",
+            "sha256": "sha256-8q2NdbPqdzEoAdsL83afZNcYSpMgB6XUzkzWrNQlIgQ=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "v2.3.1"
+    },
     "pgmacs": {
         "cargoLock": null,
         "date": null,

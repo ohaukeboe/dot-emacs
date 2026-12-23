@@ -60,6 +60,12 @@ fetch.github = "oslokommune/ok"
 src.cmd = "git ls-remote --tags --refs https://github.com/oslokommune/ok | grep -oE 'v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -n1"
 
 # Emacs packages (built via epkgs.trivialBuild in workstation/home.nix).
+# pdf-tools: maintained fork of vedang/pdf-tools. Publishes GitHub releases.
+# Replaces the source of nixpkgs' package, which also builds epdfinfo.
+[pdf-tools]
+fetch.github = "alberti42/pdf-tools"
+src.github = "alberti42/pdf-tools"
+
 # pgmacs publishes no GitHub releases, only tags -> github_tag.
 # Upstream tag v0.42 is a stray old tag (its pgmacs.el says Version 0.14) that
 # outsorts the real releases (v0.31, ...), so exclude it.
