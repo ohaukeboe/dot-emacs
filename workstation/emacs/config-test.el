@@ -177,6 +177,113 @@ document look replaces with its own display."
   (should (string-match-p "(org-modern-internal-target nil)"
                           (config-test--org-section "Org-modern"))))
 
+;;;; Pasting images in Markdown
+
+(defclass config-test--repo ()
+  ((githost :initarg :githost) (owner :initform "o") (name :initform "n")))
+
+(defmacro config-test--with-markdown (&rest body)
+  "Run BODY in a Markdown buffer that visits DIR/note.md.
+The paste code is that of config.org, and `gh' is a script that writes its
+arguments to DIR/calls and copies the file it gets to DIR/sent."
+  (declare (indent 0))
+  `(progn
+     (skip-unless (require 'markdown-mode nil t))
+     (dolist (name '("oh/image-dir" "my/gh-api" "my/forge-upload-image"
+                     "my/forge-upload-images"
+                     "my/markdown-paste-image" "my/markdown-yank"))
+       (eval (config-test--read-defun name) t))
+     (let* ((dir (file-name-as-directory (make-temp-file "markdown" t)))
+            (exec-path (cons dir exec-path))
+            (data (unibyte-string #x89 ?P ?N ?G 13 10 0 255 128)))
+       (with-temp-file (concat dir "gh")
+         (insert "#!/bin/sh\necho \"$@\" >> " dir "calls\n"
+                 "case \"$2\" in\n"
+                 "  repos/*) echo 42 ;;\n"
+                 "  *) [ -f " dir "fail ] && { echo 'HTTP 404'; exit 1; }\n"
+                 "     while [ \"$1\" != --input ]; do shift; done\n"
+                 "     cp \"$2\" " dir "sent; echo https://example.com/a ;;\n"
+                 "esac\n"))
+       (set-file-modes (concat dir "gh") #o755)
+       (unwind-protect
+           (with-temp-buffer
+             (markdown-mode)
+             (setq default-directory dir
+                   buffer-file-name (concat dir "note.md"))
+             ,@body
+             (set-buffer-modified-p nil))
+         (delete-directory dir t)))))
+
+(defun config-test--bytes (file)
+  "Return the bytes of FILE."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file)
+    (buffer-string)))
+
+(ert-deftest config-test-markdown-paste-image ()
+  "A pasted image is saved beside the Markdown file and linked."
+  (config-test--with-markdown
+    (my/markdown-paste-image 'image/png data)
+    (should (string-match "\\`!\\[image\\](\\(images/note/clipboard-.*\\.png\\))\\'"
+                          (buffer-string)))
+    (should (equal (config-test--bytes (match-string 1 (buffer-string))) data))
+    (setq buffer-file-name nil)
+    (should-error (my/markdown-paste-image 'image/png data) :type 'user-error)))
+
+(ert-deftest config-test-forge-upload-images ()
+  "Submitting a Forge post uploads the pasted images that it links to."
+  (config-test--with-markdown
+    (let ((repo (config-test--repo :githost "github.com"))
+          (calls (concat dir "calls")))
+      (defvar forge--buffer-post-object)
+      (setq-local forge--buffer-post-object nil)
+      (cl-letf (((symbol-function 'forge-get-repository) (lambda (&rest _) repo)))
+        (my/markdown-paste-image 'image/png data)
+        (should-not (file-exists-p calls))
+        (insert "\n![twice](" (file-relative-name
+                               (car (directory-files (oh/image-dir) t "png"))
+                               dir)
+                ")\n![other](images/other.png) ![web](https://example.com/b)")
+        ;; A failed upload changes nothing.
+        (let ((text (buffer-string)))
+          (write-region "" nil (concat dir "fail"))
+          (should-error (my/forge-upload-images) :type 'user-error)
+          (delete-file (concat dir "fail"))
+          (setq repo (config-test--repo :githost "gitlab.com"))
+          (should-error (my/forge-upload-images) :type 'user-error)
+          (setq repo (config-test--repo :githost "github.com"))
+          (should (equal (buffer-string) text))
+          (delete-file calls))
+        (my/forge-upload-images)
+        (should (equal (buffer-string)
+                       (concat "![image](https://example.com/a)\n"
+                               "![twice](https://example.com/a)\n"
+                               "![other](images/other.png) "
+                               "![web](https://example.com/b)\n")))
+        (should (equal (config-test--bytes (concat dir "sent")) data))
+        (should (string-match-p
+                 "user-attachments/assets\\?name=clipboard-.*\\.png&content_type=image/png&repository_id=42 "
+                 (config-test--bytes calls)))
+        ;; A second try uploads nothing again.
+        (delete-file calls)
+        (my/forge-upload-images)
+        (should-not (file-exists-p calls))))))
+
+(ert-deftest config-test-markdown-yank ()
+  "`C-y' pastes an image if there is one, and text with a prefix argument."
+  (config-test--with-markdown
+    (let ((image t) (kill-ring '("text")) (interprogram-paste-function nil) pasted)
+      (cl-letf (((symbol-function 'oh/clipboard-image-type) (lambda () image))
+                ((symbol-function 'yank-media) (lambda (&rest _) (setq pasted t))))
+        (my/markdown-yank)
+        (should pasted)
+        (should (equal (buffer-string) ""))
+        (my/markdown-yank '(4))
+        (setq image nil)
+        (my/markdown-yank)
+        (should (equal (buffer-string) "texttext"))))))
+
 ;;;; agent-shell sidebar
 
 (defun config-test--load-agent-shell-sidebar ()

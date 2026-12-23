@@ -373,6 +373,30 @@ Without this, yanking stops seeing the system clipboard after the first kill of 
           (assq-delete-all 'DELETE selection-converter-alist)))
 #+end_src
 
+Org and Markdown paste images with =C-y= (see [[*Paste images]] and [[*Markdown]]). Both use these two functions.
+
+#+begin_src elisp
+  (defun oh/image-dir ()
+    "Return images/<file-name>/ beside the file of the current buffer."
+    (let ((file (buffer-file-name (buffer-base-buffer))))
+      (expand-file-name
+       (file-name-concat "images" (file-name-base (or file (buffer-name))))
+       (if file (file-name-directory file) default-directory))))
+
+  (defun oh/clipboard-image-type ()
+    "Return the image MIME type the clipboard offers, or nil."
+    (let ((types
+           (if (and (getenv "WAYLAND_DISPLAY") (executable-find "wl-paste"))
+               (ignore-errors
+                 (process-lines "wl-paste" "--no-newline" "--list-types"))
+             (when (display-graphic-p)
+               (let ((targets (ignore-errors
+                                (gui-get-selection 'CLIPBOARD 'TARGETS))))
+                 (and (vectorp targets)
+                      (mapcar #'symbol-name targets)))))))
+      (seq-find (lambda (type) (member type types)) '("image/png"))))
+#+end_src
+
 ** MacOS
 I am trying out MacOS at the moment, and it appears that applications launched using the desktop entry does not inherit environment variables from the shell. The package [[https://github.com/purcell/exec-path-from-shell][exec-path-from-shell]] synchronizes environment variables from the shell to Emacs. This makes it a lot easier to deal with external programs on macOS
 
@@ -1819,6 +1843,7 @@ without asking, as long as the command is a plain =git commit -m=.
 ** Forge
 Make magit integrate with github and other git hosting services.
 
+- =C-y= :: In a post, paste an image from the clipboard (see [[*Markdown]]). The image stays in the Git directory until you submit the post with =C-c C-c=. Then it is uploaded to GitHub and the link points to the upload. If an upload fails, the post is not submitted. Uploads need a =gh= login and write access to the repository, and work only for github.com.
 - =M-g= :: In the buffer of a new pull request, let the agent write the title and the body, as =M-g= does for a commit message. A background thread of agent-shell reads the branch and fills in the template (see [[*Review hand-off][Review hand-off]]). Edit the text, then submit it with =C-c C-c=. If you change the buffer in the meantime, your text stays and the new text goes to the kill ring.
 
 #+begin_src elisp
@@ -1878,7 +1903,62 @@ Make magit integrate with github and other git hosting services.
                (insert text "\n")
                (goto-char (point-min)))
              (message "Generating pull request text...done"))))))
-    (keymap-set forge-post-mode-map "M-g" #'my/forge-generate-pullreq))
+    (keymap-set forge-post-mode-map "M-g" #'my/forge-generate-pullreq)
+
+    (defun my/gh-api (&rest args)
+      "Return the output of `gh api' with ARGS, or signal its error."
+      (with-temp-buffer
+        (let ((status (apply #'call-process "gh" nil t nil "api" args))
+              (output (string-trim (buffer-string))))
+          (unless (eq status 0)
+            (user-error "gh api failed: %s" output))
+          output)))
+
+    ;; shortcut: GitHub does not document this request, it is what
+    ;; `gh issue create --attach' sends; use a gh command for it if one comes.
+    (defun my/forge-upload-image (file type)
+      "Upload image FILE of MIME TYPE for the Forge post here; return its URL."
+      (let ((repo (forge-get-repository forge--buffer-post-object)))
+        (unless (equal (eieio-oref repo 'githost) "github.com")
+          (user-error "Images can be uploaded only to github.com"))
+        (message "Uploading image...")
+        (prog1 (my/gh-api
+                "--method" "POST"
+                (concat "https://uploads.github.com/user-attachments/assets?"
+                        (url-build-query-string
+                         `((name ,(file-name-nondirectory file))
+                           (content_type ,type)
+                           (repository_id
+                            ,(my/gh-api (format "repos/%s/%s" (eieio-oref repo 'owner)
+                                                (eieio-oref repo 'name))
+                                        "--jq" ".id")))))
+                "--header" "Content-Type: application/octet-stream"
+                "--input" file "--jq" ".url")
+          (message "Uploading image...done"))))
+
+    (defun my/forge-upload-images (&rest _)
+      "Upload the pasted images that this post links to, and link to the uploads."
+      (require 'mailcap)
+      (let ((dir (file-name-directory buffer-file-name)))
+        (save-excursion
+          (goto-char (point-min))
+          (while (re-search-forward
+                  (rx "](" (? "<")
+                      (group (literal (file-relative-name (oh/image-dir) dir))
+                             "/" (+ (not (any ">)\n")))))
+                  nil t)
+            (let* ((link (match-string-no-properties 1))
+                   (file (expand-file-name link dir)))
+              (unless (file-exists-p file)
+                (user-error "No image %s" file))
+              (let ((url (my/forge-upload-image
+                          file (mailcap-file-name-to-mime-type file))))
+                (replace-string-in-region link url (point-min))
+                ;; If a later upload or the submit fails, a new try
+                ;; does not upload this one again.
+                (save-buffer)
+                (delete-file file)))))))
+    (advice-add 'forge-post-submit :before #'my/forge-upload-images))
 #+end_src
 
 ** Project.el
@@ -2898,13 +2978,47 @@ CDLatex makes writing math a pleasure.
 #+end_src
 
 ** Markdown
+=C-y= pastes an image when the clipboard holds one, as in Org (see [[*Paste images]]). The image is saved under =images/<file-name>/= beside the Markdown file. With a prefix argument =C-y= always yanks text.
+
+A Forge post uploads its images when you submit it (see [[*Forge]]).
 
 #+begin_src elisp
   (use-package markdown-mode
     :mode "\\.md\\'"
     :hook (markdown-mode . olivetti-mode)
     :custom
-    (markdown-hide-markup t))
+    (markdown-hide-markup t)
+    :config
+    (defun my/markdown-paste-image (type data)
+      "Save the image DATA of MIME TYPE beside the file and link to it."
+      (require 'mailcap)
+      (unless buffer-file-name
+        (user-error "Save the buffer to a file first"))
+      (let* ((file (expand-file-name
+                    (format "%s.%s"
+                            (format-time-string "clipboard-%Y%m%dT%H%M%S.%6N")
+                            (mailcap-mime-type-to-extension type))
+                    (oh/image-dir)))
+             (link (file-relative-name file (file-name-directory buffer-file-name)))
+             (coding-system-for-write 'binary))
+        (make-directory (file-name-directory file) t)
+        (write-region data nil file nil 'silent)
+        (markdown-insert-inline-image
+         "image"
+         (if (string-match-p "[ ()]" link) (concat "<" link ">") link))))
+
+    (defun my/markdown-yank (&optional arg)
+      "Paste an image from the clipboard, else `yank' with ARG."
+      (interactive "*P")
+      (if (and (null arg) (oh/clipboard-image-type))
+          (yank-media)
+        (yank arg)))
+
+    ;; Replaces the handler of `markdown-mode', which asks for a file name.
+    (add-hook 'markdown-mode-hook
+              (lambda ()
+                (yank-media-handler "image/.*" #'my/markdown-paste-image)))
+    (keymap-set markdown-mode-map "<remap> <yank>" #'my/markdown-yank))
 #+end_src
 
 ** Dot
@@ -4281,28 +4395,8 @@ Whether the clipboard holds an image is asked through =wl-paste= under Wayland. 
   (use-package org-dnd
     :after org
     :custom
-    (org-yank-image-save-method #'oh/org-image-dir)
+    (org-yank-image-save-method #'oh/image-dir)
     :config
-    (defun oh/org-image-dir ()
-      "Return images/<org-file-name>/ beside the Org file."
-      (let ((file (buffer-file-name (buffer-base-buffer))))
-        (expand-file-name
-         (file-name-concat "images" (file-name-base (or file (buffer-name))))
-         (if file (file-name-directory file) default-directory))))
-
-    (defun oh/clipboard-image-type ()
-      "Return the image MIME type the clipboard offers, or nil."
-      (let ((types
-             (if (and (getenv "WAYLAND_DISPLAY") (executable-find "wl-paste"))
-                 (ignore-errors
-                   (process-lines "wl-paste" "--no-newline" "--list-types"))
-               (when (display-graphic-p)
-                 (let ((targets (ignore-errors
-                                  (gui-get-selection 'CLIPBOARD 'TARGETS))))
-                   (and (vectorp targets)
-                        (mapcar #'symbol-name targets)))))))
-        (seq-find (lambda (type) (member type types)) '("image/png"))))
-
     (defun oh/org-yank-image-a (orig-fn &optional arg)
       "Paste a clipboard image with `yank-media', else call ORIG-FN."
       (if (and (null arg) (oh/clipboard-image-type))
