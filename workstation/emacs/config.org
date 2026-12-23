@@ -5786,7 +5786,9 @@ Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-sh
           ("C-M-x" . my/agent-shell-eval-block))
     :custom
     (agent-shell-preferred-agent-config 'claude-code)
-    (agent-shell-display-action '(display-buffer-pop-up-window))
+    ;; The first one acts only in the Agents tab.
+    (agent-shell-display-action '((agent-shell-workspace-display-tile
+                                   display-buffer-pop-up-window)))
     (agent-shell-completion-mode t)
     (agent-shell-file-completion-enabled t)
     (agent-shell-session-strategy 'new)
@@ -5965,6 +5967,8 @@ Each repository has one project tab, which its worktrees share. The first time a
 - =C-c l w= :: Go to the sidebar in the Agents tab, or back to the previous tab.
 - =C-c l o= :: Go to the project tab of the shell at point, or of the shell you are in. If the tab shows nothing from the checkout of the shell, for example a worktree, its directory opens.
 
+A new shell that you start in the Agents tab is added to the shells on screen as a tile. With eight tiles it replaces the last one, and if the frame is too small for another tile, it shows alone. =RET= on a shell that is not on screen, or =t=, goes back to one shell.
+
 Keys in the sidebar, where =▸= marks the shells on screen:
 
 - =n=, =p=, =RET= :: Move between the shells, and go to the shell at point.
@@ -5979,6 +5983,7 @@ Keys in the sidebar, where =▸= marks the shells on screen:
 
 #+begin_src elisp
   (use-package agent-shell-workspace
+    :commands agent-shell-workspace-display-tile
     :bind
     ("C-c l w" . agent-shell-workspace-toggle)
     ("C-c l o" . agent-shell-workspace-open-project))

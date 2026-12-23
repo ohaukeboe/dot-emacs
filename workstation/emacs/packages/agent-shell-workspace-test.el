@@ -382,7 +382,7 @@
 ;;;; Commands on shells
 
 (ert-deftest agent-shell-workspace-test-new ()
-  "The key c starts a new shell in the project at point, in the main area."
+  "The key c starts a new shell in the project at point, as a new tile."
   (agent-shell-workspace-test--with (one)
     (with-current-buffer one (setq default-directory "/"))
     (let (directory started)
@@ -396,8 +396,36 @@
                  (lambda (&rest _) '((:buffer-name . "Claude")))))
         (agent-shell-workspace-test--keys "c"))
       (should (equal directory "/"))
-      (should (equal (agent-shell-workspace--shown) (list started)))
-      (should (length= (agent-shell-workspace--main-windows) 1)))))
+      (should (equal (agent-shell-workspace--shown) (list one started)))
+      (should (eq (window-buffer) started)))))
+
+(ert-deftest agent-shell-workspace-test-display-tile ()
+  "A displayed shell becomes a tile, and a shell that is a tile stays there."
+  (agent-shell-workspace-test--with (a b c d e f g h i)
+    (let ((agent-shell-display-action '(agent-shell-workspace-display-tile)))
+      (agent-shell-workspace--tile (list a))
+      (dolist (shell (list b c a d e f g h))
+        (agent-shell--display-buffer shell)
+        (should (eq (window-buffer) shell)))
+      (should (equal (agent-shell-workspace--shown) (list a b c d e f g h)))
+      ;; There is no room for a ninth tile.
+      (agent-shell--display-buffer i)
+      (should (equal (agent-shell-workspace--shown) (list a b c d e f g i))))))
+
+(ert-deftest agent-shell-workspace-test-display-tile-small-frame ()
+  "If another tile does not fit, only the displayed shell shows."
+  (agent-shell-workspace-test--with (one two)
+    (agent-shell-workspace--tile (list one))
+    (set-frame-size nil 45 8)
+    (agent-shell-workspace-display-tile two nil)
+    (should (equal (agent-shell-workspace--shown) (list two)))))
+
+(ert-deftest agent-shell-workspace-test-display-tile-other-tab ()
+  "In other tabs the next display action runs."
+  (agent-shell-workspace-test--with (one)
+    (agent-shell-workspace-toggle)
+    (should-not (agent-shell-workspace-display-tile one nil))
+    (should-not (get-buffer-window one))))
 
 (ert-deftest agent-shell-workspace-test-kill ()
   "The key k kills the buffer, closes its tile and shows another shell."

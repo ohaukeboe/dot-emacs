@@ -190,9 +190,21 @@ End the tiling if BUFFER is not one of the tiles."
         (progn (agent-shell-workspace--tile (list buffer))
                (funcall find)))))
 
-(defun agent-shell-workspace--display-in-main (buffer _alist)
-  "Display action that shows BUFFER in the main area."
-  (agent-shell-workspace--show buffer))
+;;;###autoload
+(defun agent-shell-workspace-display-tile (buffer _alist)
+  "Display action that adds BUFFER to the tiles of the Agents tab.
+With the largest number of tiles, BUFFER replaces the last one.  If the
+frame is too small for another tile, show only BUFFER.
+In other tabs, return nil, so that the next action runs."
+  (when (agent-shell-workspace--in-tab-p)
+    (let ((shown (agent-shell-workspace--shown)))
+      (unless (memq buffer shown)
+        (condition-case nil
+            (agent-shell-workspace--tile
+             (append (take (1- agent-shell-workspace--max-tiles) shown)
+                     (list buffer)))
+          (user-error nil))))
+    (agent-shell-workspace--show buffer)))
 
 ;;; Rendering
 
@@ -396,7 +408,7 @@ This does nothing while shells are tiled."
          (default-directory (if (buffer-live-p buffer)
                                 (buffer-local-value 'default-directory buffer)
                               default-directory))
-         (agent-shell-display-action '(agent-shell-workspace--display-in-main)))
+         (agent-shell-display-action '(agent-shell-workspace-display-tile)))
     (agent-shell-new-shell)
     (agent-shell-workspace-sidebar-refresh)))
 
@@ -434,7 +446,7 @@ The main area shows another shell when none of its shells is left."
   "Restart the shell at point with a new session in the same directory."
   (interactive nil agent-shell-workspace-sidebar-mode)
   (let ((buffer (agent-shell-workspace--at-point))
-        (agent-shell-display-action '(agent-shell-workspace--display-in-main)))
+        (agent-shell-display-action '(agent-shell-workspace-display-tile)))
     (when (yes-or-no-p (format "Restart %s? " (buffer-name buffer)))
       (with-current-buffer buffer
         (agent-shell-restart))
@@ -704,7 +716,7 @@ Return nil, so that as a display action it lets the next one run."
       (if-let* ((shells (agent-shell-buffers)))
           (switch-to-buffer (car shells))
         (let ((agent-shell-display-action
-               '(agent-shell-workspace--display-in-main)))
+               '(agent-shell-workspace-display-tile)))
           (agent-shell))))
     (agent-shell-workspace--keep-first)
     (agent-shell-workspace--isolate)
