@@ -259,8 +259,9 @@ depend on :target, the kind of thing the comment is on (see
             :stash name at comment time; and :quote, the part of a
             commit message quoted, or nil.
  `group'    :group, the section type `staged', `unstaged' or `untracked'.
- `section'  the section's :type, its :value when that is a string, and
-            its :heading line as shown.
+ `section'  the section's :type, its :value when that is a string, its
+            :ident, which tells it from others of its type whatever its
+            value is, and its :heading line as shown.
  `step'     :where, the walkthrough's diff label, and :step, what
             `walkthrough-comment-target' returned.")
 
@@ -465,6 +466,7 @@ its stash, and any other root is refused."
         (list :target 'section
               :type (oref section type)
               :value (and (stringp value) (substring-no-properties value))
+              :ident (magit-section-ident-value section)
               :heading (magit-review--heading-line section)))))))
 
 (defun magit-review--heading-line (section)
@@ -1810,8 +1812,8 @@ once, below the last of them in the buffer.  Meant for
                           (eq (plist-get c :group) type)
                         (and (eq (plist-get c :type) type)
                              (not (eq section magit-root-section))
-                             (or (null (plist-get c :value))
-                                 (equal (plist-get c :value) (oref section value)))))
+                             (equal (plist-get c :ident)
+                                    (magit-section-ident-value section))))
                   (push (oref section start) (gethash c below))))))))
         (let (lines)
           (dolist (c comments)

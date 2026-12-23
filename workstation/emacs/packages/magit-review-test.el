@@ -923,6 +923,32 @@ comment shows in the status and refs buffers alike."
                            "\n"
                            "Too many\n")))))
 
+;; Stands in for a forge topic: the value of its section is an object, a
+;; new one after every refresh, that Magit identifies by its id.
+(defclass magit-review-test--topic () ((id :initarg :id)))
+
+(cl-defmethod magit-section-ident-value ((topic magit-review-test--topic))
+  "Return the id of TOPIC."
+  (oref topic id))
+
+(defun magit-review-test--insert-topics ()
+  "Insert two sections of type `issue\=' whose values are objects."
+  (dolist (id '(1 2))
+    (magit-insert-section (issue (magit-review-test--topic :id id))
+      (insert (format "#%d Topic\n" id)))))
+
+(ert-deftest magit-review-test-object-valued-section ()
+  "A comment on a forge issue is drawn below that issue only."
+  (magit-review-test--with-repo
+    (let ((magit-status-sections-hook '(magit-review-test--insert-topics)))
+      (with-current-buffer (magit-review-test--status)
+        (magit-review-test--goto "^#2 Topic")
+        (magit-review-comment "Fix this")
+        (dotimes (_ 2)
+          (should (equal (magit-review-test--plain (magit-review-test--drawn))
+                         '(("#2 Topic" . "\n    ▶ Fix this"))))
+          (magit-refresh-buffer))))))
+
 (ert-deftest magit-review-test-direct-comment-on-tag ()
   "A direct comment works on any item, such as a tag."
   (magit-review-test--with-repo
