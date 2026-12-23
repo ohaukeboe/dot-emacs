@@ -630,6 +630,35 @@ A prettier startup screen
     (which-key-mode))
 #+end_src
 
+** Ultra Scroll
+An amazing litte package that makes scrolling actually feel smooth. This is especially nice when having images in the buffer.
+
+#+begin_src elisp
+  (use-package ultra-scroll
+    :ensure t
+    :init
+    (setq scroll-conservatively 101 ; important!
+          scroll-margin 0)
+    :config
+    (ultra-scroll-mode 1))
+#+end_src
+
+** Olivetti
+Make text more readable by narrowing the text at the center of the screen. This is useful for writing prose with visual-line-mode enabled.
+
+#+begin_src elisp
+  (use-package olivetti
+    :ensure t
+    ;; The walkthrough buffer turns it on itself, with a width of its own.
+    :commands olivetti-mode
+    :init
+    ;; Depth -1: before the document look, which sets a buffer-local width.
+    (add-hook 'org-mode-hook #'olivetti-mode -1)
+    :custom (olivetti-body-width 90)
+    :bind
+    ("C-c t o" . olivetti-mode))
+#+end_src
+
 * Completion and navigation
 ** Corfu
 Corfu is a completion framework that provides a horizontal completion UI. It is a very simple package that does not provide any completion backends.
@@ -2185,6 +2214,74 @@ is the one thing on screen.
       (magit-status root)))
 #+end_src
 
+** nix-init
+Scaffolds a Nix development environment for a project.  =nix-init-project=
+prompts for one of four /environment kinds/ -- =shell=, =flake=, =devenv=,
+=services-flake= -- writes that kind's files from the templates in
+=packages/nix-init-templates/=, writes an =.envrc= carrying its loader
+directive, and appends the =.gitignore= entries it needs.
+=nix-init-edit= opens the main file of whichever kind a project already has.
+
+=direnv= only ever enters an environment, so services are started separately:
+=nix-init-services-up=, =-down=, =-status= and =-attach=.  Both
+service-capable kinds ship a justfile, so Emacs and a terminal run the same
+recipes.  The two differ in one way worth knowing: process-compose streams
+plain logs with its TUI off, so services-flake keeps a live compilation
+buffer, while devenv has no streaming mode and starts detached, leaving its
+buffer to exit at once -- read state back with =nix-init-services-status=.
+Attaching needs a tty, so it runs in =eat= rather than a compilation buffer.
+
+Secrets are a separate axis from the kind: any kind can carry any of three
+/secrets backends/, or none, and =nix-init-secrets= adds one to whatever
+environment a project already has -- secrets are rarely wanted the minute a
+project is created.  =sops= commits an encrypted file; =dotenv= keeps a
+plaintext, gitignored =.env=; =secretspec= declares secret /names/ in
+=secretspec.toml= and resolves them through sops, which is what devenv
+integrates with natively.
+
+The backends differ in how far a secret reaches, which is the part worth
+being deliberate about.  =dotenv= is load-time: direnv exports it on entering
+the directory, and with =envrc= that means every subprocess Emacs spawns in
+that project inherits it.  =sops= and =secretspec= are explicit-run -- the
+secret reaches only the process that asked, through =nix-init-secrets-run=.
+Reach for those two when the secret actually matters.
+
+Nothing here ever creates key material.  =nix-init-secrets= writes
+configuration referencing the recipient in =nix-init-sops-recipient= and
+reports what is left to do; generating an age key, and choosing where it
+lives, stays a deliberate act.  That recipient is deliberately not the shared
+host key -- see =docs/adr/0002-project-scoped-age-key.md=.
+
+The private half of that recipient is a sops secret like any other
+(=workstation/sops.nix=), rendered to =~/.config/sops/age/projects.txt= and
+reached through =SOPS_AGE_KEY_CMD=.  sops unions the identities it finds
+across its sources, so a scaffolded project decrypts with the projects key
+while this repository still decrypts with the host key, and a freshly
+provisioned machine needs no extra step.
+
+Everything lives under the =C-c v= prefix: =n= new environment, =e= edit,
+=k= add secrets, =r= run with secrets, then =u= up, =d= down, =s= status,
+=a= attach.  =C-c n= is org-roam, so the obvious =n= for nix was taken.
+
+#+begin_src elisp
+  (use-package nix-init
+    :custom
+    ;; Projects-scoped age key -- deliberately not the shared host key. The
+    ;; private half lands as ~/.config/sops/age/projects.txt; see
+    ;; docs/adr/0002-project-scoped-age-key.md.
+    (nix-init-sops-recipient
+     "age1ayjhzr43v5srdntf7wl0zzxjsru9rf5xy9an07v0jck6ff6kp4ps8jfztn")
+    :bind
+    ("C-c v n" . nix-init-project)
+    ("C-c v e" . nix-init-edit)
+    ("C-c v k" . nix-init-secrets)
+    ("C-c v r" . nix-init-secrets-run)
+    ("C-c v u" . nix-init-services-up)
+    ("C-c v d" . nix-init-services-down)
+    ("C-c v s" . nix-init-services-status)
+    ("C-c v a" . nix-init-services-attach))
+#+end_src
+
 ** Projection
 
 #+begin_src elisp
@@ -2434,6 +2531,92 @@ Visualize the colors of color codes
     :after prog-mode
     :config
     (editorconfig-mode 1))
+#+end_src
+
+** Compile multi
+
+#+begin_src elisp
+  (use-package compile-multi
+    :ensure t
+    :defer t)
+
+  (use-package consult-compile-multi
+    :ensure t
+    :after compile-multi
+    :demand t
+    :config (consult-compile-multi-mode))
+
+  (use-package compile-multi-nerd-icons
+    :ensure t
+    :after nerd-icons-completion
+    :after compile-multi
+    :demand t)
+#+end_src
+
+** Smartparens
+
+#+begin_src elisp
+  (use-package smartparens
+    :ensure t
+    :disabled
+    :hook
+    (prog-mode text-mode markdown-mode)
+    :bind
+    (:map smartparens-mode-map
+          ("C-M-f" . sp-forward-sexp)
+          ("C-M-b" . sp-backward-sexp)
+          ("C-M-d" . sp-down-sexp)
+          ("C-M-u" . sp-backward-up-sexp)
+          ("C-M-n" . sp-next-sexp)
+          ("C-M-p" . sp-previous-sexp)
+          ("C-S-d" . sp-beginning-of-sexp)
+          ("C-S-a" . sp-end-of-sexp)
+          ("C-M-k" . sp-kill-sexp)
+          ("C-M-w" . sp-copy-sexp)
+          ("C-<backspace>" . sp-backward-unwrap-sexp)
+          ;; ;; ("C-M-t" . sp-transpose-sexp)
+          ("M-D" . sp-splice-sexp)
+          ("C-<right>" . sp-forward-slurp-sexp)
+          ("C-<left>" . sp-forward-barf-sexp)
+          ("C-M-<left>" . sp-backward-slurp-sexp)
+          ("C-M-<right>" . sp-backward-barf-sexp)
+          ("C-]" . sp-select-previous-thing-exchange)
+          ("C-M-[" . sp-select-next-thing))
+
+    :config
+    (show-smartparens-global-mode t)
+    ;; load default config
+    (require 'smartparens-config))
+#+end_src
+
+** Prettier
+
+#+begin_src elisp
+  (use-package prettier
+    :ensure t
+    :commands prettier-mode)
+#+end_src
+
+** Direnv
+Integrate [[https://direnv.net/][direnv]] in emacs.
+
+[[https://github.com/purcell/envrc][envrc]] rather than =direnv.el=: =direnv-mode= swaps the *global*
+=process-environment= as point moves between buffers, so two projects open at
+once overwrite each other and every buffer switch costs a =direnv export json=
+round trip.  =envrc= binds =process-environment= and =exec-path= buffer-locally
+and caches per =.envrc= directory, so the export runs once per project.  A
+=compile= or =vterm= buffer spawned from a project buffer then inherits that
+project's environment, which is what makes per-project services (=nix run
+.#dev=, =devenv up=) work in parallel.
+
+=envrc-global-mode= has to wrap a buffer before anything in it starts a
+subprocess, hence =after-init= rather than a mode hook.  Do not enable
+=direnv-mode= alongside it; the global and buffer-local strategies fight.
+
+#+begin_src elisp
+  (use-package envrc
+    :ensure t
+    :hook (after-init . envrc-global-mode))
 #+end_src
 
 * Languages
@@ -2879,6 +3062,18 @@ recipe ends, and =C-u C-x p J= opens a =justl= buffer whose shell commands
     (advice-add 'justl-exec-ghostel :around #'my/justl-exec-in-rex))
 #+end_src
 
+** Make
+
+#+begin_src elisp
+  (use-package makefile-executor
+    :ensure t
+    :hook
+    ('makefile-mode-hook 'makefile-executor-mode))
+    ;; :general
+    ;; (oh/leader-key
+    ;;   "cb" '(makefile-executor-execute-project-target :wk "Run make command")))
+#+end_src
+
 ** Elisp
 
 #+begin_src elisp
@@ -3104,62 +3299,6 @@ A change to how this is written or shown is mirrored in =workstation/agents/skil
     :config
     (add-to-list 'org-babel-load-languages '(mermaid . t))
     (pele-babel-enable-mermaid))
-#+end_src
-
-** Live HTML
-=C-c C-c= on an =html= source block shows the page as its result, live: it
-animates, and a click on it goes to the page and gives it the keyboard, the
-wheel and pointer motion.  =C-g= or a click elsewhere gives the keys back.
-=:width= and =:height= size the page in pixels (640 by 360 without them).
-The page is aligned like images, by =org-image-align=, so here it is centred.
-=M-x ob-html-kill= ends all pages and their browser.
-
-A change to how this is written or shown is mirrored in =workstation/agents/skills/design-document/features.org=, the one description agents write design documents from.
-
-=ob-html.el= (=packages/=, ERT suite =nix build .#test-ob-html=) starts one
-headless Chromium for all blocks and reads its screencast over the DevTools
-protocol.  The frames are drawn into a canvas image, which Emacs 32 has and
-Emacs 31 gets from the canvas patch in =workstation/home.nix=, by the
-=embr-canvas= module (=workstation/emacs/embr-canvas.nix=).  The result in the
-file is only a placeholder line.  When one comes into sight, as after the file
-is reopened, its page starts again without executing the block: jit-lock notes
-the placeholders redisplay draws, so only the pages looked at start.  Chromium
-starts in the background and nothing waits for it.  =ob-html-restore= turns
-this off; it is also skipped while =org-confirm-babel-evaluate= would ask.
-
-#+begin_src elisp
-  (use-package ob-html
-    :after org
-    :demand t
-    :config
-    (add-to-list 'org-babel-load-languages '(html . t)))
-#+end_src
-
-** Design documents
-A /design document/ is one Org file, =docs/design/<slug>/design.org=, that Claude writes from a brief with the =design-document= skill and that is refined through remarks written into the file.  =#+DESIGN_DOC: 1= turns on =design-doc-mode=: the decision states OPEN, DECIDED and MOOT get their faces, =remark= blocks get a bar, PlantUML and Graphviz blocks get the theme's colours, and saving rewrites the decision index (a dynamic block) and the =AFFECTS= properties.
-
-Code in a document runs in one of two places.  Claude runs =design-doc-run <path>= in its sandbox: it executes the blocks marked =:eval yes=, in any Babel language, recalculates the tables, Lisp formulas included, and checks the LaTeX fragments with tectonic; it refuses to run outside the sandbox.  This Emacs, through the =open_design_doc= MCP tool below, only draws =mermaid=, =plantuml=, =dot= and =html= blocks, with a fixed set of header arguments, and reads the file with local variables off (=docs/adr/0013-design-document-code-runs-in-the-sandbox.md=). =C-c C-c= on a block, or recalculating a table, still runs it here with your access, as in any Org file.
-
-Keys, under =C-c C-d= (it shadows =org-deadline=, which a design document does not use):
-
-- =r= writes a remark after the element at point (after the drawer on a heading, after the region's end with a region),
-- =d= decides the decision at point: pick an option, the recommended one first, and a reason,
-- =s= saves and sends the remarks to the project's agent-shell,
-- =f= asks for a specification of the proposed feature at point; with =C-u=, or outside a feature once confirmed, of the whole design,
-- =n= moves to the next open decision,
-- =R= renders every diagram anew, =c= runs the checks.
-
-Start a document with =/design <brief>= in Claude; the usage guide is =docs/design-documents.md=.  What a document can show, and how each feature is written, is in =workstation/agents/skills/design-document/features.org=.  The package is =packages/design-doc.el= (ERT suite =nix build .#test-design-doc=); the command =design-doc-run= is built in =workstation/agents/design-doc.nix=.
-
-#+begin_src elisp
-  (use-package design-doc
-    :after org
-    :demand t
-    :hook (org-mode . design-doc-maybe-enable)
-    :custom
-    ;; No thread: the prompt goes to the project's main shell.
-    (design-doc-send-function
-     (lambda (prompt) (agent-shell-review-send prompt t))))
 #+end_src
 
 ** biblatex
@@ -4438,6 +4577,62 @@ It is nice sometimes to use org for presentations.
                 ;; (nano-modeline-org-mode))))
 #+end_src
 
+*** Live HTML
+=C-c C-c= on an =html= source block shows the page as its result, live: it
+animates, and a click on it goes to the page and gives it the keyboard, the
+wheel and pointer motion.  =C-g= or a click elsewhere gives the keys back.
+=:width= and =:height= size the page in pixels (640 by 360 without them).
+The page is aligned like images, by =org-image-align=, so here it is centred.
+=M-x ob-html-kill= ends all pages and their browser.
+
+A change to how this is written or shown is mirrored in =workstation/agents/skills/design-document/features.org=, the one description agents write design documents from.
+
+=ob-html.el= (=packages/=, ERT suite =nix build .#test-ob-html=) starts one
+headless Chromium for all blocks and reads its screencast over the DevTools
+protocol.  The frames are drawn into a canvas image, which Emacs 32 has and
+Emacs 31 gets from the canvas patch in =workstation/home.nix=, by the
+=embr-canvas= module (=workstation/emacs/embr-canvas.nix=).  The result in the
+file is only a placeholder line.  When one comes into sight, as after the file
+is reopened, its page starts again without executing the block: jit-lock notes
+the placeholders redisplay draws, so only the pages looked at start.  Chromium
+starts in the background and nothing waits for it.  =ob-html-restore= turns
+this off; it is also skipped while =org-confirm-babel-evaluate= would ask.
+
+#+begin_src elisp
+  (use-package ob-html
+    :after org
+    :demand t
+    :config
+    (add-to-list 'org-babel-load-languages '(html . t)))
+#+end_src
+
+*** Design documents
+A /design document/ is one Org file, =docs/design/<slug>/design.org=, that Claude writes from a brief with the =design-document= skill and that is refined through remarks written into the file.  =#+DESIGN_DOC: 1= turns on =design-doc-mode=: the decision states OPEN, DECIDED and MOOT get their faces, =remark= blocks get a bar, PlantUML and Graphviz blocks get the theme's colours, and saving rewrites the decision index (a dynamic block) and the =AFFECTS= properties.
+
+Code in a document runs in one of two places.  Claude runs =design-doc-run <path>= in its sandbox: it executes the blocks marked =:eval yes=, in any Babel language, recalculates the tables, Lisp formulas included, and checks the LaTeX fragments with tectonic; it refuses to run outside the sandbox.  This Emacs, through the =open_design_doc= MCP tool below, only draws =mermaid=, =plantuml=, =dot= and =html= blocks, with a fixed set of header arguments, and reads the file with local variables off (=docs/adr/0013-design-document-code-runs-in-the-sandbox.md=). =C-c C-c= on a block, or recalculating a table, still runs it here with your access, as in any Org file.
+
+Keys, under =C-c C-d= (it shadows =org-deadline=, which a design document does not use):
+
+- =r= writes a remark after the element at point (after the drawer on a heading, after the region's end with a region),
+- =d= decides the decision at point: pick an option, the recommended one first, and a reason,
+- =s= saves and sends the remarks to the project's agent-shell,
+- =f= asks for a specification of the proposed feature at point; with =C-u=, or outside a feature once confirmed, of the whole design,
+- =n= moves to the next open decision,
+- =R= renders every diagram anew, =c= runs the checks.
+
+Start a document with =/design <brief>= in Claude; the usage guide is =docs/design-documents.md=.  What a document can show, and how each feature is written, is in =workstation/agents/skills/design-document/features.org=.  The package is =packages/design-doc.el= (ERT suite =nix build .#test-design-doc=); the command =design-doc-run= is built in =workstation/agents/design-doc.nix=.
+
+#+begin_src elisp
+  (use-package design-doc
+    :after org
+    :demand t
+    :hook (org-mode . design-doc-maybe-enable)
+    :custom
+    ;; No thread: the prompt goes to the project's main shell.
+    (design-doc-send-function
+     (lambda (prompt) (agent-shell-review-send prompt t))))
+#+end_src
+
 *** oc-pandoc
 Export dispatcher using pandoc
 
@@ -4961,26 +5156,14 @@ survive Emacs restarts: =C-z= is back in the shells left behind.
           ("t" . consult-rexel-project)))
 #+end_src
 
-** Direnv
-Integrate [[https://direnv.net/][direnv]] in emacs.
-
-[[https://github.com/purcell/envrc][envrc]] rather than =direnv.el=: =direnv-mode= swaps the *global*
-=process-environment= as point moves between buffers, so two projects open at
-once overwrite each other and every buffer switch costs a =direnv export json=
-round trip.  =envrc= binds =process-environment= and =exec-path= buffer-locally
-and caches per =.envrc= directory, so the export runs once per project.  A
-=compile= or =vterm= buffer spawned from a project buffer then inherits that
-project's environment, which is what makes per-project services (=nix run
-.#dev=, =devenv up=) work in parallel.
-
-=envrc-global-mode= has to wrap a buffer before anything in it starts a
-subprocess, hence =after-init= rather than a mode hook.  Do not enable
-=direnv-mode= alongside it; the global and buffer-local strategies fight.
+** eshell
 
 #+begin_src elisp
-  (use-package envrc
-    :ensure t
-    :hook (after-init . envrc-global-mode))
+  (use-package eshell
+    :bind
+    ("C-c e" . eshell)
+    :config
+    (add-hook 'eshell-mode-hook (lambda () (setenv "TERM" "xterm-256color"))))
 #+end_src
 
 ** PDF
@@ -5039,319 +5222,7 @@ subprocess, hence =after-init= rather than a mode hook.  Do not enable
     (nov-mode . olivetti-mode))
 #+end_src
 
-* Misc
-** Visual replace
-
-#+begin_src elisp
-  (use-package visual-replace
-    :ensure t
-    :config
-    (visual-replace-global-mode 1))
-
-  (use-package anzu
-    :ensure t
-    :disabled
-    :bind
-    ([remap query-replace] . anzu-query-replace)
-    ([remap query-replace-regexp] . anzu-query-replace-regexp)
-    :config
-    (global-anzu-mode 1))
-#+end_src
-** Postgresql
-
-PGmacs' worker thread loops forever when it can't reach the database, logging
-`PGmacs worker thread error' to `*Messages*'. Its loop only catches `error', so a
-`quit' signal ends it.
-
-#+begin_src elisp
-  (defun my/pgmacs-kill-worker-threads ()
-    "Stop every PGmacs worker thread by signalling `quit' to it."
-    (interactive)
-    (let ((count 0))
-      (dolist (th (all-threads))
-        (when (equal (thread-name th) "PGmacs worker thread")
-          (thread-signal th 'quit nil)
-          (setq count (1+ count))))
-      (message "Signalled %d PGmacs worker thread(s)" count)))
-
-  (use-package pg
-    :ensure t
-    :after pgmacs)
-
-  (use-package pgmacs
-    :preface
-    ;; For the `outline-1' colour below, read while this form is evaluated.
-    (require 'outline)
-    :custom
-    (pgmacs-schemaspy-cmdline "podman run -v %D:/output --userns=keep-id --network=host docker.io/schemaspy/schemaspy:latest -t pgsql11 -host %h -port %P -u %u -p %p -db %d -imageformat svg")
-
-    :custom-face
-    (pgmacs-table-data ((nil (:inherit default
-                                       :foreground unspecified))))
-    (pgmacs-column-foreign-key ((nil (:foreground ,(face-foreground 'outline-1)))))
-    (pgmacs-highlighted ((nil (:inherit outline-2
-                                        :foreground unspecified))))
-    (pgmacs-table-header ((t (:inherit default
-                                       :foreground unspecified
-                                       :background unspecified))))
-    :bind
-    ("C-c o p" . pgmacs-open-uri)
-
-    :config
-    ;; Here rather than in :custom: the face belongs to markdown-mode, which
-    ;; has to be loaded before its colour is read.
-    (require 'markdown-mode)
-    (customize-set-variable
-     'pgmacs-row-colors
-     (list (face-background 'default) (face-background 'markdown-code-face)))
-
-    (defun pgmacs--svg-icon-database ()
-      "Return a nerd-icon for a database."
-      (if (fboundp 'nerd-icons-mdicon)
-          (nerd-icons-mdicon "nf-md-database" :face 'nerd-icons)
-        " "))
-
-    (defun pgmacs--svg-icon-user ()
-      "Return a nerd-icon for a user."
-      (if (fboundp 'nerd-icons-mdicon)
-          (nerd-icons-mdicon "nf-md-account" :face 'nerd-icons)
-        " "))
-
-    (defun pgmacs--svg-icon-table ()
-      "Return a nerd-icon for a table."
-      (if (fboundp 'nerd-icons-mdicon)
-          (nerd-icons-mdicon "nf-md-table" :face 'nerd-icons)
-        " "))
-
-    (defun pgmacs--svg-icon-comment ()
-      "Return a nerd-icon for a comment."
-      (if (fboundp 'nerd-icons-mdicon)
-          (nerd-icons-mdicon "nf-md-comment_text" :face 'nerd-icons)
-        " "))
-
-    (defun pgmacs--svg-icon-replication ()
-      "Return a nerd-icon for replication."
-      (if (fboundp 'nerd-icons-mdicon)
-          (nerd-icons-mdicon "nf-md-sync" :face 'nerd-icons)
-        " "))
-    (setq pgmacs-table-list-buttons
-      (list (pgmacs-shortcut-button
-             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(questdb spanner materialize ydb))))
-  	       :label "Display procedures"
-             :action #'pgmacs--display-procedures
-             :help-echo "Display a table with all functions and procedures")
-  	      (pgmacs-shortcut-button
-             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(cratedb questdb spanner materialize risingwave))))
-  	       :label "Display running queries"
-             :action #'pgmacs--display-running-queries)
-            (pgmacs-shortcut-button
-             :label "Display databases"
-             :action #'pgmacs--display-database-list)
-  	      (pgmacs-shortcut-button
-             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(spanner))))
-  	       :label "More backend information"
-             :action #'pgmacs--display-backend-information)
-  	      (pgmacs-shortcut-button
-             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(questdb ydb))))
-  	       :label "PostgreSQL settings"
-             :action (lambda (&rest _ignore)
-                       (pgmacs-show-result pgmacs--con "SELECT * FROM pg_settings")))
-  	      (pgmacs-shortcut-button
-             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(cratedb questdb spanner materialize risingwave))))
-  	       :label "Stat activity"
-             :action #'pgmacs--display-stat-activity
-             :help-echo "Show information from the pg_stat_activity table")
-            (pgmacs-shortcut-button
-             :condition (lambda () (eq (pgcon-server-variant pgmacs--con) 'risingwave))
-             :label "Show jobs"
-             :action #'pgmacs--display-jobs/risingwave
-             :help-echo "Show all streaming jobs in process")
-            (pgmacs-shortcut-button
-             :condition (lambda () (eq (pgcon-server-variant pgmacs--con) 'materialize))
-             :label "Show connections"
-             :action #'pgmacs--display-connections/materialize
-             :help-echo "Show all connections configured in Materialize")
-  	      (pgmacs-shortcut-button
-             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(cratedb questdb spanner materialize risingwave))))
-  	       :label "Replication stats"
-  	       :action #'pgmacs--display-replication-stats
-  	       :help-echo "Show information on PostgreSQL replication status")
-            (pgmacs-shortcut-button
-             :label "Disconnect"
-             :action #'pgmacs-disconnect
-             :help-echo "Close this connection to PostgreSQL"))))
-#+end_src
-
-** Compile multi
-
-#+begin_src elisp
-  (use-package compile-multi
-    :ensure t
-    :defer t)
-
-  (use-package consult-compile-multi
-    :ensure t
-    :after compile-multi
-    :demand t
-    :config (consult-compile-multi-mode))
-
-  (use-package compile-multi-nerd-icons
-    :ensure t
-    :after nerd-icons-completion
-    :after compile-multi
-    :demand t)
-#+end_src
-
-** Run shell command on save
-
-#+begin_src elisp
-  (defun my/run-shell-cmd-on-save (cmd)
-    "Run CMD in the shell when the current buffer is saved."
-    (let ((file (buffer-file-name)))
-      (if file
-          (async-shell-command
-           (format cmd
-                   (shell-quote-argument file)))
-        (message "No file associated with this buffer"))))
-#+end_src
-
-** Yasnippet
-#+begin_src elisp
-  (use-package yasnippet
-    :ensure t
-    ;; On the first idle second rather than during startup.
-    :defer 1
-    :config
-    (yas-global-mode 1))
-#+end_src
-** Smartparens
-
-#+begin_src elisp
-  (use-package smartparens
-    :ensure t
-    :disabled
-    :hook
-    (prog-mode text-mode markdown-mode)
-    :bind
-    (:map smartparens-mode-map
-          ("C-M-f" . sp-forward-sexp)
-          ("C-M-b" . sp-backward-sexp)
-          ("C-M-d" . sp-down-sexp)
-          ("C-M-u" . sp-backward-up-sexp)
-          ("C-M-n" . sp-next-sexp)
-          ("C-M-p" . sp-previous-sexp)
-          ("C-S-d" . sp-beginning-of-sexp)
-          ("C-S-a" . sp-end-of-sexp)
-          ("C-M-k" . sp-kill-sexp)
-          ("C-M-w" . sp-copy-sexp)
-          ("C-<backspace>" . sp-backward-unwrap-sexp)
-          ;; ;; ("C-M-t" . sp-transpose-sexp)
-          ("M-D" . sp-splice-sexp)
-          ("C-<right>" . sp-forward-slurp-sexp)
-          ("C-<left>" . sp-forward-barf-sexp)
-          ("C-M-<left>" . sp-backward-slurp-sexp)
-          ("C-M-<right>" . sp-backward-barf-sexp)
-          ("C-]" . sp-select-previous-thing-exchange)
-          ("C-M-[" . sp-select-next-thing))
-
-    :config
-    (show-smartparens-global-mode t)
-    ;; load default config
-    (require 'smartparens-config))
-#+end_src
-** Prettier
-
-#+begin_src elisp
-  (use-package prettier
-    :ensure t
-    :commands prettier-mode)
-#+end_src
-
-** Docker
-
-[[https://www.rahuljuliato.com/posts/emacs-docker-podman][This]] is a nice blog about how to manage Docker/Podman containers from Emacs. First stepp is to make it easy to choose between using Docker and Podman.
-
-#+begin_src elisp
-  (defcustom my/docker-executable 'docker
-    "The executable to be used with docker-mode."
-    :type '(choice
-  		  (const :tag "podman" podman)
-  		  (const :tag "docker" docker))
-    :group 'oskah)
-#+end_src
-
-Since I tend to use both Docker and Podman interchangeably, I also define a function to toggle the executable. I also implement a hook that runs when changing it.
-
-#+begin_src elisp
-  (defvar my/toggle-docker-executable-hook nil
-    "Hook run after changing the docker executable")
-
-  (defun my/toggle-docker-executable ()
-    "Toggle between 'docker' and 'podman' for my/docker-executable."
-    (interactive)
-    (setq my/docker-executable
-          (if (eq my/docker-executable 'docker) 'podman 'docker))
-    (message "Docker executable set to: %s" my/docker-executable)
-    (run-hook-with-args 'my/toggle-docker-executable-hook my/docker-executable))
-#+end_src
-
-Next up, the =docker= package is good at handling containers.
-
-#+begin_src elisp
-  (use-package docker
-    :ensure t
-    :bind
-    (("C-c c" . docker)
-     ("C-c t d" . my/toggle-docker-executable))
-
-    :preface
-    (defun my/set-docker-executable (executable)
-      (pcase executable
-        ('docker
-         (setf docker-command "docker"
-               docker-compose-command "docker-compose"
-               docker-container-tramp-method "docker"))
-        ('podman
-         (setf docker-command "podman"
-               docker-compose-command "podman-compose"
-               docker-container-tramp-method "podman"))))
-
-    :config
-    (my/set-docker-executable my/docker-executable)
-    (add-hook 'my/toggle-docker-executable-hook
-              (lambda (new-value)
-                (my/set-docker-executable new-value))))
-#+end_src
-
-** eshell
-
-#+begin_src elisp
-  (use-package eshell
-    :bind
-    ("C-c e" . eshell)
-    :config
-    (add-hook 'eshell-mode-hook (lambda () (setenv "TERM" "xterm-256color"))))
-#+end_src
-** Make
-
-#+begin_src elisp
-  (use-package makefile-executor
-    :ensure t
-    :hook
-    ('makefile-mode-hook 'makefile-executor-mode))
-    ;; :general
-    ;; (oh/leader-key
-    ;;   "cb" '(makefile-executor-execute-project-target :wk "Run make command")))
-#+end_src
-** Sops
-
-#+begin_src elisp
-  (use-package sops
-    :ensure t
-    :init
-    (global-sops-mode 1))
-#+end_src
-
+* AI
 ** Copilot
 
 #+begin_src elisp
@@ -5384,74 +5255,6 @@ Next up, the =docker= package is good at handling containers.
   ;;                  (electric-pair-mode 1)))
   ;;      (progn (copilot-mode 1)
   ;;              (electric-pair-mode -1))))
-#+end_src
-
-** nix-init
-Scaffolds a Nix development environment for a project.  =nix-init-project=
-prompts for one of four /environment kinds/ -- =shell=, =flake=, =devenv=,
-=services-flake= -- writes that kind's files from the templates in
-=packages/nix-init-templates/=, writes an =.envrc= carrying its loader
-directive, and appends the =.gitignore= entries it needs.
-=nix-init-edit= opens the main file of whichever kind a project already has.
-
-=direnv= only ever enters an environment, so services are started separately:
-=nix-init-services-up=, =-down=, =-status= and =-attach=.  Both
-service-capable kinds ship a justfile, so Emacs and a terminal run the same
-recipes.  The two differ in one way worth knowing: process-compose streams
-plain logs with its TUI off, so services-flake keeps a live compilation
-buffer, while devenv has no streaming mode and starts detached, leaving its
-buffer to exit at once -- read state back with =nix-init-services-status=.
-Attaching needs a tty, so it runs in =eat= rather than a compilation buffer.
-
-Secrets are a separate axis from the kind: any kind can carry any of three
-/secrets backends/, or none, and =nix-init-secrets= adds one to whatever
-environment a project already has -- secrets are rarely wanted the minute a
-project is created.  =sops= commits an encrypted file; =dotenv= keeps a
-plaintext, gitignored =.env=; =secretspec= declares secret /names/ in
-=secretspec.toml= and resolves them through sops, which is what devenv
-integrates with natively.
-
-The backends differ in how far a secret reaches, which is the part worth
-being deliberate about.  =dotenv= is load-time: direnv exports it on entering
-the directory, and with =envrc= that means every subprocess Emacs spawns in
-that project inherits it.  =sops= and =secretspec= are explicit-run -- the
-secret reaches only the process that asked, through =nix-init-secrets-run=.
-Reach for those two when the secret actually matters.
-
-Nothing here ever creates key material.  =nix-init-secrets= writes
-configuration referencing the recipient in =nix-init-sops-recipient= and
-reports what is left to do; generating an age key, and choosing where it
-lives, stays a deliberate act.  That recipient is deliberately not the shared
-host key -- see =docs/adr/0002-project-scoped-age-key.md=.
-
-The private half of that recipient is a sops secret like any other
-(=workstation/sops.nix=), rendered to =~/.config/sops/age/projects.txt= and
-reached through =SOPS_AGE_KEY_CMD=.  sops unions the identities it finds
-across its sources, so a scaffolded project decrypts with the projects key
-while this repository still decrypts with the host key, and a freshly
-provisioned machine needs no extra step.
-
-Everything lives under the =C-c v= prefix: =n= new environment, =e= edit,
-=k= add secrets, =r= run with secrets, then =u= up, =d= down, =s= status,
-=a= attach.  =C-c n= is org-roam, so the obvious =n= for nix was taken.
-
-#+begin_src elisp
-  (use-package nix-init
-    :custom
-    ;; Projects-scoped age key -- deliberately not the shared host key. The
-    ;; private half lands as ~/.config/sops/age/projects.txt; see
-    ;; docs/adr/0002-project-scoped-age-key.md.
-    (nix-init-sops-recipient
-     "age1ayjhzr43v5srdntf7wl0zzxjsru9rf5xy9an07v0jck6ff6kp4ps8jfztn")
-    :bind
-    ("C-c v n" . nix-init-project)
-    ("C-c v e" . nix-init-edit)
-    ("C-c v k" . nix-init-secrets)
-    ("C-c v r" . nix-init-secrets-run)
-    ("C-c v u" . nix-init-services-up)
-    ("C-c v d" . nix-init-services-down)
-    ("C-c v s" . nix-init-services-status)
-    ("C-c v a" . nix-init-services-attach))
 #+end_src
 
 ** gptel
@@ -6650,6 +6453,236 @@ The commands live outside the =use-package= block, so the keys work before
     :commands (lsp-mcp-enable lsp-mcp-disable))
 #+end_src
 
+* Misc
+** Visual replace
+
+#+begin_src elisp
+  (use-package visual-replace
+    :ensure t
+    :config
+    (visual-replace-global-mode 1))
+
+  (use-package anzu
+    :ensure t
+    :disabled
+    :bind
+    ([remap query-replace] . anzu-query-replace)
+    ([remap query-replace-regexp] . anzu-query-replace-regexp)
+    :config
+    (global-anzu-mode 1))
+#+end_src
+** Postgresql
+
+PGmacs' worker thread loops forever when it can't reach the database, logging
+`PGmacs worker thread error' to `*Messages*'. Its loop only catches `error', so a
+`quit' signal ends it.
+
+#+begin_src elisp
+  (defun my/pgmacs-kill-worker-threads ()
+    "Stop every PGmacs worker thread by signalling `quit' to it."
+    (interactive)
+    (let ((count 0))
+      (dolist (th (all-threads))
+        (when (equal (thread-name th) "PGmacs worker thread")
+          (thread-signal th 'quit nil)
+          (setq count (1+ count))))
+      (message "Signalled %d PGmacs worker thread(s)" count)))
+
+  (use-package pg
+    :ensure t
+    :after pgmacs)
+
+  (use-package pgmacs
+    :preface
+    ;; For the `outline-1' colour below, read while this form is evaluated.
+    (require 'outline)
+    :custom
+    (pgmacs-schemaspy-cmdline "podman run -v %D:/output --userns=keep-id --network=host docker.io/schemaspy/schemaspy:latest -t pgsql11 -host %h -port %P -u %u -p %p -db %d -imageformat svg")
+
+    :custom-face
+    (pgmacs-table-data ((nil (:inherit default
+                                       :foreground unspecified))))
+    (pgmacs-column-foreign-key ((nil (:foreground ,(face-foreground 'outline-1)))))
+    (pgmacs-highlighted ((nil (:inherit outline-2
+                                        :foreground unspecified))))
+    (pgmacs-table-header ((t (:inherit default
+                                       :foreground unspecified
+                                       :background unspecified))))
+    :bind
+    ("C-c o p" . pgmacs-open-uri)
+
+    :config
+    ;; Here rather than in :custom: the face belongs to markdown-mode, which
+    ;; has to be loaded before its colour is read.
+    (require 'markdown-mode)
+    (customize-set-variable
+     'pgmacs-row-colors
+     (list (face-background 'default) (face-background 'markdown-code-face)))
+
+    (defun pgmacs--svg-icon-database ()
+      "Return a nerd-icon for a database."
+      (if (fboundp 'nerd-icons-mdicon)
+          (nerd-icons-mdicon "nf-md-database" :face 'nerd-icons)
+        " "))
+
+    (defun pgmacs--svg-icon-user ()
+      "Return a nerd-icon for a user."
+      (if (fboundp 'nerd-icons-mdicon)
+          (nerd-icons-mdicon "nf-md-account" :face 'nerd-icons)
+        " "))
+
+    (defun pgmacs--svg-icon-table ()
+      "Return a nerd-icon for a table."
+      (if (fboundp 'nerd-icons-mdicon)
+          (nerd-icons-mdicon "nf-md-table" :face 'nerd-icons)
+        " "))
+
+    (defun pgmacs--svg-icon-comment ()
+      "Return a nerd-icon for a comment."
+      (if (fboundp 'nerd-icons-mdicon)
+          (nerd-icons-mdicon "nf-md-comment_text" :face 'nerd-icons)
+        " "))
+
+    (defun pgmacs--svg-icon-replication ()
+      "Return a nerd-icon for replication."
+      (if (fboundp 'nerd-icons-mdicon)
+          (nerd-icons-mdicon "nf-md-sync" :face 'nerd-icons)
+        " "))
+    (setq pgmacs-table-list-buttons
+      (list (pgmacs-shortcut-button
+             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(questdb spanner materialize ydb))))
+  	       :label "Display procedures"
+             :action #'pgmacs--display-procedures
+             :help-echo "Display a table with all functions and procedures")
+  	      (pgmacs-shortcut-button
+             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(cratedb questdb spanner materialize risingwave))))
+  	       :label "Display running queries"
+             :action #'pgmacs--display-running-queries)
+            (pgmacs-shortcut-button
+             :label "Display databases"
+             :action #'pgmacs--display-database-list)
+  	      (pgmacs-shortcut-button
+             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(spanner))))
+  	       :label "More backend information"
+             :action #'pgmacs--display-backend-information)
+  	      (pgmacs-shortcut-button
+             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(questdb ydb))))
+  	       :label "PostgreSQL settings"
+             :action (lambda (&rest _ignore)
+                       (pgmacs-show-result pgmacs--con "SELECT * FROM pg_settings")))
+  	      (pgmacs-shortcut-button
+             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(cratedb questdb spanner materialize risingwave))))
+  	       :label "Stat activity"
+             :action #'pgmacs--display-stat-activity
+             :help-echo "Show information from the pg_stat_activity table")
+            (pgmacs-shortcut-button
+             :condition (lambda () (eq (pgcon-server-variant pgmacs--con) 'risingwave))
+             :label "Show jobs"
+             :action #'pgmacs--display-jobs/risingwave
+             :help-echo "Show all streaming jobs in process")
+            (pgmacs-shortcut-button
+             :condition (lambda () (eq (pgcon-server-variant pgmacs--con) 'materialize))
+             :label "Show connections"
+             :action #'pgmacs--display-connections/materialize
+             :help-echo "Show all connections configured in Materialize")
+  	      (pgmacs-shortcut-button
+             :condition (lambda () (not (member (pgcon-server-variant pgmacs--con) '(cratedb questdb spanner materialize risingwave))))
+  	       :label "Replication stats"
+  	       :action #'pgmacs--display-replication-stats
+  	       :help-echo "Show information on PostgreSQL replication status")
+            (pgmacs-shortcut-button
+             :label "Disconnect"
+             :action #'pgmacs-disconnect
+             :help-echo "Close this connection to PostgreSQL"))))
+#+end_src
+
+** Run shell command on save
+
+#+begin_src elisp
+  (defun my/run-shell-cmd-on-save (cmd)
+    "Run CMD in the shell when the current buffer is saved."
+    (let ((file (buffer-file-name)))
+      (if file
+          (async-shell-command
+           (format cmd
+                   (shell-quote-argument file)))
+        (message "No file associated with this buffer"))))
+#+end_src
+
+** Yasnippet
+#+begin_src elisp
+  (use-package yasnippet
+    :ensure t
+    ;; On the first idle second rather than during startup.
+    :defer 1
+    :config
+    (yas-global-mode 1))
+#+end_src
+** Docker
+
+[[https://www.rahuljuliato.com/posts/emacs-docker-podman][This]] is a nice blog about how to manage Docker/Podman containers from Emacs. First stepp is to make it easy to choose between using Docker and Podman.
+
+#+begin_src elisp
+  (defcustom my/docker-executable 'docker
+    "The executable to be used with docker-mode."
+    :type '(choice
+  		  (const :tag "podman" podman)
+  		  (const :tag "docker" docker))
+    :group 'oskah)
+#+end_src
+
+Since I tend to use both Docker and Podman interchangeably, I also define a function to toggle the executable. I also implement a hook that runs when changing it.
+
+#+begin_src elisp
+  (defvar my/toggle-docker-executable-hook nil
+    "Hook run after changing the docker executable")
+
+  (defun my/toggle-docker-executable ()
+    "Toggle between 'docker' and 'podman' for my/docker-executable."
+    (interactive)
+    (setq my/docker-executable
+          (if (eq my/docker-executable 'docker) 'podman 'docker))
+    (message "Docker executable set to: %s" my/docker-executable)
+    (run-hook-with-args 'my/toggle-docker-executable-hook my/docker-executable))
+#+end_src
+
+Next up, the =docker= package is good at handling containers.
+
+#+begin_src elisp
+  (use-package docker
+    :ensure t
+    :bind
+    (("C-c c" . docker)
+     ("C-c t d" . my/toggle-docker-executable))
+
+    :preface
+    (defun my/set-docker-executable (executable)
+      (pcase executable
+        ('docker
+         (setf docker-command "docker"
+               docker-compose-command "docker-compose"
+               docker-container-tramp-method "docker"))
+        ('podman
+         (setf docker-command "podman"
+               docker-compose-command "podman-compose"
+               docker-container-tramp-method "podman"))))
+
+    :config
+    (my/set-docker-executable my/docker-executable)
+    (add-hook 'my/toggle-docker-executable-hook
+              (lambda (new-value)
+                (my/set-docker-executable new-value))))
+#+end_src
+
+** Sops
+
+#+begin_src elisp
+  (use-package sops
+    :ensure t
+    :init
+    (global-sops-mode 1))
+#+end_src
+
 ** SICP
 Of course I need to have the wizard book as info pages :)
 
@@ -7014,20 +7047,6 @@ A better help buffer
     ;;   "mc" '(desktop-hard-clear :wk "clear desktop")))
 #+end_src
 
-** Olivetti
-Make text more readable by narrowing the text at the center of the screen. This is useful for writing prose with visual-line-mode enabled.
-
-#+begin_src elisp
-  (use-package olivetti
-    :ensure t
-    ;; The walkthrough buffer turns it on itself, with a width of its own.
-    :commands olivetti-mode
-    :hook (org-mode . olivetti-mode)
-    :custom (olivetti-body-width 90)
-    :bind
-    ("C-c t o" . olivetti-mode))
-#+end_src
-
 ** Tramp
 
 #+begin_src elisp
@@ -7042,17 +7061,4 @@ Make text more readable by narrowing the text at the center of the screen. This 
     (add-to-list 'tramp-remote-path 'tramp-own-remote-path))
 
 
-#+end_src
-
-** Ultra Scroll
-An amazing litte package that makes scrolling actually feel smooth. This is especially nice when having images in the buffer.
-
-#+begin_src elisp
-  (use-package ultra-scroll
-    :ensure t
-    :init
-    (setq scroll-conservatively 101 ; important!
-          scroll-margin 0)
-    :config
-    (ultra-scroll-mode 1))
 #+end_src
