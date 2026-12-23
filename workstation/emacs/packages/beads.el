@@ -104,15 +104,29 @@ one.  nil caches nothing."
 
 ;;; Talking to bd
 
+(defun beads-directory ()
+  "Return the .beads directory of the current repository, or nil.
+Every worktree shares the tracker of the main checkout, as in bd itself,
+so that one wins over the copy of a tracked .beads in a worktree, which
+holds no database."
+  (when-let* ((top (magit-toplevel)))
+    (let* ((default-directory top)
+           (common (magit-rev-parse-safe "--git-common-dir")))
+      (seq-find #'file-directory-p
+                (delq nil
+                      (list (and common
+                                 (expand-file-name
+                                  "../.beads/"
+                                  (magit-expand-git-file-name common)))
+                            (expand-file-name ".beads/" top)))))))
+
 (defun beads-toplevel ()
-  "Return the root of the current repository if it has a beads database.
-Return nil when bd is not installed, when there is no repository, when
-it has no .beads directory, or when it is remote -- running bd over
-Tramp is not worth the round trip during a refresh."
-  (and (not (file-remote-p default-directory))
-       (executable-find "bd")
-       (when-let* ((top (magit-toplevel)))
-         (and (file-directory-p (expand-file-name ".beads" top)) top))))
+  "Return the root of the current worktree if it has a beads database.
+Return nil when there is no repository, when it has no .beads directory
+\(see `beads-directory'), or when bd is not installed on its host."
+  (and (beads-directory)
+       (executable-find "bd" t)
+       (magit-toplevel)))
 
 (defun beads--failure-line (string)
   "Return the line of STRING that explains a failure, or nil.
@@ -146,8 +160,10 @@ row -- they cannot overlap, as the embedded database is locked.  Reading
 leaves a Dolt manifest's contents and its chunk journal's size as they
 were, and every write changes them, so together they say whether an
 answer read earlier still holds."
-  (when-let* ((manifests (file-expand-wildcards
-                          (expand-file-name ".beads/embeddeddolt/*/.dolt/noms/manifest"))))
+  (when-let* ((directory (beads-directory))
+              (manifests (file-expand-wildcards
+                          (expand-file-name "embeddeddolt/*/.dolt/noms/manifest"
+                                            directory))))
     (mapconcat (lambda (manifest)
                  (let ((dir (file-name-directory manifest)))
                    (concat (with-temp-buffer
@@ -187,7 +203,7 @@ Return a list of the exit status, stdout and stderr."
   (let ((stderr (make-temp-file "beads-stderr")))
     (unwind-protect
         (with-temp-buffer
-          (let ((status (apply #'call-process "bd" nil (list t stderr) nil args)))
+          (let ((status (apply #'process-file "bd" nil (list t stderr) nil args)))
             (list status
                   (buffer-string)
                   (with-temp-buffer
@@ -1058,11 +1074,12 @@ message was started from."
   (message "Abandoned"))
 
 (defun beads--with-text-file (text function)
-  "Call FUNCTION with the name of a file holding TEXT."
-  (let ((file (make-temp-file "beads-message")))
+  "Call FUNCTION with the name of a file holding TEXT.
+The file is on the host bd runs on, and the name is the one bd knows."
+  (let ((file (make-nearby-temp-file "beads-message")))
     (unwind-protect
         (progn (write-region text nil file nil 'silent)
-               (funcall function file))
+               (funcall function (file-local-name file)))
       (delete-file file))))
 
 ;;; Commands

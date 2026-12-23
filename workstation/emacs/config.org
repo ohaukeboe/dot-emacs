@@ -1119,10 +1119,11 @@ mtimes), so the full refresh only runs when there is something new to show.
           (file-attributes (expand-file-name "index" gitdir)))
          (file-attribute-modification-time
           (file-attributes (expand-file-name "logs/HEAD" gitdir)))
-         (and (file-directory-p (expand-file-name ".beads" top))
-              (file-attribute-modification-time
-               (file-attributes
-                (expand-file-name ".beads/last-touched" top)))))))
+         ;; The beads package loads after Magit.
+         (when-let* (((fboundp 'beads-directory))
+                     (beads (beads-directory)))
+           (file-attribute-modification-time
+            (file-attributes (expand-file-name "last-touched" beads)))))))
 
     (defun my/magit-auto-refresh--remember ()
       "Store the fingerprint after every refresh, whatever triggered it."
@@ -1718,10 +1719,7 @@ skill (if any) carries out the work stays my choice.  Both start a shell when
 the project has none; with several, the most recently used one gets the prompt
 (see [[*Review hand-off][Review hand-off]]), and =C-u= before =i= or =e= asks.
 
-The section is gated on =.beads/= existing at the repository root, so
-repositories without a tracker make no =bd= call at all.  =beads-show= also
-works on its own, reading an issue id with completion; it is deliberately
-unbound, since no prefix has an obvious free key for it yet.
+The section is gated on =.beads/= existing at the root of the main checkout or of the worktree, so repositories without a tracker make no =bd= call at all.  A linked worktree shows the tracker of the main checkout, as =bd= itself does.  In a repository opened over Tramp, =bd= runs on the remote host and has to be installed there.  =beads-show= also works on its own, reading an issue id with completion; it is deliberately unbound, since no prefix has an obvious free key for it yet.
 
 #+begin_src elisp
   (use-package beads

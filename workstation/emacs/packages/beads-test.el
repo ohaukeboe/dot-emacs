@@ -18,6 +18,7 @@
 
 (require 'ert)
 (require 'magit)
+(require 'tramp)
 (require 'beads)
 
 ;;;; Fixture
@@ -1178,6 +1179,74 @@ JOURNAL is the contents of the chunk journal, whose size the stamp reads."
     (beads-test--forget-calls)
     (magit-refresh-buffer)
     (should (beads-test--calls))))
+
+;;;; Worktrees and remote repositories
+
+(defun beads-test--status-text (directory)
+  "Return the text of a Magit status buffer with the section for DIRECTORY."
+  (let* ((magit-status-sections-hook '(beads-insert-issues))
+         (inhibit-message t)
+         (buffer (magit-status-setup-buffer directory)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (buffer-substring-no-properties (point-min) (point-max)))
+      (let ((kill-buffer-query-functions nil))
+        (kill-buffer buffer)))))
+
+(ert-deftest beads-test-a-worktree-shows-the-main-tracker ()
+  "A linked worktree lists the main checkout's issues, and caches them.
+That holds without a .beads of its own and with the copy a tracked one
+leaves there."
+  (beads-test--with-repo
+    (beads-test--set-stamp "5:root-a" "journal")
+    (beads-test--set-issues nil (list (beads-test--issue "t-1" 2 "Ready")))
+    (let ((worktree (expand-file-name "linked/" beads-test--repo)))
+      (beads-test--run "git" "worktree" "add" "--quiet" "-b" "linked" worktree)
+      (dolist (tracked '(nil t))
+        (when tracked
+          (make-directory (expand-file-name ".beads" worktree)))
+        (clrhash beads--cache)
+        (let ((default-directory worktree))
+          (should (file-equal-p (beads-toplevel) worktree))
+          (should (file-equal-p (beads-directory)
+                                (expand-file-name ".beads" beads-test--repo))))
+        (should (string-search "t-1" (beads-test--status-text worktree)))
+        (beads-test--forget-calls)
+        (should (string-search "t-1" (beads-test--status-text worktree)))
+        (should-not (beads-test--calls))))))
+
+(ert-deftest beads-test-a-remote-repository-shows-its-tracker ()
+  "Over Tramp, bd runs on the remote host and reads its text files there.
+The remote host is a local shell behind a Tramp method of its own."
+  (beads-test--with-repo
+    (beads-test--set-issues nil (list (beads-test--issue "t-1" 2 "Ready")))
+    (let* ((tramp-methods
+            (cons '("beadsmock"
+                    (tramp-login-program "sh")
+                    (tramp-login-args (("-i")))
+                    (tramp-remote-shell "/bin/sh")
+                    (tramp-remote-shell-args ("-c"))
+                    (tramp-connection-timeout 10))
+                  tramp-methods))
+           (tramp-remote-path exec-path)
+           (tramp-verbose 1)
+           (remote (concat "/beadsmock:localhost:" beads-test--repo))
+           (default-directory remote))
+      (unwind-protect
+          (progn
+            (should (equal (file-remote-p (beads-toplevel))
+                           (file-remote-p remote)))
+            (should (string-search "t-1" (beads-test--status-text remote)))
+            (should (beads-test--calls))
+            (beads--with-text-file
+             "Some text"
+             (lambda (file)
+               (should-not (file-remote-p file))
+               (should (equal (with-temp-buffer
+                                (process-file "cat" nil t nil file)
+                                (buffer-string))
+                              "Some text")))))
+        (tramp-cleanup-connection (tramp-dissect-file-name remote) t)))))
 
 (provide 'beads-test)
 
