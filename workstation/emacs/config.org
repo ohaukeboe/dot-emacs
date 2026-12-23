@@ -912,8 +912,7 @@ Consult is a package that provides a set of commands for searching and navigatin
   ;; Consult users will also want the embark-consult package.
   (use-package embark-consult
     :ensure t ; only need to install it, embark loads it after consult if found
-    :hook
-    (embark-collect-mode . consult-preview-at-point-mode))
+    :defer t)
 #+end_src
 
 * Project management
