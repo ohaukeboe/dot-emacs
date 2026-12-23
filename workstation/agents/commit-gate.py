@@ -18,8 +18,9 @@ AGENT_COMMIT_GATE_CONFIG. In order:
 1. Staging guard. The user reviews the staged diff before approving a commit,
    so the commit must contain exactly the index: a commit that stages in the
    same call (`git add ... && git commit`, `-a`, pathspecs) is denied.
-2. A commit in a worktree the agent created, on that worktree's own branch,
-   is allowed when `claudeWorktrees` is "free".
+2. A commit in a worktree made for an agent, by Claude Code or by the
+   agent-workspace Emacs package, on a branch made for it, is allowed when
+   `claudeWorktrees` is "free".
 3. Otherwise the mode applies: AGENT_COMMIT_GATE, then the override file
    Emacs writes (by repository, then "*"), then the Nix default.
    - ask: the ordinary permission prompt.
@@ -567,11 +568,22 @@ def repo_dirs(directory):
     return tuple(os.path.realpath(p) for p in lines)
 
 
-def agent_worktree(directory):
-    """The worktree's name when `directory` is a worktree the agent created.
+def crew_branch(directory, head):
+    """Whether agent-workspace noted the branch `head` as a crew agent's."""
+    branch = head.removeprefix("refs/heads/")
+    code, agent = git(
+        directory, "config", "--get", f"branch.{branch}.agent-workspace-agent"
+    )
+    return code == 0 and bool(agent)
 
-    All of these must hold, or the commit is treated as the user's:
-    - it is a linked worktree, not the main checkout;
+
+def agent_worktree(directory):
+    """The worktree's name when `directory` is a worktree made for an agent.
+
+    It must be a linked worktree, not the main checkout. A worktree of a crew
+    agent (the agent-workspace Emacs package) lies in `.agent-shell/worktrees/`
+    of the main checkout, with HEAD on a branch the package noted as an
+    agent's. For one Claude Code made, all of these must hold:
     - it lies in `.claude/worktrees/` of the main checkout, where Claude
       Code creates its worktrees;
     - it carries the CLAUDE_BASE marker Claude Code writes into the
@@ -586,14 +598,18 @@ def agent_worktree(directory):
         git_dir, common_dir, toplevel = dirs
         if git_dir == common_dir:
             return None
-        root = os.path.join(os.path.dirname(common_dir), ".claude", "worktrees")
-        if os.path.dirname(toplevel) != root:
+        main = os.path.dirname(common_dir)
+        parent, name = os.path.split(toplevel)
+        code, head = git(directory, "symbolic-ref", "-q", "HEAD")
+        if code != 0:
+            return None
+        if parent == os.path.join(main, ".agent-shell", "worktrees"):
+            return name if crew_branch(directory, head) else None
+        if parent != os.path.join(main, ".claude", "worktrees"):
             return None
         if not os.path.isfile(os.path.join(git_dir, "CLAUDE_BASE")):
             return None
-        name = os.path.basename(toplevel)
-        code, head = git(directory, "symbolic-ref", "-q", "HEAD")
-        if code != 0 or head != f"refs/heads/worktree-{name}":
+        if head != f"refs/heads/worktree-{name}":
             return None
         return name
     except (OSError, subprocess.SubprocessError):
@@ -804,9 +820,7 @@ def decide(payload, config):
     ):
         name = agent_worktree(directory)
         if name:
-            return "allow", (
-                f"Commit in the agent's own worktree {name} on worktree-{name}."
-            )
+            return "allow", f"Commit in the agent's own worktree {name}."
 
     mode, source, notes = resolve_mode(config, directory)
     note = f" ({'; '.join(notes)})" if notes else ""

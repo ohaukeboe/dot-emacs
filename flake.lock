@@ -1,5 +1,37 @@
 {
   "nodes": {
+    "agent-ui-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797758651,
+        "narHash": "sha256-bJ6PSxIeOslP+9djKp5acUcrO+HAS/O1RdH22gI9TW4=",
+        "owner": "smyrgeorge",
+        "repo": "agent-ui",
+        "rev": "d2acfd7aafc9c3723110038eb03812eac31e88e9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "smyrgeorge",
+        "repo": "agent-ui",
+        "type": "github"
+      }
+    },
+    "agent-workspace-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797961900,
+        "narHash": "sha256-pbGqT19rlhhIpDIr7I+wmAzLyXlkqOxzHbTRTASffJI=",
+        "owner": "smyrgeorge",
+        "repo": "agent-workspace",
+        "rev": "b2cd60cfb8f24e5ce6091ad8c416324748c00593",
+        "type": "github"
+      },
+      "original": {
+        "owner": "smyrgeorge",
+        "repo": "agent-workspace",
+        "type": "github"
+      }
+    },
     "anthropic-cybersecurity-skills": {
       "flake": false,
       "locked": {
@@ -928,6 +960,8 @@
     },
     "root": {
       "inputs": {
+        "agent-ui-src": "agent-ui-src",
+        "agent-workspace-src": "agent-workspace-src",
         "anthropic-cybersecurity-skills": "anthropic-cybersecurity-skills",
         "anthropics-skills": "anthropics-skills",
         "cavekit": "cavekit",

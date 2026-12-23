@@ -55,7 +55,10 @@ never commits twice. The Emacs socket stays hidden from sandboxed commands.
 **Free commits in the agent's own worktrees are opt-in.** This is
 `claudeWorktrees = "free"`. It requires a linked worktree under
 `.claude/worktrees/`, the `CLAUDE_BASE` marker, and HEAD on
-`worktree-<name>`. An allow covers the whole command text, so it is given
+`worktree-<name>`. A worktree of an agent-workspace crew agent counts too: a
+linked worktree under `.agent-shell/worktrees/`, with HEAD on a branch that
+the package noted as an agent's (`branch.<branch>.agent-workspace-agent` in
+the git config). An allow covers the whole command text, so it is given
 only to the plainest form: `git [-C dir] commit -m …`, optionally after
 `cd dir &&`. Any wrapper, env assignment, or other git or commit option
 makes the command fall back to the mode. So does anything the shell would

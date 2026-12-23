@@ -89,6 +89,17 @@ let
     esac
   '';
 
+  # agent-workspace on PATH under a fixed name, so that the sandbox can exclude
+  # it (agents.sandbox.excludedCommands) and config.org can name it.
+  agentWorkspaceCli = pkgs.writeShellScriptBin "agent-workspace" ''
+    if [ ! -S "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/emacs/server" ]; then
+      echo '{"ok":false,"error":"No Emacs socket here. In the agent sandbox only send and status work, each as one plain command on one line, without ; & | < > $ ` ( ) { } anywhere, the message included."}'
+      exit 3
+    fi
+    export EMACSCLIENT=${config.programs.emacs.finalPackage}/bin/emacsclient
+    exec ${pkgs.bash}/bin/bash ${inputs.agent-workspace-src}/bin/agent-workspace "$@"
+  '';
+
 in
 {
   imports = [
@@ -114,7 +125,7 @@ in
   manual.manpages.enable = false;
 
   # Review the agent's commits in Magit instead of at a permission prompt, and
-  # let it commit without asking in worktrees Claude Code created for it. See
+  # let it commit without asking in worktrees made for it. See
   # docs/adr/0006-agent-commit-gate.md.
   agents.commitGate.mainCheckout = "emacs";
   agents.commitGate.claudeWorktrees = "free";
@@ -189,6 +200,18 @@ in
                 websocket
               ];
             };
+            # melpaBuild, unlike trivialBuild, also installs the folders that
+            # the packages find beside their Lisp files.
+            agentUiPkg = epkgs.melpaBuild {
+              pname = "agent-ui";
+              version = "0.1.0";
+              src = inputs.agent-ui-src;
+              files = ''(:defaults "bin" "skills" "assets")'';
+              packageRequires = [
+                agent-shell
+                vui
+              ];
+            };
           in
           [
             (treesit-grammars.with-grammars (
@@ -261,7 +284,8 @@ in
 
             # Packages previously installed via use-package :vc, now built from
             # source. The branch-HEAD ones (claude-code-ide, gptel-quick,
-            # consult-mu) are flake inputs advancing on `nix flake update`; the
+            # consult-mu, agent-ui, agent-workspace) are flake inputs advancing
+            # on `nix flake update`; the
             # version-pinned ones (pgmacs, lsp-ltex-plus, rexel) come from nvfetcher
             # (pkgs.nvSources) and move on `just update-sources`.
             (epkgs.trivialBuild {
@@ -316,6 +340,17 @@ in
               inherit (epkgs) emacs;
               inherit (pkgs) nvSources;
             })
+            agentUiPkg
+            (epkgs.melpaBuild {
+              pname = "agent-workspace";
+              version = "0.1.0";
+              src = inputs.agent-workspace-src;
+              files = ''(:defaults "bin" "starters")'';
+              packageRequires = [
+                agent-shell
+                agentUiPkg
+              ];
+            })
             websocket
             rexelPkg
             (epkgs.trivialBuild {
@@ -339,6 +374,7 @@ in
       # pympress # pdf presenter
       git-agecrypt # age-encrypted git filter for private/**
       git-crypt # only needed to read pre-git-agecrypt history
+      agentWorkspaceCli
 
       ### fish ###
       babelfish

@@ -211,6 +211,17 @@
       flake = false;
     };
 
+    # Neither has tags or releases yet.
+    agent-ui-src = {
+      url = "github:smyrgeorge/agent-ui";
+      flake = false;
+    };
+
+    agent-workspace-src = {
+      url = "github:smyrgeorge/agent-workspace";
+      flake = false;
+    };
+
     # pele.el from main: 0.0.1 shows a mermaid block's Babel result image
     # beside its live preview; main hides it. Back to nvfetcher (a release)
     # once one ships with the fix.

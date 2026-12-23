@@ -5888,6 +5888,34 @@ Keys in the sidebar, where =▸= marks the shells on screen:
     ("C-c l o" . agent-shell-workspace-open-project))
 #+end_src
 
+*** agent-workspace
+
+[[https://github.com/smyrgeorge/agent-workspace][agent-workspace]] runs a crew of agents on one project. Each agent has a role and its own git worktree, and takes its work from the project's Beads issues. It is not the same as =agent-shell-workspace= above.
+
+- =C-c l a= :: Open the crew of the project. There, =c= makes an agent or a whole crew, =L= turns the loop of an agent on or off, =r= restarts an agent with a fresh session, =?= lists the keys, and =Q= stops the crew.
+- =C-c w= :: In the shell of a crew's agent, the prefix for the same keys.
+
+An agent whose role has labels takes ready issues by itself as soon as you make it. Set =agent-workspace-loop= to nil to stop that.
+
+The agents message each other with =agent-workspace send=, which runs outside their sandbox, as =agent-workspace status= does. The other operations of the command work only from your own shell.
+
+=agent-ui-mode= stays off: it would add a system prompt and MCP tools to every agent-shell session, not only to those of a crew.
+
+#+begin_src elisp
+  (use-package agent-workspace
+    :bind
+    ("C-c l a" . agent-workspace-open)
+    :init
+    (with-eval-after-load 'agent-shell
+      (require 'agent-workspace)
+      (keymap-set agent-shell-mode-map "C-c w" agent-workspace-session-map))
+    :config
+    ;; What the agents are told to run: the name that the sandbox excludes
+    ;; (workstation/agents/sandbox.nix), not the script's store path.
+    (setq agent-workspace-command "agent-workspace")
+    (agent-workspace-mode 1))
+#+end_src
+
 *** Review hand-off
 
 The =@= menu in Magit hands its prompts to agent-shell through =agent-shell-review-send=: review comments, accepted findings, and requests for a walkthrough, tour or audit. The beads menu (=#=, =i= and =e=) and the design documents use it too, always for the main shell. The package is =packages/agent-shell-review.el=; its suite is =nix build .#test-agent-shell-review -L=.

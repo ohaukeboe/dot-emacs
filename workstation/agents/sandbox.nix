@@ -415,6 +415,11 @@ in
         # `bd dolt push`, so the whole tool runs outside. bd is a fixed program
         # that runs no agent-written code. See docs/adr/0004.
         "bd *"
+        # A crew's agents message each other through Emacs, whose socket is
+        # hidden. Only these two: `monitor add` takes a shell command that
+        # Emacs would run outside the sandbox. See docs/adr/0004.
+        "agent-workspace send *"
+        "agent-workspace status *"
       ];
       description = ''
         Command patterns run outside the sandbox in every project, with the

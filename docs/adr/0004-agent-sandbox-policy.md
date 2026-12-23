@@ -105,6 +105,11 @@ already stop commands outliving their session.
   `agents.sandbox.signing` is on, `SSH_AUTH_SOCK` names the signing agent for
   every command Claude Code starts, so bd will need the main agent's socket
   passed to it again.
+- `agent-workspace send` and `agent-workspace status` are excluded in every
+  project, so that a crew's agents can message each other through Emacs. The
+  Emacs socket itself stays hidden, because it evaluates any Lisp. The other
+  operations stay sandboxed: `monitor add` takes a shell command, which Emacs
+  would run with the user's full access.
 - If prompt injection enters the threat model, this ADR is superseded by a
   whole-process boundary.
 - Supersedes the "Keep the Claude Code sandbox off" comment in

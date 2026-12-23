@@ -405,6 +405,25 @@ class Worktrees(Fixture):
         sh(self.repo, "git", "worktree", "add", "-q", "-b", "worktree-w2", other)
         self.assertIsNone(gate.agent_worktree(other))
 
+    def test_crew_worktree(self):
+        crew = os.path.join(self.repo, ".agent-shell", "worktrees", "builder-ada")
+        sh(self.repo, "git", "worktree", "add", "-q", "-b", "fix/x-1.2-a", crew)
+        # Not noted as an agent's: the user's branch.
+        self.assertIsNone(gate.agent_worktree(crew))
+        sh(self.repo, "git", "config", "branch.fix/x-1.2-a.agent-workspace-agent", "ada")
+        self.assertEqual(gate.agent_worktree(crew), "builder-ada")
+        self.assertEqual(
+            self.decide("git commit -m m", cwd=crew, claudeWorktrees="free")[0], "allow"
+        )
+        self.assertEqual(self.decide("git commit -m m", cwd=crew)[0], "ask")
+        sh(crew, "git", "switch", "-q", "-c", "mine")
+        self.assertIsNone(gate.agent_worktree(crew))
+
+    def test_crew_branch_elsewhere(self):
+        sh(self.repo, "git", "switch", "-q", "-c", "fix/y")
+        sh(self.repo, "git", "config", "branch.fix/y.agent-workspace-agent", "ada")
+        self.assertIsNone(gate.agent_worktree(self.repo))
+
 
 FAKE_EMACSCLIENT = textwrap.dedent(
     """\

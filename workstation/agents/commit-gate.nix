@@ -77,7 +77,9 @@ in
       default = "gated";
       description = ''
         "free" lets the agent commit without asking in a worktree Claude
-        Code created (.claude/worktrees/<name> on branch worktree-<name>).
+        Code created (.claude/worktrees/<name> on branch worktree-<name>), or
+        in that of an agent-workspace crew agent (.agent-shell/worktrees/, on
+        a branch the package made for it).
         Any other checkout keeps the mainCheckout mode.
       '';
     };

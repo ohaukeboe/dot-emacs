@@ -362,9 +362,11 @@ permission prompt), `emacs` (review in Magit, where Emacs makes the commit) or
 `agent-commit-gate-set` writes, then `agents.commitGate.mainCheckout`.
 
 **Agent worktree**:
-A linked worktree that Claude Code created for an agent:
+A linked worktree created for an agent. Claude Code makes them as
 `.claude/worktrees/<name>` on the branch `worktree-<name>`, with the
-`CLAUDE_BASE` marker in its git dir. A worktree the user made, or an agent
+`CLAUDE_BASE` marker in its git dir. Also one that agent-workspace made for a
+crew agent: `.agent-shell/worktrees/<role>-<name>`, on a branch it noted as an
+agent's. A worktree the user made, or an agent
 worktree with another branch checked out, is not one.
 _Avoid_: Claude worktree, isolated checkout
 
