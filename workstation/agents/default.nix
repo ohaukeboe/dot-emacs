@@ -91,7 +91,19 @@ let
           rest=''${rest#*&&}
         done
       }
-      is_excluded "$original" && exit 0
+      # A pattern with a wildcard inside, such as `git -C * merge --ff-only *`,
+      # can match a commit through its message. The commit gate must see it.
+      runs_commit() {
+        ${
+          if config.agents.commitGate.enable then
+            ''
+              [[ $original == *commit* ]] &&
+                        ${lib.getExe config.agents.commitGate.package} has-commit <<<"$payload" 2>/dev/null''
+          else
+            "return 1"
+        }
+      }
+      is_excluded "$original" && ! runs_commit && exit 0
 
       # The commit gate decides `git commit` on the command as the agent wrote
       # it. Its decision replaces the generic "git commit" re-assertion below:
@@ -101,8 +113,7 @@ let
       gate_decision=""
       gate_reason=""
       ${lib.optionalString config.agents.commitGate.enable ''
-        if [[ $original == *commit* ]] &&
-          ${lib.getExe config.agents.commitGate.package} has-commit <<<"$payload" 2>/dev/null; then
+        if runs_commit; then
           gate_out=$(AGENT_COMMIT_GATE_CONFIG=${config.agents.commitGate.configFile} \
             ${lib.getExe config.agents.commitGate.package} decide <<<"$payload" 2>/dev/null) || true
           gate_decision=$(jq -r '.decision // empty' <<<"$gate_out" 2>/dev/null || true)

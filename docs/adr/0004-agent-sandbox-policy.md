@@ -97,6 +97,15 @@ already stop commands outliving their session.
   joined with `&&` that all match (ADR 0003). Agents are
   told to remove each worktree in its own call. `git branch -d` needs no
   exclusion: deleting a ref works in the sandbox.
+- `git -C <dir> merge --ff-only` is excluded in every project. An agent in a
+  worktree cannot write to the main checkout, so it could not merge there. An
+  `allowWrite` would open the checkout to every command instead. Only the
+  fast-forward form is excluded, which makes no commit. The pattern
+  `git -C * merge --ff-only *` needs a wildcard for the path, so it also
+  matches a call with extra git options, such as `-c core.hooksPath=…`, which
+  can run a program outside the sandbox. This threat model accepts that. The
+  rewriter chain does not let a `git commit` that matches it skip the commit
+  gate. Permission rules still decide whether the merge asks.
 - `bd` (beads) is excluded in every project (`agents.sandbox.excludedCommands`).
   It syncs issues to a Dolt remote on the project's git origin over ssh, and
   with `dolt.auto-push` every bd write pushes, so excluding only

@@ -35,6 +35,11 @@ runCommand "test-rewriter-chain" { nativeBuildInputs = [ jq ]; } ''
   check unchanged 'bd update x --status open && agent-workspace give x --to linus'
   check unchanged 'bd update x --notes "a && bd b"'
 
+  check unchanged 'git -C /home/x/main merge --ff-only feat/y'
+  check unchanged 'bd update x --notes "ready to commit"'
+
+  check rewritten 'git -C /home/x/main merge --no-ff feat/y'
+  check rewritten 'git -C /home/x/main commit -m "x merge --ff-only y"'
   check rewritten 'agent-workspace monitor add --name x'
   check rewritten 'bd update x && touch y'
   check rewritten 'touch y && bd update x'

@@ -409,6 +409,11 @@ in
         "git worktree prune *"
         "rtk git worktree remove *"
         "rtk git worktree prune *"
+        # An agent in a worktree cannot write to the main checkout, so it
+        # could not merge its work there. The path needs a wildcard, which also
+        # matches other git options and subcommands; the rewriter chain keeps
+        # commits in the commit gate. See docs/adr/0004.
+        "git -C * merge --ff-only *"
         # beads syncs issues to a Dolt remote on the project's git origin over
         # ssh, which needs the user's ssh-agent and keys; neither is visible in
         # the sandbox. With dolt.auto-push every bd write pushes, not only

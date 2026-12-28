@@ -100,7 +100,8 @@ command in it, but the chain rewrote every chained call, so
 `bd update … && agent-workspace give …` stayed sandboxed and `bd` failed on a
 read-only `.beads`. A call now also passes through unchanged when `&&` joins
 plain calls that each match an entry. One part that does not match keeps the
-whole call in the chain. `nix build .#test-rewriter-chain` tests the matcher.
+whole call in the chain, and so does a `git commit`, which the commit gate
+must judge. `nix build .#test-rewriter-chain` tests the matcher.
 
 ## Amendment (2026-10-23): the chain owns the commit decision
 
