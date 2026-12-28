@@ -3265,6 +3265,7 @@ A change to how this is written or shown is mirrored in =workstation/agents/skil
 
 - =.mmd= and =.mermaid= files open in =pele-mode=: =C-c C-p= previews, =C-c C-e= exports SVG.
 - In Org, =pele-org-mode= shows a live preview below a =mermaid= block that has no result yet, redrawn as it is edited; =RET= on a preview opens it at full size. A block with a result shows only Org's result image, and no preview: pele would otherwise hide the result image instead.
+- In Markdown, =pele-markdown-mode= shows the same live preview below each fenced =mermaid= block.
 - =C-c C-c= on a =mermaid= block writes the SVG its =:file= names; =:file= is required and ends in =.svg=. =:width= is the largest width in pixels, =:font-size= the label size.
 - The background is transparent and the colours are those of the Emacs theme (=pele-theme= =auto=).
 - Pele follows Mermaid's syntax with small differences in layout; icons such as =fa:fa-car= and HTML in labels are drawn as text. Walkthroughs draw their Mermaid diagrams with pele too (=walkthrough.el=).
@@ -3274,8 +3275,9 @@ A change to how this is written or shown is mirrored in =workstation/agents/skil
     :mode ("\\.mmd\\'" "\\.mermaid\\'"))
 
   (use-package pele
-    :commands (pele-preview pele-export pele-org-mode)
-    :hook (org-mode . pele-org-mode)
+    :commands (pele-preview pele-export pele-org-mode pele-markdown-mode)
+    :hook ((org-mode . pele-org-mode)
+           (markdown-mode . pele-markdown-mode))
     :custom
     ;; The module comes from Nix; never download one.
     (pele-module-auto-install nil)
