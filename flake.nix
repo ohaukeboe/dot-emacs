@@ -462,6 +462,13 @@
           # file. A package for the same reason as test-beads.
           #   nix build .#test-format-on-edit -L
           test-format-on-edit = nixpkgsFor.${system}.callPackage ./tests/format-on-edit.nix { };
+          # Which calls the Bash rewriter chain leaves for the sandbox to
+          # exclude; see the file. A package, because it evaluates the whole
+          # home configuration.
+          #   nix build .#test-rewriter-chain -L
+          test-rewriter-chain = nixpkgsFor.${system}.callPackage ./tests/rewriter-chain.nix {
+            inherit (self.homeConfigurations."oskar@${system}".config.programs.claude-code) settings;
+          };
           # The ERT suite of workstation/emacs/packages/agent-commit-gate.el;
           # see the file. A package for the same reason as test-beads.
           #   nix build .#test-agent-commit-review -L

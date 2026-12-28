@@ -46,10 +46,11 @@ let
       # it matches `sandbox.excludedCommands` against the final command text,
       # so a rewritten command never matches and stays sandboxed. Such commands
       # skip every stage, the process cap included; ask and deny rules still
-      # see the same text, because nothing changes. Only a plain call is
-      # considered: Claude Code keeps redirects, `cd`, substitutions and
-      # chained calls sandboxed anyway, and this matcher must never claim a
-      # command the harness would not. See docs/adr/0003 and 0004.
+      # see the same text, because nothing changes. Only a plain call, or
+      # plain calls joined with `&&` that all match, is considered: Claude
+      # Code keeps redirects, `cd`, substitutions and partly matching chains
+      # sandboxed anyway, and this matcher must never claim a command the
+      # harness would not. See docs/adr/0003 and 0004.
       excluded_patterns() {
         local cwd file
         local files=("$HOME/.claude/settings.json")
@@ -62,9 +63,8 @@ let
           jq -r '.sandbox.excludedCommands[]? // empty' "$file" 2>/dev/null || true
         done
       }
-      is_excluded() {
+      matches_exclusion() {
         local cmd=$1 pat base
-        [[ $cmd == *[\;\&\|\<\>\`\$\(\)\{\}]* || $cmd == *$'\n'* ]] && return 1
         while IFS= read -r pat; do
           [ -n "$pat" ] || continue
           # `x *` matches x with or without arguments, as in Bash() rules.
@@ -78,6 +78,18 @@ let
           fi
         done < <(excluded_patterns)
         return 1
+      }
+      # Quotes are not parsed: a quoted `&&` splits too, which can only make
+      # the match stricter, because every real command starts a part.
+      is_excluded() {
+        local rest=$1 part
+        [[ ''${rest//&&/} == *[\;\&\|\<\>\`\$\(\)\{\}]* || $rest == *$'\n'* ]] && return 1
+        while :; do
+          read -r part <<<"''${rest%%&&*}"
+          matches_exclusion "$part" || return 1
+          [[ $rest == *"&&"* ]] || return 0
+          rest=''${rest#*&&}
+        done
       }
       is_excluded "$original" && exit 0
 

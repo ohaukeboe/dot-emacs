@@ -5897,7 +5897,7 @@ Keys in the sidebar, where =▸= marks the shells on screen:
 
 An agent whose role has labels takes ready issues by itself as soon as you make it. Set =agent-workspace-loop= to nil to stop that.
 
-The agents message each other with =agent-workspace send=, which runs outside their sandbox, as =agent-workspace status= does. The other operations of the command work only from your own shell.
+The agents message each other with =agent-workspace send=, and the lead hands an issue to an agent with =agent-workspace give=. Both run outside their sandbox, as =agent-workspace status= does. The other operations of the command work only from your own shell.
 
 =agent-ui-mode= stays off: it would add a system prompt and MCP tools to every agent-shell session, not only to those of a crew.
 

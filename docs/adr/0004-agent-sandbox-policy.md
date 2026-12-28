@@ -92,8 +92,9 @@ already stop commands outliving their session.
   because the rtk hook rewrites the command before the sandbox and the
   permission rules match it. The exclusion holds only for a plain call:
   Claude Code keeps a call sandboxed unless every command in it matches an
-  entry, and always for a loop, `cd`, substitution or redirect, and the
-  rewriter chain rewrites any compound call, so it never matches. Agents are
+  entry, and always for a loop, `cd`, substitution or redirect. The rewriter
+  chain lets a call through unchanged only if it is plain, or plain calls
+  joined with `&&` that all match (ADR 0003). Agents are
   told to remove each worktree in its own call. `git branch -d` needs no
   exclusion: deleting a ref works in the sandbox.
 - `bd` (beads) is excluded in every project (`agents.sandbox.excludedCommands`).
@@ -105,8 +106,11 @@ already stop commands outliving their session.
   `agents.sandbox.signing` is on, `SSH_AUTH_SOCK` names the signing agent for
   every command Claude Code starts, so bd will need the main agent's socket
   passed to it again.
-- `agent-workspace send` and `agent-workspace status` are excluded in every
-  project, so that a crew's agents can message each other through Emacs. The
+- `agent-workspace give`, `send` and `status` are excluded in every project,
+  so that a crew's agents can message each other through Emacs and its lead can
+  hand out issues. `give` takes an issue id and an agent name, no command.
+  Emacs refuses it from a crew agent whose role does not lead, but takes a
+  session outside the crew for the user's own shell. The
   Emacs socket itself stays hidden, because it evaluates any Lisp. The other
   operations stay sandboxed: `monitor add` takes a shell command, which Emacs
   would run with the user's full access.

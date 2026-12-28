@@ -93,7 +93,7 @@ let
   # it (agents.sandbox.excludedCommands) and config.org can name it.
   agentWorkspaceCli = pkgs.writeShellScriptBin "agent-workspace" ''
     if [ ! -S "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/emacs/server" ]; then
-      echo '{"ok":false,"error":"No Emacs socket here. In the agent sandbox only send and status work, each as one plain command on one line, without ; & | < > $ ` ( ) { } anywhere, the message included."}'
+      echo '{"ok":false,"error":"No Emacs socket here. In the agent sandbox only give, send and status work, each as one plain command on one line, without ; & | < > $ ` ( ) { } anywhere, the message included. Only && may join them, to each other or to bd."}'
       exit 3
     fi
     export EMACSCLIENT=${config.programs.emacs.finalPackage}/bin/emacsclient

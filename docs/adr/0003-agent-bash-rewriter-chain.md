@@ -93,6 +93,15 @@ excluded, because Claude Code keeps those sandboxed anyway. The cost is that
 excluded commands run uncapped, outside the sandbox's PID-namespace cleanup.
 See `docs/adr/0004-agent-sandbox-policy.md`.
 
+## Amendment (2026-12-28): `&&` chains of excluded commands bypass it too
+
+Claude Code takes a call out of the sandbox when its entries cover every
+command in it, but the chain rewrote every chained call, so
+`bd update … && agent-workspace give …` stayed sandboxed and `bd` failed on a
+read-only `.beads`. A call now also passes through unchanged when `&&` joins
+plain calls that each match an entry. One part that does not match keeps the
+whole call in the chain. `nix build .#test-rewriter-chain` tests the matcher.
+
 ## Amendment (2026-10-23): the chain owns the commit decision
 
 The open question above is settled: Claude Code matches permission rules

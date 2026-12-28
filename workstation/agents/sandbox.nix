@@ -416,8 +416,10 @@ in
         # that runs no agent-written code. See docs/adr/0004.
         "bd *"
         # A crew's agents message each other through Emacs, whose socket is
-        # hidden. Only these two: `monitor add` takes a shell command that
-        # Emacs would run outside the sandbox. See docs/adr/0004.
+        # hidden, and its lead gives them issues. Only these three:
+        # `monitor add` takes a shell command that Emacs would run outside the
+        # sandbox. See docs/adr/0004.
+        "agent-workspace give *"
         "agent-workspace send *"
         "agent-workspace status *"
       ];
