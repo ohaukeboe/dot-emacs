@@ -31,7 +31,7 @@ let
   };
 
   # Emacs 31 with the canvas image type of Emacs 32: an image whose pixels a
-  # dynamic module writes, which ob-html.el shows live HTML results in. The
+  # dynamic module writes, which ob-html.el and embr draw web pages in. The
   # patch's etc/NEWS hunk does not apply to 31.2 and is left out. From Emacs
   # 32 on the patch is not applied: then delete this, the emacs-canvas-patch
   # input and the version check in emacs/embr-canvas.nix.
@@ -200,6 +200,10 @@ in
                 websocket
               ];
             };
+            # Shared by ob-html.el and embr.
+            embrCanvasPkg = pkgs.callPackage ./emacs/embr-canvas.nix {
+              inherit (epkgs) emacs;
+            };
             # melpaBuild, unlike trivialBuild, also installs the folders that
             # the packages find beside their Lisp files.
             agentUiPkg = epkgs.melpaBuild {
@@ -335,10 +339,10 @@ in
               src = inputs.pele-src;
               version = inputs.pele-src.shortRev or "unstable";
             })
-            # For ob-html.el (emacs/packages/), with websocket.
-            (pkgs.callPackage ./emacs/embr-canvas.nix {
-              inherit (epkgs) emacs;
-              inherit (pkgs) nvSources;
+            embrCanvasPkg # for ob-html.el (emacs/packages/), with websocket
+            (pkgs.callPackage ./emacs/embr.nix {
+              inherit (epkgs) melpaBuild;
+              embr-canvas = embrCanvasPkg;
             })
             agentUiPkg
             (epkgs.melpaBuild {

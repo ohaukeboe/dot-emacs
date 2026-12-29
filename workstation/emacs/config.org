@@ -4888,6 +4888,23 @@ The emacs web browser
         (browse-url-default-browser url))))
 #+end_src
 
+** embr
+A browser in a buffer: =M-x embr-browse= shows pages that a headless Chromium renders, with JavaScript and video.  =C-c= in the buffer opens its menu.  =M-x embr-browse-incognito= uses a profile that is deleted afterwards.
+
+The frames are drawn into a canvas image, with the same Emacs patch and =embr-canvas= module as =ob-html=.  =embr-render-backend= is =canvas= and not =auto=, so embr gives an error instead of silently using the slower JPEG files.  =M-x embr-backend-info= shows the backend in use.
+
+=workstation/emacs/embr.nix= supplies Python, Playwright's Chromium and the module, so embr's own install commands for a browser are not needed.  The default engine, CloakBrowser, is a closed-source download and is not packaged.
+
+#+begin_src elisp
+  (use-package embr
+    :commands (embr-browse embr-browse-incognito)
+    :custom
+    (embr-browser-engine 'chromium)
+    (embr-render-backend 'canvas)
+    ;; The rate upstream recommends for the canvas backend.
+    (embr-hover-rate 60))
+#+end_src
+
 ** w3m
 
 #+begin_src elisp

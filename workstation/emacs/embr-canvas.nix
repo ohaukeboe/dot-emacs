@@ -1,7 +1,7 @@
 # embr's canvas module on its own: a dynamic module that decodes a JPEG into
 # the pixel buffer of a canvas image (embr-canvas-blit-jpeg). ob-html.el
-# (packages/) feeds it the frames of a headless Chromium. Installed into
-# site-lisp, so `(require 'embr-canvas)' finds it.
+# (packages/) and embr (embr.nix) feed it the frames of a headless Chromium.
+# Installed into site-lisp, so `(require 'embr-canvas)' finds it.
 #
 # The source enables the canvas API from Emacs 32 on. The Emacs it is built
 # for here is 31 with the canvas patch (workstation/home.nix), whose

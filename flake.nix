@@ -181,7 +181,7 @@
     };
 
     # The canvas image type of Emacs 32, backported to Emacs 31 as a patch;
-    # applied in workstation/home.nix for ob-html.el. No tags; track HEAD.
+    # applied in workstation/home.nix for ob-html.el and embr. No tags; track HEAD.
     # Goes when emacs-unstable is Emacs 32.
     emacs-canvas-patch = {
       url = "github:minad/emacs-canvas-patch";
