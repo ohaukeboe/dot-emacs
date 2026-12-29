@@ -1477,8 +1477,7 @@ draft to its temp dir and calls the =open_walkthrough= MCP tool, which hands
 the draft to =walkthrough.el= (=packages/=).  Emacs validates it -- every
 hunk owned by exactly one step -- and returns the errors for the agent to fix,
 or installs it under the repository's git directory and opens it.  Emacs is
-the only writer there, since in an agent worktree that directory is outside
-what the agent's sandbox may write.
+the only writer there.
 
 The walkthrough buffer is a Magit diff of the two commits, arranged in steps,
 so =RET=, folding and =@= comments work as in any diff buffer.  The header
@@ -4611,7 +4610,7 @@ this off; it is also skipped while =org-confirm-babel-evaluate= would ask.
 *** Design documents
 A /design document/ is one Org file, =docs/design/<slug>/design.org=, that Claude writes from a brief with the =design-document= skill and that is refined through remarks written into the file.  =#+DESIGN_DOC: 1= turns on =design-doc-mode=: the decision states OPEN, DECIDED and MOOT get their faces, =remark= blocks get a bar, PlantUML and Graphviz blocks get the theme's colours, and saving rewrites the decision index (a dynamic block) and the =AFFECTS= properties.
 
-Code in a document runs in one of two places.  Claude runs =design-doc-run <path>= in its sandbox: it executes the blocks marked =:eval yes=, in any Babel language, recalculates the tables, Lisp formulas included, and checks the LaTeX fragments with tectonic; it refuses to run outside the sandbox.  This Emacs, through the =open_design_doc= MCP tool below, only draws =mermaid=, =plantuml=, =dot= and =html= blocks, with a fixed set of header arguments, and reads the file with local variables off (=docs/adr/0013-design-document-code-runs-in-the-sandbox.md=). =C-c C-c= on a block, or recalculating a table, still runs it here with your access, as in any Org file.
+Code in a document runs in one of two places.  Claude runs =design-doc-run <path>= in its agent box: it executes the blocks marked =:eval yes=, in any Babel language, recalculates the tables, Lisp formulas included, and checks the LaTeX fragments with tectonic; it refuses to run outside a box.  This Emacs, through the =open_design_doc= MCP tool below, only draws =mermaid=, =plantuml=, =dot= and =html= blocks, with a fixed set of header arguments, and reads the file with local variables off (=docs/adr/0013-design-document-code-runs-in-the-sandbox.md=). =C-c C-c= on a block, or recalculating a table, still runs it here with your access, as in any Org file.
 
 Keys, under =C-c C-d= (it shadows =org-deadline=, which a design document does not use):
 
@@ -5714,6 +5713,9 @@ Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-sh
                                    display-buffer-pop-up-window)))
     (agent-shell-completion-mode t)
     (agent-shell-file-completion-enabled t)
+    ;; An agent that writes files through Emacs goes past its agent box.
+    ;; The cost: agents do not see unsaved changes in buffers.
+    (agent-shell-text-file-capabilities nil)
     (agent-shell-session-strategy 'new)
     ;; The default shows only the title of a resumed session.
     (agent-shell-session-restore-verbosity 'full)
@@ -5923,7 +5925,7 @@ Keys in the sidebar, where =▸= marks the shells on screen:
 
 An agent whose role has labels takes ready issues by itself as soon as you make it. Set =agent-workspace-loop= to nil to stop that.
 
-The agents message each other with =agent-workspace send=, and the lead hands an issue to an agent with =agent-workspace give=. Both run outside their sandbox, as =agent-workspace status= does. The other operations of the command work only from your own shell.
+The agents message each other with =agent-workspace send=, and the lead hands an issue to an agent with =agent-workspace give=. The other operations of the command work only from your own shell.
 
 =agent-ui-mode= stays off: it would add a system prompt and MCP tools to every agent-shell session, not only to those of a crew.
 
@@ -5936,8 +5938,8 @@ The agents message each other with =agent-workspace send=, and the lead hands an
       (require 'agent-workspace)
       (keymap-set agent-shell-mode-map "C-c w" agent-workspace-session-map))
     :config
-    ;; What the agents are told to run: the name that the sandbox excludes
-    ;; (workstation/agents/sandbox.nix), not the script's store path.
+    ;; What the agents are told to run: the name on PATH, not the script's
+    ;; store path.
     (setq agent-workspace-command "agent-workspace")
     (agent-workspace-mode 1))
 #+end_src
@@ -5961,6 +5963,63 @@ Emacs waits until a new shell is ready, at most =agent-shell-review-timeout= sec
                agent-shell-review-thread-footer))
 #+end_src
 
+** Agent boxes
+
+An agent box lets an agent write only to its project and to declared state paths (=workstation/agents/box.nix=, =specs/030-agent-box=). A grant makes one more directory writable in a running box, until that box ends.
+
+- =C-c l g= :: Choose a running box, with the one of the current project first, and a directory to grant. In a remote project it acts on that machine.
+
+#+begin_src elisp
+  (defun my/agent-box--call (&rest args)
+    "Run agent-box with ARGS on the machine of `default-directory'.
+  Return its output, or signal an error with it."
+    (with-temp-buffer
+      (let ((code (apply #'process-file "agent-box" nil t nil args))
+            (output (string-trim (buffer-string))))
+        (unless (eql code 0)
+          (user-error "%s" output))
+        output)))
+
+  (defun my/agent-box--read-box ()
+    "Read a running agent box and return its alist, this project's first."
+    (let* ((here (file-local-name (file-truename default-directory)))
+           (mine (lambda (box)
+                   (string-prefix-p (file-name-as-directory (alist-get 'project box)) here)))
+           (boxes (json-parse-string (my/agent-box--call "list" "--json")
+                                     :object-type 'alist :array-type 'list))
+           (choices (mapcar (lambda (box)
+                              (cons (format "%s  %s" (alist-get 'project box)
+                                            (alist-get 'unit box))
+                                    box))
+                            (append (seq-filter mine boxes) (seq-remove mine boxes)))))
+      (pcase choices
+        ('nil (user-error "No agent box is running"))
+        (`(,only) (cdr only))
+        (_ (cdr (assoc (completing-read
+                        "Agent box: "
+                        ;; Keep the order: this project's box comes first.
+                        (lambda (string pred action)
+                          (if (eq action 'metadata)
+                              '(metadata (display-sort-function . identity))
+                            (complete-with-action action choices string pred)))
+                        nil t nil nil (caar choices))
+                       choices))))))
+
+  (defun agent-box-grant (box dir)
+    "Make DIR writable in the running agent BOX until it ends."
+    (interactive
+     (let ((box (my/agent-box--read-box)))
+       (list box (read-directory-name
+                  (format "Make writable in the box of %s: " (alist-get 'project box))
+                  nil nil t))))
+    (let ((dir (directory-file-name (file-local-name (expand-file-name dir)))))
+      (my/agent-box--call "grant" dir (alist-get 'unit box))
+      (message "%s is writable in the box of %s.  Claude Code also needs: /add-dir %s"
+               dir (alist-get 'project box) dir)))
+
+  (keymap-global-set "C-c l g" #'agent-box-grant)
+#+end_src
+
 ** Claude Code
 
 #+begin_src elisp
@@ -5982,15 +6041,14 @@ file is looked for on that machine and named as it names it."
 
   (defconst my/claude-code-ide-execute-code-rule
     "The executeCode tool evaluates Elisp in the user's Emacs, which runs \
-outside the sandbox around your shell commands.  Use it only to interact \
-with Emacs itself: read or change buffers, windows, modes and variables, \
-and run Emacs commands.  Never use it to do what the sandbox blocks or to \
-get around a sandbox restriction: no shell commands or subprocesses \
-(shell-command, call-process, make-process, start-process), no network \
-access, no reading or writing files outside the paths the sandbox lets you \
-write, and no credentials, keys, sockets or secrets.  When a shell command \
-fails on a sandbox restriction, report it as usual; do not retry it \
-through executeCode."
+outside your agent box.  Use it only to interact with Emacs itself: read \
+or change buffers, windows, modes and variables, and run Emacs commands.  \
+Never use it to do what the box blocks or to get around it: no shell \
+commands or subprocesses (shell-command, call-process, make-process, \
+start-process), no network access, no reading or writing files outside the \
+paths that you can write yourself, and no credentials, keys, sockets or \
+secrets.  When a command fails because of the box, report it as usual; do \
+not retry it through executeCode."
     "What Claude Code is told about the `executeCode' tool.")
 #+end_src
 
@@ -6002,10 +6060,9 @@ through executeCode."
     :custom
     (claude-code-ide-enable-mcp-server t)
     ;; `executeCode' evals arbitrary Elisp in this Emacs, which runs
-    ;; outside the sandbox around Claude Code's shell commands.  It is
-    ;; for driving Emacs only: the system prompt and the tool's own
-    ;; description (see :config) tell Claude not to use it to get around
-    ;; the sandbox.
+    ;; outside the agent box.  It is for driving Emacs only: the system
+    ;; prompt and the tool's own description (see :config) tell Claude not
+    ;; to use it to get around the box.
     (claude-code-ide-enable-execute-code t)
     (claude-code-ide-system-prompt my/claude-code-ide-execute-code-rule)
     (claude-code-ide-terminal-backend 'ghostel)
@@ -6019,7 +6076,7 @@ through executeCode."
     :config
     (claude-code-ide-emacs-tools-setup) ; Optionally enable Emacs MCP tools
 
-    ;; Put the sandbox rule into `executeCode''s own description too, so
+    ;; Put the box rule into `executeCode''s own description too, so
     ;; it is in front of Claude whenever the tool is.
     (define-advice claude-code-ide-mcp--build-tool-descriptions
         (:filter-return (descriptions) my/execute-code-rule)

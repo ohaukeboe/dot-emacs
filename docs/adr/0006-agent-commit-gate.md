@@ -86,3 +86,11 @@ in all of them.
   0004's cooperative-agent threat model. The test guards against mistakes.
 - The worktree marker name `CLAUDE_BASE` is undocumented. If Claude Code
   renames it, free mode quietly stops applying, and commits are gated again.
+
+## Amendment (2026-12-29): the gate runs in the agent box
+
+Hooks and shell commands now have the same boundary, the agent box (ADR 0016).
+The Emacs socket is reachable from both, so the gate no longer relies on a
+hidden socket. The override file is read-only in a box. In a session without a
+box, only the deny rule for the Edit and Write tools protects it. The agent
+signing key is gone: every commit is signed with the user's key.

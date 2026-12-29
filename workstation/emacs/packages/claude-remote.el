@@ -1192,7 +1192,9 @@ It waits for a line on the terminal before it execs the launcher: the
 tab opens before the launcher, its token and the channels Claude needs
 exist, and return is typed once they do.  The tab starts no interactive
 shell, so Claude starts without waiting for its startup files."
-  (append (list "sh" "-c" "read _ && exec sh \"$0\" \"$@\"" launcher)
+  ;; shortcut: no agent box around Claude in a Rex tab, an open exception to
+  ;; FR-017 of specs/030-agent-box; use "run" once its T010 is checked.
+  (append (list "agent-box" "bypass" "--" "sh" "-c" "read _ && exec sh \"$0\" \"$@\"" launcher)
           arguments))
 
 (defun claude-remote--create-terminal (orig buffer-name working-dir port continue resume session-id)

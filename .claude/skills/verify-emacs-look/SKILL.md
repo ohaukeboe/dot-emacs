@@ -51,10 +51,9 @@ wrapping). Render a sample with the change on and off and compare.
 ## Gotchas
 
 - The script renders a copy of FILE in its temp dir: a read-only file
-  (the sandbox makes `.claude/` read-only) hangs Emacs until the 40 s
+  hangs Emacs until the 40 s
   timeout.
-- weston, not cage: cage needs Xwayland, which cannot use `/tmp/.X11-unix`
-  in the sandbox.
+- weston, not cage: cage needs Xwayland, which weston does not.
 - The script makes a short `/tmp/er.XXXX` runtime dir: a long path breaks
   the 108-byte Unix socket limit.
 - No D-Bus or real fonts beyond what Nix provides; `font-exists-p` and

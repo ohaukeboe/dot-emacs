@@ -16,5 +16,6 @@
     ./attic
     ./project-snapshots
     ./agentico-e2e
+    ./agent-box
   ];
 }

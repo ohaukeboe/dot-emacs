@@ -113,3 +113,10 @@ gate on the original text of any `git commit` and emits the gate's
 the stages, the gate fails closed: no decision means `ask`. The separate
 `commit-guard` hook is folded into the gate. See
 `docs/adr/0006-agent-commit-gate.md`.
+
+## Amendment (2026-12-29): no exclusions
+
+The agent box (ADR 0016) replaced Claude Code's sandbox, so no command has to
+reach it unchanged any more. The code of the amendments of 2026-10-09 and
+2026-12-28 is gone, and every Bash call goes through all stages.
+`nix build .#test-rewriter-chain` now tests the deployed chain itself.

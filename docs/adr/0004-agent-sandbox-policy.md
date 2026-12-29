@@ -1,6 +1,7 @@
 # ADR 0004 — Claude Code's built-in sandbox with a Nix-generated baseline
 
-**Status:** Accepted (2026-10-08)
+**Status:** Superseded by [ADR 0016](0016-agent-sessions-run-in-a-box.md)
+(2026-12-29). Accepted 2026-10-08.
 
 ## Context
 

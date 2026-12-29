@@ -16,15 +16,14 @@ if [ -z "${EMACS:-}" ]; then
 fi
 
 # Short private runtime dir: a scratchpad path pushes the socket past the
-# 108-byte limit, and /run/user/1000 is not writable in the sandbox.
+# 108-byte limit, and /run/user/1000 holds the user's own sockets.
 export XDG_RUNTIME_DIR
 XDG_RUNTIME_DIR=$(mktemp -d /tmp/er.XXXX)
 "$weston/bin/weston" --backend=headless --renderer=pixman --socket=wl-r \
 	--width=1400 --height=1000 --idle-time=0 >"$out.weston.log" 2>&1 &
 W=$!
 trap 'kill $W 2>/dev/null; rm -rf "$XDG_RUNTIME_DIR"' EXIT
-# Render a copy: a read-only file (the sandbox makes .claude/ read-only)
-# hangs the render until its timeout.
+# Render a copy: a read-only file hangs the render until its timeout.
 cp "$file" "$XDG_RUNTIME_DIR/" && file="$XDG_RUNTIME_DIR/$(basename "$file")" && chmod u+w "$file"
 for _ in $(seq 50); do
 	[ -S "$XDG_RUNTIME_DIR/wl-r" ] && break

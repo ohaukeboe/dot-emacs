@@ -4,9 +4,9 @@
 #
 # workstation/agents/rtk.nix sets RTK_SUPPRESS_HOOK_WARNING because rtk only
 # recognises a literal `rtk hook claude` PreToolUse command, while here it runs
-# as a stage of agent-bash-rewriter-chain, and the sandbox's read-only
-# ~/.local/share stops rtk recording (in rtk/.hook_warn_last) that it already
-# warned today. So the banner would land in every shell result.
+# as a stage of agent-bash-rewriter-chain. So the banner would land in shell
+# results: once a day, and in each one where rtk cannot record (in
+# ~/.local/share/rtk/.hook_warn_last) that it already warned.
 #
 # Two assertions:
 #   - Canary: without the variable rtk still warns, twice in a row. If a
@@ -31,7 +31,7 @@ runCommand "rtk-banner" { nativeBuildInputs = [ rtk ]; } ''
   cat > "$home/.claude/settings.json" <<'EOF'
   {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"true"}]}]}}
   EOF
-  # Read-only, as in the agent sandbox, so the daily rate limit cannot stamp.
+  # Read-only, so the daily rate limit cannot stamp.
   chmod a-w "$home/.local/share"
 
   export HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config"

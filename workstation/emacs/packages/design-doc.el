@@ -21,7 +21,7 @@
 ;;
 ;; Code in a document runs in one of two places, fixed by what it is:
 ;;
-;; - In the agent's sandbox, by `design-doc-batch-run' (the command
+;; - In the agent's box, by `design-doc-batch-run' (the command
 ;;   design-doc-run): every block marked :eval yes in a language other
 ;;   than the drawn ones, every table formula, Lisp included, and the
 ;;   LaTeX fragment check.  It refuses to run where it can write to $HOME.
@@ -124,7 +124,7 @@ not, and the symbol `unchecked' when it cannot check.")
   "Directory of the render stamps.")
 
 (define-error 'design-doc-not-sandboxed
-  "design-doc-run runs only inside the Claude Code sandbox")
+  "design-doc-run runs only inside an agent box")
 
 ;;;; Faces
 
@@ -1239,11 +1239,10 @@ no table."
                       (when show (design-doc--show buffer))
                       (cons 'ok (design-doc--summary))))))))))))))
 
-;;;; Running code in the sandbox (design-doc-run)
+;;;; Running code in the agent box (design-doc-run)
 
 (defun design-doc--sandboxed-p ()
-  "Non-nil when a file cannot be created in $HOME, as in the agent sandbox.
-The same test as agent-sandbox-probe's."
+  "Non-nil when a file cannot be created in $HOME, as in an agent box."
   (let ((probe (expand-file-name ".design-doc-sandbox-probe" (getenv "HOME"))))
     (condition-case nil
         (progn (write-region "" nil probe nil 'silent)
@@ -1295,7 +1294,7 @@ The same test as agent-sandbox-probe's."
 Run every block marked :eval yes whose language is not drawn, in
 document order, from the document's directory; recalculate the tables;
 check the LaTeX fragments.  Return (ok . SUMMARY) or (errors . LINES).
-Signal `design-doc-not-sandboxed' outside the sandbox."
+Signal `design-doc-not-sandboxed' outside a box."
   (unless (design-doc--sandboxed-p)
     (signal 'design-doc-not-sandboxed nil))
   (let* ((path (expand-file-name path))
@@ -1362,8 +1361,7 @@ Signal `design-doc-not-sandboxed' outside the sandbox."
 (defun design-doc-batch-run ()
   "The body of the command design-doc-run, for batch Emacs.
 Read the document's path from the command line; print the summary and
-exit 0, the error lines and exit 1, or refuse with exit 2 outside the
-sandbox."
+exit 0, the error lines and exit 1, or refuse with exit 2 outside a box."
   (let ((path (pop command-line-args-left))
         (inhibit-message t))
     ;; Org main's font-lock setup needs this in a bare batch Emacs.
@@ -1376,7 +1374,7 @@ sandbox."
             (`(errors . ,lines) (princ (concat (string-join lines "\n") "\n"))
              (kill-emacs 1))))
       (design-doc-not-sandboxed
-       (princ "design-doc-run: not inside the Claude Code sandbox; the agent runs it\n")
+       (princ "design-doc-run: not inside an agent box; the agent runs it\n")
        (kill-emacs 2))
       (error (princ (format "design-doc-run: %s\n" (error-message-string err)))
              (kill-emacs 1)))))

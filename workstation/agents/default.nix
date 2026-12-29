@@ -42,57 +42,6 @@ let
       original=$(jq -r '.tool_input.command // empty' <<<"$payload" 2>/dev/null || true)
       [ -n "$original" ] || exit 0
 
-      # A command the sandbox policy excludes must reach Claude Code unchanged:
-      # it matches `sandbox.excludedCommands` against the final command text,
-      # so a rewritten command never matches and stays sandboxed. Such commands
-      # skip every stage, the process cap included; ask and deny rules still
-      # see the same text, because nothing changes. Only a plain call, or
-      # plain calls joined with `&&` that all match, is considered: Claude
-      # Code keeps redirects, `cd`, substitutions and partly matching chains
-      # sandboxed anyway, and this matcher must never claim a command the
-      # harness would not. See docs/adr/0003 and 0004.
-      excluded_patterns() {
-        local cwd file
-        local files=("$HOME/.claude/settings.json")
-        cwd=$(jq -r '.cwd // empty' <<<"$payload" 2>/dev/null || true)
-        if [ -n "$cwd" ]; then
-          files+=("$cwd/.claude/settings.json" "$cwd/.claude/settings.local.json")
-        fi
-        for file in "''${files[@]}"; do
-          [ -r "$file" ] || continue
-          jq -r '.sandbox.excludedCommands[]? // empty' "$file" 2>/dev/null || true
-        done
-      }
-      matches_exclusion() {
-        local cmd=$1 pat base
-        while IFS= read -r pat; do
-          [ -n "$pat" ] || continue
-          # `x *` matches x with or without arguments, as in Bash() rules.
-          if [[ "$pat" == *" *" ]]; then
-            base=''${pat% \*}
-            # shellcheck disable=SC2053
-            [[ $cmd == $base || $cmd == $base" "* ]] && return 0
-          else
-            # shellcheck disable=SC2053
-            [[ $cmd == $pat ]] && return 0
-          fi
-        done < <(excluded_patterns)
-        return 1
-      }
-      # Quotes are not parsed: a quoted `&&` splits too, which can only make
-      # the match stricter, because every real command starts a part.
-      is_excluded() {
-        local rest=$1 part
-        [[ ''${rest//&&/} == *[\;\&\|\<\>\`\$\(\)\{\}]* || $rest == *$'\n'* ]] && return 1
-        while :; do
-          read -r part <<<"''${rest%%&&*}"
-          matches_exclusion "$part" || return 1
-          [[ $rest == *"&&"* ]] || return 0
-          rest=''${rest#*&&}
-        done
-      }
-      # A pattern with a wildcard inside, such as `git -C * merge --ff-only *`,
-      # can match a commit through its message. The commit gate must see it.
       runs_commit() {
         ${
           if config.agents.commitGate.enable then
@@ -103,7 +52,6 @@ let
             "return 1"
         }
       }
-      is_excluded "$original" && ! runs_commit && exit 0
 
       # The commit gate decides `git commit` on the command as the agent wrote
       # it. Its decision replaces the generic "git commit" re-assertion below:
@@ -296,7 +244,7 @@ in
 
         # Destructive filesystem and working-tree commands. Prose in a memory
         # file is a request; an ask rule is enforced by the harness, and still
-        # prompts inside a sandboxed auto-allow session.
+        # prompts in auto mode.
         "sudo rm"
         "dd"
         "mkfs"
@@ -333,6 +281,7 @@ in
     ./asd-ste100.nix
     ./auto-mode.nix
     ./beads.nix
+    ./box.nix
     ./caveman-shrink.nix
     ./claude-pointer.nix
     ./code-review-graph.nix
@@ -340,11 +289,9 @@ in
     ./design-doc.nix
     ./format-on-edit.nix
     ./mcp-servers.nix
-    ./memory-cap.nix
     ./process-cap.nix
     ./remote-sessions.nix
     ./rtk.nix
-    ./sandbox.nix
     ./skills.nix
     ./statusline.nix
     ./usage.nix
@@ -372,9 +319,18 @@ in
       ];
 
     programs.claude-code.enable = true;
-    # memory-cap.nix wraps this and sets programs.claude-code.package.
-    agents.memoryCap.package =
-      inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
+    # box.nix wraps these, so that `claude` and `opencode` start in an agent box.
+    agents.box.harnesses = {
+      claude = inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
+      inherit (pkgs) opencode;
+    };
+    programs.claude-code.package = config.agents.box.harnesses.claude;
+    programs.opencode.package = config.agents.box.harnesses.opencode;
+    # The agent box is the only boundary. State it, so that no older user
+    # setting turns Claude Code's own sandbox on.
+    programs.claude-code.settings.sandbox.enabled = false;
+    # Claude Code falls back to /bin/bash, which NixOS does not have.
+    programs.claude-code.settings.env.CLAUDE_CODE_SHELL = lib.getExe pkgs.bashInteractive;
     # The timer is a systemd user unit, so Linux only.
     agents.usage.enable = lib.mkDefault isLinux;
     # programs.claude-code.settings.remoteControlAtStartup = true;
@@ -388,8 +344,6 @@ in
 
     # Let the agent clean up its own worktrees (.claude/worktrees/<name> on
     # branch worktree-<name>) without the auto-mode classifier or a prompt.
-    # The sandbox already runs `git worktree remove`/`prune` outside it
-    # (agents.sandbox.excludedCommands); these rules decide the permission.
     # Every rule is matched with and without the rtk rewrite: the hook turns
     # `git worktree prune` into `rtk git worktree prune`, and the docs do not
     # say which text allow rules see.
@@ -413,7 +367,7 @@ in
 
     # Give the CLAUDE.md git rule teeth. Prompt text only shapes what the
     # agent tries; an ask rule is enforced by the harness, and still prompts
-    # inside a sandboxed auto-allow session. The Bash rules are generated from
+    # in auto mode. The Bash rules are generated from
     # agents.sensitiveBashPrefixes, which the rewriter chain re-asserts on the
     # pre-rewrite command text.
     programs.claude-code.settings.permissions.ask = map (p: "Bash(${p}:*)") sensitivePrefixes ++ [
@@ -422,7 +376,27 @@ in
       "mcp__plugin_hm_github-mcp__delete_file"
       "mcp__plugin_hm_github-mcp__merge_pull_request"
       "mcp__plugin_hm_github-mcp__create_pull_request"
+      # These files hold the permission rules themselves.
+      "Edit(/.claude/settings.json)"
+      "Edit(/.claude/settings.local.json)"
     ];
+    # A box hides these paths. The rules also hold in a session without a box.
+    # `//` makes a rule path absolute.
+    programs.claude-code.settings.permissions.deny =
+      map (p: "Read(${lib.optionalString (lib.hasPrefix "/" p) "/"}${p}/**)") (
+        lib.filter (p: !lib.hasPrefix "%t" p) config.agents.box.hiddenPaths
+        ++ [
+          "~/.ssh"
+          "~/.config/sops-nix"
+          "/run/user/*/secrets.d"
+        ]
+      )
+      ++ map (c: "Bash(${c}:*)") [
+        "sudo"
+        "nixos-rebuild switch"
+        "nixos-rebuild boot"
+        "nixos-rebuild test"
+      ];
     # Absorbed from former security-guidance.nix:
     programs.claude-code.settings.enabledPlugins = {
       "security-guidance@claude-plugins-official" = true;

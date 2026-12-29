@@ -1097,7 +1097,7 @@ for arg in \"$@\"; do printf '%s\\037' \"$arg\"; done > \"$CLAUDE_REMOTE_TEST_OU
                            (list "proj" (format "claude: %s" (file-name-nondirectory
                                                              (directory-file-name project)))
                                  project
-                                 (list "sh" "-c" "read _ && exec sh \"$0\" \"$@\""
+                                 (list "agent-box" "bypass" "--" "sh" "-c" "read _ && exec sh \"$0\" \"$@\""
                                        (claude-remote--state-file project id ".sh")))))
             (should (= 4 (length (delete-dups (mapcar (lambda (k) (alist-get k record))
                                                       claude-remote--port-keys)))))
@@ -1146,7 +1146,7 @@ for arg in \"$@\"; do printf '%s\\037' \"$arg\"; done > \"$CLAUDE_REMOTE_TEST_OU
                            #'<)))
       (should (equal claude-remote-test--sent '("<return>")))
       (should (equal (nthcdr 3 (car claude-remote-test--tabs))
-                     (list (list "sh" "-c" "read _ && exec sh \"$0\" \"$@\""
+                     (list (list "agent-box" "bypass" "--" "sh" "-c" "read _ && exec sh \"$0\" \"$@\""
                                  (format "/home/fake/.local/state/claude-rex/%s.sh" id))))))))
 
 (ert-deftest claude-remote-test-start-redraws-taken-port ()
@@ -1649,7 +1649,7 @@ FIELDS are put over the record.  Return the record."
       (should (file-exists-p (claude-remote--state-file project id ".pid")))
       (should (equal claude-remote-test--sent '("<return>")))
       (should (equal (nth 3 (car claude-remote-test--tabs))
-                     (list "sh" "-c" "read _ && exec sh \"$0\" \"$@\""
+                     (list "agent-box" "bypass" "--" "sh" "-c" "read _ && exec sh \"$0\" \"$@\""
                            (format "/home/fake/.local/state/claude-rex/%s.sh" id)
                            "--resume" "conv-42"))))))
 

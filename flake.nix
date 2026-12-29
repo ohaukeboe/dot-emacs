@@ -189,7 +189,7 @@
     };
 
     # Claude Code CLI, updated upstream within hours of each release; nixpkgs
-    # lags. Set as agents.memoryCap.package in workstation/agents/default.nix.
+    # lags. Set in agents.box.harnesses in workstation/agents/default.nix.
     claude-code-nix = {
       url = "github:sadjow/claude-code-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -398,6 +398,10 @@
           test-disk-layout = nixpkgsFor.${system}.callPackage ./tests/disk-layout.nix {
             inherit (inputs) disko nixpkgs;
           };
+          # The agent box in a VM: refusals of the root helper, the boundary,
+          # signals and exit codes; see the file.
+          #   nix build .#test-agent-box -L
+          test-agent-box = nixpkgsFor.${system}.callPackage ./tests/agent-box.nix { };
           # The ERT suite of workstation/emacs/packages/beads.el; see the file.
           # A package rather than a check because it builds an Emacs closure.
           #   nix build .#test-beads -L
@@ -462,8 +466,7 @@
           # file. A package for the same reason as test-beads.
           #   nix build .#test-format-on-edit -L
           test-format-on-edit = nixpkgsFor.${system}.callPackage ./tests/format-on-edit.nix { };
-          # Which calls the Bash rewriter chain leaves for the sandbox to
-          # exclude; see the file. A package, because it evaluates the whole
+          # What the deployed Bash rewriter chain does to a command; see the file. A package, because it evaluates the whole
           # home configuration.
           #   nix build .#test-rewriter-chain -L
           test-rewriter-chain = nixpkgsFor.${system}.callPackage ./tests/rewriter-chain.nix {

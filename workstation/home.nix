@@ -13,8 +13,7 @@ let
 
   # ob-rust runs a Rust block with rust-script, which needs cargo. rustup
   # here has no default toolchain, so this rust-script brings Nix's cargo and
-  # rustc for itself and leaves the rustup proxies on PATH alone. In the agent
-  # sandbox ~/.cache is read-only; it then caches under the temp directory.
+  # rustc for itself and leaves the rustup proxies on PATH alone.
   rustScript = pkgs.writeShellApplication {
     name = "rust-script";
     runtimeInputs = [
@@ -89,11 +88,10 @@ let
     esac
   '';
 
-  # agent-workspace on PATH under a fixed name, so that the sandbox can exclude
-  # it (agents.sandbox.excludedCommands) and config.org can name it.
+  # agent-workspace on PATH under a fixed name, so that config.org can name it.
   agentWorkspaceCli = pkgs.writeShellScriptBin "agent-workspace" ''
     if [ ! -S "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/emacs/server" ]; then
-      echo '{"ok":false,"error":"No Emacs socket here. In the agent sandbox only give, send and status work, each as one plain command on one line, without ; & | < > $ ` ( ) { } anywhere, the message included. Only && may join them, to each other or to bd."}'
+      echo '{"ok":false,"error":"No Emacs socket here: the Emacs server of the user does not run."}'
       exit 3
     fi
     export EMACSCLIENT=${config.programs.emacs.finalPackage}/bin/emacsclient

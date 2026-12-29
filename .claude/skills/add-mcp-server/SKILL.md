@@ -141,7 +141,7 @@ Every global server's tool list and instructions load into every Claude Code ses
 2. Add its name to the enum of `options.agents.mcp.optIn.servers` and to that option's `default`.
 3. Add a plugin name to `pluginNames`, e.g. `"<server-name>" = "hm-<short>";`. It must differ from every skill name, because plugins and skills share `~/.claude/skills`. The tool prefix becomes `mcp__plugin_hm-<short>_<server-name>__`.
 
-The module then builds a default-off `hm-<short>` plugin holding the server, writes `enabledPlugins."hm-<short>@skills-dir" = false` to the user settings, and still gives the server to Opencode, which has no per-repository switch. A repository turns it on with this in its `.claude/settings.local.json` (in a repository whose sandbox write-denies that file, the user makes the edit):
+The module then builds a default-off `hm-<short>` plugin holding the server, writes `enabledPlugins."hm-<short>@skills-dir" = false` to the user settings, and still gives the server to Opencode, which has no per-repository switch. A repository turns it on with this in its `.claude/settings.local.json`:
 
 ```json
 { "enabledPlugins": { "hm-<short>@skills-dir": true } }

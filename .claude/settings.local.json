@@ -1,15 +1,2 @@
 {
-  "sandbox": {
-    "filesystem": {
-      "allowWrite": [
-        "~/.cache/tectonic",
-        "~/.local/share/nvfetcher",
-        "~/.npm/_cacache",
-        "~/.cache/treefmt",
-        "~/.cargo/registry",
-        "~/.cargo/git",
-        "/run/user/1000/just"
-      ]
-    }
-  }
 }

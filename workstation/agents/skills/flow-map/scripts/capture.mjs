@@ -39,7 +39,7 @@ const ev = async (expression) => {
   return r.result?.result?.value;
 };
 
-// Chromium does not use the sandbox's HTTP proxy. Requests to plan.proxyHosts (URL patterns such as
+// Chromium does not use the HTTP proxy of the environment. Requests to plan.proxyHosts (URL patterns such as
 // "https://*.example.com/*", for fonts and icons on a CDN) are fetched with curl, which does, and handed back.
 const cache = new Map();
 const mime = (p) => ({ woff2: 'font/woff2', woff: 'font/woff', svg: 'image/svg+xml', css: 'text/css', js: 'text/javascript', png: 'image/png' })[p.split('.').pop()] || 'application/octet-stream';
@@ -57,7 +57,7 @@ ws.onmessage = (m) => {
       { name: 'Content-Type', value: mime(new URL(request.url).pathname) }, { name: 'Access-Control-Allow-Origin', value: '*' }] });
   } else if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
 };
-// plan.block: URL patterns to fail at once, such as "*fonts.googleapis.com*" when the sandbox cannot reach a host:
+// plan.block: URL patterns to fail at once, such as "*fonts.googleapis.com*" when the network cannot reach a host:
 // a request that hangs stops the page from ever finishing its load.
 if (plan.block?.length) { await send('Network.enable'); await send('Network.setBlockedURLs', { urls: plan.block }); }
 if (plan.proxyHosts?.length) await send('Fetch.enable', { patterns: plan.proxyHosts.map((urlPattern) => ({ urlPattern })) });

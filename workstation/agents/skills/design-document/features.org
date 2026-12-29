@@ -14,7 +14,7 @@ This file is the one description of what a design document can show and how each
 Rules that hold for every feature:
 
 - A diagram block (=mermaid=, =plantuml=, =dot=) has a =#+name:= and =:file img/<name>.svg=, and may add only =:width= (at most 700; the largest it is shown at, a smaller diagram keeping its own size), =:height=, =:exports=, =:results=, =:eval= and =:fold=; Mermaid also =:font-size=.  No =:cmdline=, =:var=, =:dir=, no =#+HEADER:= line, no =header-args= property. The user's Emacs draws it in the theme's colours.
-- Any other block is code.  It runs only when it says =:eval yes=, and then only through =design-doc-run <path>= in the agent's sandbox, never in Emacs. Blocks that only show code stay unmarked.
+- Any other block is code.  It runs only when it says =:eval yes=, and then only through =design-doc-run <path>= in the agent's box, never in Emacs. Blocks that only show code stay unmarked.
 - A block whose result matters more than its source has =:fold t=: every diagram, executed code whose output is the point, an interface sketch.  It opens folded with its result in view; =TAB= on its first line shows the source.  A block that is there to be read, such as a data shape, stays unfolded.
 - A block longer than 40 lines has =:fold yes=.  A table row is at most 90 columns wide.
 
@@ -214,7 +214,7 @@ CREATE TABLE reading (
 :PROPERTIES:
 :CUSTOM_ID: executed-code
 :END:
-For: a figure the design rests on, computed rather than asserted: a volume, a size, a cost.  Any Babel language.  Written with =:eval yes= and a =#+name:=; the agent runs =design-doc-run <path>=, which writes the result below the block.  Limits: runs in the agent's sandbox, from the document's directory; it can write there and in the temp directory, nowhere else.  A block whose result is missing is an error until =design-doc-run= has run.
+For: a figure the design rests on, computed rather than asserted: a volume, a size, a cost.  Any Babel language.  Written with =:eval yes= and a =#+name:=; the agent runs =design-doc-run <path>=, which writes the result below the block.  Limits: runs in the agent's box, from the document's directory; write only there and in the temp directory.  A block whose result is missing is an error until =design-doc-run= has run.
 
 #+name: volume
 #+begin_src python :eval yes :results output :fold t

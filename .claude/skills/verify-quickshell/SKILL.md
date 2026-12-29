@@ -30,17 +30,17 @@ kill $P; rm -rf $XDG_RUNTIME_DIR
 
 Why each part:
 
-- **Private `XDG_RUNTIME_DIR`**: the sandbox cannot write
-  `/run/user/1000/quickshell`, so without it the instance gets no IPC socket.
-  Keep it short (`/tmp/qs.XXXX`): a scratchpad path pushes `ipc.sock` past
-  the 108-byte Unix socket limit (`Failed to start IPC server`).
+- **Private `XDG_RUNTIME_DIR`**: keeps the IPC socket of the test instance
+  apart from the user's own rail. Keep it short (`/tmp/qs.XXXX`): a
+  scratchpad path pushes `ipc.sock` past the 108-byte Unix socket limit (`Failed to start IPC server`).
 - **Absolute `WAYLAND_DISPLAY`**: the socket is no longer under the
   overridden runtime dir.
 - **`kill $P`, never `pkill -f "quickshell -p ..."`**: the pattern matches
   the Bash tool's own command line and kills it (exit 143).
 - The test rail draws over the live one; the user's own bar is untouched.
-  No D-Bus or PipeWire in the sandbox, so tray icons, KDE Connect and audio
-  state are missing or default. Ignore those log lines.
+  The agent box hides the session bus, and the private runtime dir has no
+  PipeWire socket, so tray icons, KDE Connect and audio state are missing or
+  default. Ignore those log lines.
 
 ## Drive it
 

@@ -41,7 +41,7 @@ What follows:
 3. It researches the brief, the project's `GLOSSARY.md` and ADRs, the code,
    and outside sources. Outside claims get footnotes; unconfirmed ones end in
    "(unverified)".
-4. It writes the file, runs any code in its sandbox, and opens the document in
+4. It writes the file, runs any code in its agent box, and opens the document in
    Emacs with the diagrams drawn.
 5. It reports the path and the number of open decisions, then stops.
 
@@ -148,9 +148,9 @@ every feature it covers gets the `:SPEC:` property.
 
 Code in a document runs in one of two places (ADR 0013):
 
-- Claude runs `design-doc-run <path>` in its sandbox. It runs the blocks marked
+- Claude runs `design-doc-run <path>` in its agent box. It runs the blocks marked
   `:eval yes`, recalculates the tables and checks the LaTeX. It refuses to run
-  outside the sandbox, so do not run it yourself.
+  outside a box, so do not run it yourself.
 - Your Emacs, through `open_design_doc`, only draws `mermaid`, `plantuml`,
   `dot` and `html` blocks, with a fixed set of header arguments. It evaluates
   nothing else and reads the file with local variables off.

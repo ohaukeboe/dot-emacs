@@ -52,6 +52,16 @@ let
             # setting on the NixOS side drives both.
             user.workDir = config.user.workDir;
           };
+          # The box policy depends on the MCP servers and harnesses, which Home
+          # Manager configures; the root helper needs it in a root-owned file.
+          modules.agent-box.policy = {
+            inherit (config.home-manager.users.${config.user.username}.agents.box)
+              statePaths
+              hiddenPaths
+              containerPaths
+              secretFiles
+              ;
+          };
           home-manager.backupFileExtension = "backup";
           home-manager.extraSpecialArgs = {
             inherit inputs private;

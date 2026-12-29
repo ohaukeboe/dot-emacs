@@ -336,9 +336,9 @@ a `SIGKILL` a few seconds later. A capped command exits 143 or 137 and prints a
   `PreToolUse` hook, because matching hooks run in parallel and the winning
   rewrite would be undefined. See `docs/adr/0003-agent-bash-rewriter-chain.md`.
 
-## Shell commands are sandboxed
+## Agent sessions run in a box
 
-- Claude Code's shell commands run in its sandbox (`workstation/agents/sandbox.nix`, `docs/adr/0004-agent-sandbox-policy.md`): credentials and the docker/libvirt/keyring/session-bus sockets (plus the main ssh-agent once `agents.sandbox.signing` is on) are hidden and `$HOME` is read-only except `~/.cache/nix`. Widen per project in `.claude/settings.local.json`; `agent-sandbox-probe`, run by the agent, verifies it.
+- Agent sessions run in an agent box (`modules/agent-box`, policy in `workstation/agents/box.nix`, `docs/adr/0016-agent-sessions-run-in-a-box.md`): only the project, `/tmp` and the state directories are writable, and credentials and the container, keyring and session-bus sockets are hidden. The user runs `agent-box grant DIR` to open one more directory for a running box, and `agent-box containers on` to let a project reach containers, which weakens the boundary: a container can change any file of the user. Claude in a Rex tab runs without a box for now. `agent-box check`, run in a box, tests it; the VM test is `nix build .#test-agent-box -L`.
 - Claude instances run in Rex tabs, with a record in `$XDG_STATE_HOME/claude-rex/` on the machine they run on (`workstation/emacs/packages/claude-remote.el`, `docs/adr/0014-claude-instances-run-in-rex-tabs.md`); its suite is `nix build .#test-claude-remote -L`.
 
 ## Agent skills

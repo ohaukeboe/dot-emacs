@@ -1,9 +1,11 @@
 ## Runtime cap on shell commands
 
-Every command you run through the Bash tool runs inside a transient systemd
-scope with a runtime limit. When the limit is reached the command gets a
-`SIGTERM`, and a hard `SIGKILL` a few seconds later if it is still alive. The
-whole process tree goes with it, including children that outlived their parent.
+Every command you run through the Bash tool has a runtime limit. When the limit
+is reached the command gets a `SIGTERM`, and a hard `SIGKILL` a few seconds later
+if it is still alive. In an agent box (`/proc/self/cgroup` names an `agent-box-`
+unit) `timeout` does this, and a child that left the command's process group lives
+until the box ends. Outside a box a transient systemd scope does it, and the whole
+process tree goes with it, including children that outlived their parent.
 
 - Foreground commands: 1 hour.
 - Commands started with `run_in_background`: 4 hours.
@@ -36,6 +38,7 @@ being forgotten.
 journalctl --user -g claude-cap --since -7d
 ```
 
+Only a scope writes these entries; in a box the message on stderr is all there is.
 Each entry names the command, the allowance that applied, and whether it hit
 the limit. If a legitimate build was killed, that is the evidence for raising
 the allowance in `workstation/agents/process-cap.nix`.

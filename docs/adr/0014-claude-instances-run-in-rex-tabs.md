@@ -119,3 +119,11 @@ is `nix build .#test-claude-remote -L`.
 - **Local instances depend on the Rex server.** Starting any instance needs
   `services.rex` on the project's machine. With the mode off,
   claude-code-ide behaves as upstream, with its ghostel backend.
+
+## Amendment (2026-12-29): the state directory is not hidden
+
+ADR 0016 replaced ADR 0004. The state directory is now a writable state
+directory of every agent box, so the owner's server key is readable there. The
+Emacs socket is reachable too, so the key gives an agent nothing new. Claude in a
+Rex tab itself starts without a box for now, which ADR 0016 lists as an open
+exception.

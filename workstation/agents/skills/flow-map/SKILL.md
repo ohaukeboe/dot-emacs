@@ -67,8 +67,7 @@ The screenshots need the app running with realistic data on every screen.
    and the response shapes. Make up plain test data, and say in the page that the data is made up.
 3. Turn sign-in off the way the project allows for development, or use a test user. Never use real credentials: if
    sign-in cannot be passed, stop and ask the user.
-4. In the Claude Code sandbox, each command has its own network. Start the app, the mock server and the capture in
-   **one** command, and stop them at the end of it.
+4. Start the app and the mock server in the background, and stop them when the capture is done.
 
 ## 4. Capture the screens
 
@@ -107,7 +106,7 @@ Write a plan that reaches every screen in the state you want to show:
 | `hide`         | CSS selectors to hide in each screenshot, such as a dev-tools badge.                 |
 | `blank`        | Selectors to make invisible but keep in place, such as a fake camera feed.           |
 | `block`        | URL patterns to fail at once. A request that hangs stops the page from loading.      |
-| `proxyHosts`   | URL patterns to fetch through curl, for fonts and icons on a CDN. Chromium does not use the sandbox proxy. |
+| `proxyHosts`   | URL patterns to fetch through curl, for fonts and icons on a CDN. Only for a network that needs an HTTP proxy. |
 | `go`           | Opens a path. `waitText` waits until that text shows.                               |
 | `click`        | Clicks the smallest visible button, link or label whose text contains this text.     |
 | `type`         | Types into the input with this label, aria-label or placeholder.                     |

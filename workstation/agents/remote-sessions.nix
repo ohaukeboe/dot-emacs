@@ -44,8 +44,7 @@ in
       description = ''
         Whether Claude instances may run on another machine and be taken up
         from any Emacs (spec 028, remote Claude sessions). Off means no
-        `claude-ui-emacsclient` or `claude-ide-proxy`, no sandbox rule for the state directory,
-        and the commit gate as before.
+        `claude-ui-emacsclient` or `claude-ide-proxy`, and the commit gate as before.
       '';
     };
 
@@ -55,8 +54,8 @@ in
       readOnly = true;
       description = ''
         Directory of the instance records, server files and launchers on
-        this machine. Named once here and passed to the shell command, the
-        sandbox and Emacs: Emacs reads it, on this machine or over TRAMP,
+        this machine. Named once here and passed to the shell command and
+        Emacs: Emacs reads it, on this machine or over TRAMP,
         from `~/.config/claude-rex/state-dir' (under HOME whatever
         `xdg.configHome' is), falling back to `$XDG_STATE_HOME/claude-rex'
         without that file.

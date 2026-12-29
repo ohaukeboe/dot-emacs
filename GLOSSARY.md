@@ -334,9 +334,9 @@ longer background allowance, a grace period between the stop request and the
 kill, and the token that opts a command out.
 
 **Capped command**:
-One Bash tool call and the process tree it creates, running inside a transient
-systemd scope with a runtime limit. Terminated as a whole when the allowance
-runs out, including children re-parented away from a dead launcher.
+One Bash tool call with a runtime limit. In an agent box `timeout` enforces the
+limit, and a child that left the process group lives until the box ends. Outside a
+box a transient systemd scope does it, and the whole process tree ends with it.
 _Avoid_: wrapped command, scoped command
 
 **Kill record**:
@@ -379,32 +379,35 @@ worktree keeps its own approvals. Claude Code reads the same list for agent
 worktrees.
 _Avoid_: worktree template, shared files
 
-### Agents / sandbox
+### Agents / box
 
-**Sandbox baseline**:
-The user-scope sandbox and permission policy every Claude Code session starts
-with. Generated from `agents.sandbox` into `~/.claude/settings.json`, so the
-agent cannot change it. Hides credential paths and the sockets that act for the
-user, and forbids running unsandboxed. See
-`docs/adr/0004-agent-sandbox-policy.md`.
-_Avoid_: global policy, floor
+**Agent box**:
+The boundary around one agent session: a transient systemd service that runs as
+the user, where only the project, the state directories and granted directories
+are writable. It covers the harness, shell commands, hooks and MCP servers, and
+ends with its session. See `docs/adr/0016-agent-sessions-run-in-a-box.md`.
+_Avoid_: sandbox, which is Claude Code's own feature and is off; container, jail
 
-**Project policy**:
-A project's additions to the sandbox baseline (extra directories, hosts,
-excluded commands) in `.claude/settings.local.json` or a committed
-`.claude/settings.json`. Can only widen what the baseline allows widening.
-_Avoid_: project sandbox, local settings
+**Grant**:
+Write access to one more directory for one running box, given by the user with
+`agent-box grant` or `C-c l g` in Emacs. It ends with the box.
+_Avoid_: permission, which is a rule of the harness
 
-**Policy proposal**:
-An edit the agent makes to a project policy after a sandbox block. Always shown
-to the user as a permission prompt, auto mode included; nothing is written
-without approval.
+**State directories**:
+The declared places outside the project that every box can write, such as harness
+logins and tool caches (`agents.box.statePaths`).
+_Avoid_: allowed paths, writable paths
 
-**Agent signing key**:
-The signing-only SSH key (`ssh/agent-signing`) the agent signs commits with,
-served by its own ssh-agent. Registered on the code host for signatures, never
-for authentication, so the agent can sign but not push.
-_Avoid_: agent key, bot key
+**Hidden locations**:
+Credentials and sockets that no box can read or reach (`agents.box.hiddenPaths`,
+and `agents.box.containerPaths` without the container choice).
+_Avoid_: denied paths, credential list
+
+**Container choice**:
+The user's decision, for one project, that its new boxes can reach Docker, Podman
+and libvirt (`agent-box containers on`). It weakens the boundary, because a
+container can mount and change any file of the user.
+_Avoid_: container permission, container mode
 
 ### Agents / context
 

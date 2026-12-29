@@ -88,7 +88,7 @@ lowercase, words joined by hyphens.
    - Never write the index table or `:AFFECTS:`: Emacs derives them.
 6. **Run code.** If the document has a block marked `:eval yes`, a table
    formula (`#+TBLFM:`) or LaTeX, run `design-doc-run <path>` with the shell
-   tool and fix what it reports. It runs in your sandbox, executes those
+   tool and fix what it reports. It runs in your agent box, executes those
    blocks, recalculates the tables, checks the fragments and saves the file.
 7. **Open.** Call `open_design_doc` with the absolute path. Read the file again
    after each call (the tool saves it). Fix every error line and call again
@@ -236,7 +236,7 @@ For "the whole design in <path>", one specification covers the document:
 - A document may compute: a Python (or other) block marked `:eval yes` for a
   figure or a plot, a table formula in Calc or Lisp. Blocks that only show code
   stay unmarked and are never run. Never ask the user to execute a block, and
-  never execute one through Emacs: `design-doc-run` does it, in your sandbox.
+  never execute one through Emacs: `design-doc-run` does it, in your agent box.
 - Diagram blocks have a `#+name:` and `:file img/<name>.svg` and no header
   arguments beyond those `features.org` lists.
 - Tables are at most 90 columns wide.

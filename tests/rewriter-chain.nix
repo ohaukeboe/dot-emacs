@@ -1,13 +1,12 @@
-# The Bash rewriter chain (workstation/agents/default.nix) must leave a call
-# unchanged when sandbox.excludedCommands covers every command in it, and
-# rewrite any other call. Uses the deployed hook and settings.
+# The Bash rewriter chain (workstation/agents/default.nix), as deployed: it
+# caps a command, lets the opt-out token through without the cap, asks for a
+# sensitive command and leaves other tools alone.
 #
 #   nix build .#test-rewriter-chain -L
 {
   lib,
   runCommand,
   jq,
-  writeText,
   settings,
 }:
 
@@ -15,40 +14,26 @@ let
   chain = lib.findFirst (lib.hasInfix "agent-bash-rewriter-chain") (throw "no rewriter chain hook") (
     lib.concatMap (m: map (h: h.command or "") m.hooks) settings.hooks.PreToolUse
   );
-  settingsFile = writeText "settings.json" (
-    builtins.toJSON { sandbox = { inherit (settings.sandbox) excludedCommands; }; }
-  );
 in
 runCommand "test-rewriter-chain" { nativeBuildInputs = [ jq ]; } ''
   export HOME="$PWD/home"
-  mkdir -p "$HOME/.claude"
-  cp ${settingsFile} "$HOME/.claude/settings.json"
+  mkdir -p "$HOME"
 
+  # check JQ-TEST COMMAND [TOOL]: the test sees the hook's output, or {}.
   check() {
-    local want=$1 got=unchanged
-    [ -z "$(jq -n --arg c "$2" '{tool_name: "Bash", tool_input: {command: $c}}' | ${chain})" ] || got=rewritten
-    [ "$got" = "$want" ] || { echo "want $want, got $got: $2"; exit 1; }
+    local out
+    out=$(jq -n --arg c "$2" --arg t "''${3:-Bash}" '{tool_name: $t, tool_input: {command: $c}}' | ${chain})
+    jq -e ".hookSpecificOutput | $1" <<<"''${out:-{\}}" >/dev/null || { echo "failed: $2: $out"; exit 1; }
   }
+  capped='(.updatedInput.command | startswith("agent-process-cap run fg "))'
 
-  check unchanged 'bd update x --status open --assignee ""'
-  check unchanged 'agent-workspace give x --to linus'
-  check unchanged 'bd update x --status open && agent-workspace give x --to linus'
-  check unchanged 'bd update x --notes "a && bd b"'
-
-  check unchanged 'git -C /home/x/main merge --ff-only feat/y'
-  check unchanged 'bd update x --notes "ready to commit"'
-
-  check rewritten 'git -C /home/x/main merge --no-ff feat/y'
-  check rewritten 'git -C /home/x/main commit -m "x merge --ff-only y"'
-  check rewritten 'agent-workspace monitor add --name x'
-  check rewritten 'bd update x && touch y'
-  check rewritten 'touch y && bd update x'
-  check rewritten 'bd update x &&'
-  check rewritten 'bd update x & touch y'
-  check rewritten 'bd update x &&& touch y'
-  check rewritten 'bd list | head'
-  check rewritten 'bd update x && bd show $(touch y)'
-  check rewritten $'bd update x &&\ntouch y'
+  check "$capped" 'bd update x --status open'
+  check "$capped" 'git -C /home/x/main merge --ff-only feat/y'
+  check "$capped" $'touch y &&\nbd update x | head'
+  check '.updatedInput.command == "sleep 1"' 'nocap sleep 1'
+  check '.permissionDecision == "ask"' 'git push origin main'
+  check '.permissionDecision == "ask"' 'git clean -fd'
+  check '. == null' 'bd update x' Read
 
   touch "$out"
 ''

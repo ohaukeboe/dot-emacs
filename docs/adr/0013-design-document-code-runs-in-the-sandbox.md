@@ -53,3 +53,11 @@ We rejected three alternatives:
 - When the user presses `C-c C-c` on a block or recalculates a table in their
   own Emacs, it runs with their access, as in any Org file. The document's
   default `:eval no` makes that a deliberate act for code blocks.
+
+## Amendment (2026-12-29): the sandbox is the agent box
+
+The agent box (ADR 0016) replaced the Claude Code sandbox. `design-doc-run` runs
+in it and still refuses to run where it can create a file in `$HOME`. So it also
+refuses in a session without a box, such as Claude in a Rex tab today. A block
+can now also write the state directories of the box and reach the network. The
+line between the agent's side and the user's Emacs does not change.

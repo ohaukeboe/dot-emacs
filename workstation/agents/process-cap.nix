@@ -7,10 +7,6 @@
 let
   cfg = config.agents.processCap;
 
-  # With memory-cap.nix enabled, a command also lands in the agent slice, under
-  # its memory ceiling.
-  memoryScopeArgs = lib.optionals config.agents.memoryCap.enable config.agents.memoryCap.commandScopeArgs;
-
   # Runtime cap for agent-spawned shell commands.
   #
   # Processes started by a Bash tool call outlive their session: Claude Code's
@@ -31,6 +27,7 @@ let
     runtimeInputs = [
       pkgs.bash
       pkgs.coreutils
+      pkgs.gnugrep
       pkgs.systemd
     ];
     text = ''
@@ -53,29 +50,25 @@ let
       command=$(printf '%s' "$3" | base64 -d 2>/dev/null) || usage "payload is not base64"
       [ -n "$command" ] || usage "payload decoded to an empty command"
 
-      # Inside Claude Code's sandbox (docs/adr/0004-agent-sandbox-policy.md)
-      # `systemd-run --user` cannot reach the user manager: systemd 261 only
-      # uses the manager's private socket for --user, and that socket rejects
-      # callers from the sandbox's PID and user namespace during
-      # authentication. The sandbox closes the original failure mode on its
-      # own instead: every command runs in a bwrap with --die-with-parent and a
-      # private PID namespace, so nothing a command starts outlives it. What is
-      # left to enforce is the runtime allowance, which `timeout` does from
-      # inside. The command stays in the session's scope, which is in the agent
-      # slice, so the slice's memory ceiling still applies.
-      if [ "''${SANDBOX_RUNTIME:-}" = 1 ]; then
+      # In an agent box (specs/030-agent-box, R11) a user scope would leave the
+      # box, so `timeout` enforces the allowance from inside. systemd stops
+      # everything in the box when its session ends, and the box is in the agent
+      # slice, so the memory ceiling applies.
+      if grep -q '/agent-box-[^/]*\.service' /proc/self/cgroup; then
         set +e
         SECONDS=0
         timeout --kill-after=${toString cfg.graceSeconds} "$cap" bash -c "$command"
         rc=$?
         set -e
         # timeout reports a TERM at the allowance as 124; keep the documented
-        # 143 so a capped command looks the same with and without the sandbox.
+        # 143 so a capped command looks the same with and without a box.
         [ "$rc" -eq 124 ] && rc=143
         case "$rc" in
           143 | 137)
             if [ "$SECONDS" -ge "$cap" ]; then
               echo "[process-cap] terminated after the $mode runtime cap of ''${cap}s" >&2
+            else
+              echo "[process-cap] killed after ''${SECONDS}s, before the runtime cap; most likely the memory limit (journalctl -k -g 'oom-kill' --since -5m)" >&2
             fi
             ;;
         esac
@@ -117,7 +110,6 @@ let
         --description="claude-cap $mode ''${cap}s: $command" \
         -p RuntimeMaxSec="$cap" \
         -p TimeoutStopSec=${toString cfg.graceSeconds} \
-        ${lib.escapeShellArgs memoryScopeArgs} \
         -- bash -c "$command" 2>&3
       rc=$?
       set -e
@@ -126,15 +118,12 @@ let
 
       # 143 is SIGTERM at the cap, 137 SIGKILL after the grace period. Either
       # way the agent must be told why its command died, or a capped hang looks
-      # like an unexplained failure. A memory-limit kill exits the same way —
-      # systemd stops the whole scope once the kernel OOM-kills a process in it —
-      # so the elapsed time tells the two apart.
+      # like an unexplained failure. The elapsed time tells the cap from another
+      # kill.
       case "$rc" in
         143 | 137)
           if [ "$SECONDS" -ge "$cap" ]; then
             echo "[process-cap] terminated after the $mode runtime cap of ''${cap}s" >&2
-          elif ${lib.boolToString config.agents.memoryCap.enable}; then
-            echo "[process-cap] killed after ''${SECONDS}s, before the runtime cap; most likely the memory limit (journalctl --user -g 'OOM killer' --since -5m)" >&2
           fi
           ;;
       esac
