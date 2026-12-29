@@ -35,7 +35,8 @@ runs as the user** (`modules/agent-box`, policy in `workstation/agents/box.nix`)
   can mount and change any file of the user.
 - **Memory**: all boxes are in one `agents.slice` with one ceiling.
 
-`agent-box check`, run in a box, tests the boundary and the daily tools.
+`agent-box check`, run in a box, tests the boundary and the daily tools. The VM test
+`nix build .#test-agent-box` also runs both harnesses, with a fake model server, and Docker.
 
 We rejected these alternatives:
 
@@ -78,6 +79,10 @@ Other consequences:
 - A box does not start with the home directory, or a parent of it, as its project.
 - Agents in agent-shell do not see unsaved changes in buffers, because writing files
   through Emacs would go past the box.
+- OpenCode sessions do not share a server any more (`service.json`, `disabled`). The shared
+  server ran the tools of all sessions, so the box of the first session, or none, held for
+  all of them. `claude --bg` has the same design, so Claude Code's background sessions
+  are off (`disableAgentView`).
 - `~/.claude.json` is a link to `~/.claude/claude.json`. A program outside the box that
   replaces a single writable file takes the write access of every running box away, so
   state paths are directories only.

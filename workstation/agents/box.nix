@@ -185,6 +185,12 @@ in
       lib.filter (lib.hasPrefix "~/") cfg.statePaths
     );
 
+    # By default all OpenCode sessions share one server, which runs their tools.
+    # The box of the first session, or none, would then hold for all of them.
+    xdg.configFile."opencode/service.json".text = builtins.toJSON { disabled = true; };
+    # `claude --bg` has the same design: one service runs all background sessions.
+    programs.claude-code.settings.disableAgentView = true;
+
     # Claude Code replaces ~/.claude.json, but follows a link and then replaces
     # its target. So the file moves into ~/.claude, a state path. The link takes
     # the file's place in one step, because Claude may run.

@@ -10,6 +10,12 @@
   lib,
   linkFarm,
   testers,
+  dockerTools,
+  busybox,
+  python3,
+  writeText,
+  # The Home Manager configuration whose harness wrappers are tested.
+  home,
 }:
 
 let
@@ -60,6 +66,111 @@ let
         };
       };
     };
+
+  # What a part needs beside the machine above.
+  modules = {
+    harnesses = {
+      virtualisation.memorySize = 4096;
+      environment.systemPackages = [
+        home.programs.claude-code.package
+        home.programs.opencode.package
+        python3
+      ];
+      modules.agent-box.policy.statePaths = [
+        "~/.claude"
+        "~/.local/share/opencode"
+        "~/.local/state/opencode"
+      ];
+    };
+    docker = {
+      virtualisation.docker.enable = true;
+      users.users.alice.extraGroups = [ "docker" ];
+      environment.systemPackages = [ (python3.withPackages (p: [ p.testcontainers ])) ];
+    };
+  };
+
+  webImage = dockerTools.buildImage {
+    name = "web";
+    tag = "1";
+    copyToRoot = [ busybox ];
+    config.Cmd = [
+      "sh"
+      "-c"
+      "mkdir -p /www && echo hello > /www/index.html && exec httpd -f -p 80 -h /www"
+    ];
+  };
+
+  # A test as a project has it: start a container and use its mapped port.
+  containerTest = writeText "container-test.py" ''
+    import time
+    import urllib.request
+
+    from testcontainers.core.container import DockerContainer
+
+    with DockerContainer("web:1").with_exposed_ports(80) as web:
+        url = f"http://{web.get_container_host_ip()}:{web.get_exposed_port(80)}"
+        for attempt in range(50):
+            try:
+                assert urllib.request.urlopen(url, timeout=5).read() == b"hello\n"
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise SystemExit("no answer")
+  '';
+
+  claudeSettings = writeText "claude-settings.json" (
+    builtins.toJSON {
+      hooks.PostToolUse = [
+        {
+          hooks = [
+            {
+              type = "command";
+              command = "touch \"$HOOK_FILE\"";
+            }
+          ];
+        }
+      ];
+    }
+  );
+  claudeMcp = writeText "claude-mcp.json" (
+    builtins.toJSON {
+      mcpServers.fake = {
+        command = "python3";
+        args = [ ./agent-box-mcp.py ];
+      };
+    }
+  );
+  opencodeSettings = writeText "opencode.json" (
+    builtins.toJSON {
+      model = "fake/fake";
+      providers.fake = {
+        package = "@opencode/ai/providers/openai-compatible";
+        settings = {
+          baseURL = "http://127.0.0.1:18080/v1";
+          apiKey = "x";
+        };
+        models.fake = { };
+      };
+      mcp.servers.fake = {
+        type = "local";
+        command = [
+          "python3"
+          ./agent-box-mcp.py
+        ];
+        codemode = false;
+      };
+    }
+  );
+  opencodeHook = writeText "hook.js" ''
+    import { writeFileSync } from "node:fs"
+    export default {
+      id: "test.hook",
+      async setup(ctx) {
+        await ctx.tool.hook("execute.after", () => writeFileSync(process.env.HOOK_FILE, ""))
+      },
+    }
+  '';
 
   prelude = ''
     import json
@@ -415,6 +526,115 @@ let
           machine.succeed("pkill -KILL -x script")
           nothing_left()
     '';
+    harnesses = ''
+      import time
+
+      machine.succeed(alice("""
+        set -e
+        mkdir -p ~/.claude ~/.local/share/opencode ~/.local/state/opencode ~/.config/opencode/plugins
+        echo '{}' > ~/.claude/claude.json
+        ln -s .claude/claude.json ~/.claude.json
+        cp ${opencodeSettings} ~/.config/opencode/opencode.json
+        cp ${opencodeHook} ~/.config/opencode/plugins/hook.js
+        cp ${home.xdg.configFile."opencode/service.json".source} ~/.config/opencode/service.json
+      """))
+      machine.succeed("systemd-run --unit=model python3 ${./agent-box-model.py} 18080 /tmp/model.log")
+      machine.wait_for_open_port(18080)
+
+      ENVIRONMENT = "ANTHROPIC_BASE_URL=http://127.0.0.1:18080 ANTHROPIC_API_KEY=x CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_SHELL=/run/current-system/sw/bin/bash"
+      CLAUDE = "claude -p --dangerously-skip-permissions --mcp-config ${claudeMcp} --settings ${claudeSettings}"
+      OPENCODE = "opencode run --auto"
+
+      # Per harness: the command, and the calls of its file, shell and MCP tools.
+      HARNESSES = {
+          "claude": (
+              CLAUDE,
+              lambda path: ("Write", {"file_path": path, "content": "x"}),
+              lambda cmd: ("Bash", {"command": cmd, "description": "x"}),
+              lambda path: ("mcp__fake__touch", {"path": path}),
+          ),
+          "opencode": (
+              OPENCODE,
+              lambda path: ("write", {"path": path, "content": "x"}),
+              lambda cmd: ("shell", {"command": cmd}),
+              lambda path: ("fake_touch", {"path": path}),
+          ),
+      }
+
+      def session(command, calls, hook_file="/tmp/hook"):
+          prompt = "\n".join("TOOL " + json.dumps({"name": name, "input": args}) for name, args in calls)
+          return alice(f"cd ~/project && HOOK_FILE={hook_file} {ENVIRONMENT} {command} {shlex.quote(prompt)} </dev/null 2>&1")
+
+      def ask(command, calls, hook_file="/tmp/hook"):
+          out = machine.succeed(session(command, calls, hook_file), timeout=120)
+          assert "DONE" in out, out
+
+      for name, (command, write, shell, mcp) in HARNESSES.items():
+          with subtest(f"{name}: a session from the plain command runs in a box"):
+              ask(command, [shell("cat /proc/self/cgroup > cgroup")])
+              assert "/agent-box-project-" in machine.succeed(f"cat {P}/cgroup; rm {P}/cgroup")
+
+          with subtest(f"{name}: file tool, shell, MCP server and hook write only the project"):
+              for directory, writable in [(P, True), ("/home/alice/other", False)]:
+                  routes = {
+                      "file": write(f"{directory}/{name}-file"),
+                      "shell": shell(f"touch {directory}/{name}-shell"),
+                      "mcp": mcp(f"{directory}/{name}-mcp"),
+                      "hook": shell("true"),
+                  }
+                  for route, call in routes.items():
+                      path = f"{directory}/{name}-{route}"
+                      ask(command, [call], path if route == "hook" else "/tmp/hook")
+                      code, _ = machine.execute(f"test -e {path}")
+                      assert (code == 0) == writable, f"{path}: writable should be {writable}"
+
+          with subtest(f"{name}: a session is saved and resumes in another box"):
+              ask(command, [shell("echo remember-me")])
+              ask(f"{command} --continue", [shell("true")])
+              request = machine.succeed("tail -n1 /tmp/model.log")
+              assert "remember-me" in request, request
+
+          with subtest(f"{name}: a grant reaches an MCP server that already runs"):
+              calls = [
+                  mcp(f"/home/alice/other/{name}-before"),
+                  shell(f"touch {name}-ready; until [ -e {name}-granted ]; do sleep 0.2; done"),
+                  mcp(f"/home/alice/other/{name}-after"),
+              ]
+              machine.succeed(f"systemd-run --unit=ask-{name} -E PATH=/run/wrappers/bin:/run/current-system/sw/bin bash -c {shlex.quote(session(command, calls))}")
+              machine.wait_for_file(f"{P}/{name}-ready", timeout=60)
+              machine.succeed(alice(f"agent-box grant ~/other && touch ~/project/{name}-granted"))
+              machine.wait_for_file(f"/home/alice/other/{name}-after", timeout=60)
+              machine.fail(f"test -e /home/alice/other/{name}-before")
+              nothing_left()
+
+      with subtest("opencode: a server that runs without a box does not run a session's tools"):
+          machine.succeed(alice(f"cd ~/project && HOOK_FILE=/tmp/hook {ENVIRONMENT} agent-box bypass -- opencode service start"), timeout=60)
+          machine.succeed("pgrep -f 'serve --service'")
+          _, _, shell, _ = HARNESSES["opencode"]
+          ask(OPENCODE, [shell("cat /proc/self/cgroup > cgroup; touch ~/other/through-server")])
+          assert "/agent-box-project-" in machine.succeed(f"cat {P}/cgroup")
+          machine.fail("test -e /home/alice/other/through-server")
+
+      with subtest("a box adds less than a second to a start"):
+          began = time.monotonic()
+          for _ in range(10):
+              box_ok("true")
+          average = (time.monotonic() - began) / 10
+          print(f"average start: {average:.2f} s")
+          assert average < 1, average
+    '';
+    docker = ''
+      machine.wait_for_unit("docker.service")
+      machine.succeed("docker load < ${webImage}")
+      test = "TESTCONTAINERS_RYUK_DISABLED=true python3 ${containerTest}"
+
+      with subtest("a Testcontainers test needs the container choice"):
+          machine.succeed(alice(test), timeout=60)
+          box_fails(test)
+          machine.succeed(alice("agent-box containers on ~/project"))
+          box_ok(test)
+          box_fails(test, cwd="~/other")
+    '';
   };
 in
 linkFarm "test-agent-box" (
@@ -422,7 +642,10 @@ linkFarm "test-agent-box" (
     part: script:
     testers.runNixOSTest {
       name = "agent-box-${part}";
-      nodes = { inherit machine; };
+      nodes.machine.imports = [
+        machine
+        (modules.${part} or { })
+      ];
       testScript = prelude + "\n" + script;
     }
   ) parts

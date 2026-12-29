@@ -115,6 +115,16 @@ outside the box. This is accepted under the threat model and goes into the ADR.
 hide the container sockets for them. A box cannot write that file (FR-024), and the
 host network makes container ports reachable.
 
+## R14 Harnesses that share a server
+
+- **OpenCode**: By default all sessions of a user share one server, which runs their tools.
+  The box of the first session, or none, then held for every session (VM, 2026-12-29).
+  **Decision**: `~/.config/opencode/service.json` has `disabled: true`, so each session has
+  its own server. `opencode pair` needs the shared server and does not work.
+- **Claude Code**: `claude --bg` uses one background service for each user, with the same
+  effect for background sessions (from its design, not tested). **Decision** (user,
+  2026-12-29): the setting `disableAgentView` turns it off.
+
 ## Results on the laptop
 
 - **V2 (2026-12-29): passes.** agent-shell with a boxed `claude` answers, a turn can be
@@ -135,11 +145,19 @@ host network makes container ports reachable.
   step that removes a box's record then failed on the old paths. These paths and the
   working directory are now optional (`-`) in the unit.
 - **Story 2, in part (2026-12-29): passes.** After the switch, agent-shell and a crew with
-  two worktree agents run boxed, and the `~/.claude.json` link holds. Still open for T027:
-  V3 (OpenCode) and the start times for SC-004.
+  two worktree agents run boxed, and the `~/.claude.json` link holds.
 - **Secrets after a switch (2026-12-29)**: an old session keeps the old generation, so
   `agent-box check` fails there on the secret files (R8, Limit). New sessions get the
   current one.
+- **Harness VM part (2026-12-29): passes.** `test-agent-box.entries.harnesses` runs the
+  deployed wrappers of Claude Code 2.1.355 and OpenCode 2.5.1 against a fake model server.
+  In both, the file tool, the shell, an MCP server and a hook write the project and nothing
+  beside it (SC-001), a session resumes in another box (V3), and a grant reaches an MCP
+  server that already runs. Ten starts took 0.39 s each on average (SC-004).
+- **Story 3 and OpenCode (2026-12-29): pass** on the laptop, reported by the user: a real
+  OpenCode session, a timed grant, and an agent that asks for a grant after a blocked write.
+- **V5 (2026-12-29): passes.** In `test-agent-box.entries.docker`, a Testcontainers test
+  with a mapped port fails without the container choice and passes with it.
 - **V1: open.** The user put Rex tabs off on 2026-12-29. Until it is checked, they start
   Claude through `agent-box bypass` (FR-017, open exception).
 

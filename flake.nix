@@ -398,10 +398,18 @@
           test-disk-layout = nixpkgsFor.${system}.callPackage ./tests/disk-layout.nix {
             inherit (inputs) disko nixpkgs;
           };
-          # The agent box in a VM: refusals of the root helper, the boundary,
-          # signals and exit codes; see the file.
+          # The agent box in VMs: refusals of the root helper, the boundary,
+          # signals and exit codes, Claude Code and OpenCode with a fake model
+          # server, and Docker; see the file.
           #   nix build .#test-agent-box -L
-          test-agent-box = nixpkgsFor.${system}.callPackage ./tests/agent-box.nix { };
+          test-agent-box = nixpkgsFor.${system}.callPackage ./tests/agent-box.nix {
+            # The wrappers and settings that the laptop deploys.
+            home =
+              let
+                inherit (self.nixosConfigurations.laptop) config;
+              in
+              config.home-manager.users.${config.user.username};
+          };
           # The ERT suite of workstation/emacs/packages/beads.el; see the file.
           # A package rather than a check because it builds an Emacs closure.
           #   nix build .#test-beads -L

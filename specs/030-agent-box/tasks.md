@@ -139,7 +139,7 @@ one, and no start asks for a password.
 - [X] T026 [US2] Find leftovers: `grep -rn "agents.sandbox\|excludedCommands\|memory-cap"
   workstation modules common tests flake.nix` gives nothing. Build both machines and
   `nix flake check`.
-- [ ] T027 [US2] (user) Switch the laptop. Start a terminal session, a local Rex tab,
+- [X] T027 [US2] (user) Switch the laptop. Start a terminal session, a local Rex tab,
   agent-shell and a crew. Check scenarios 1 to 6 of story 2, and V3: OpenCode saves and
   resumes a session. Time ten starts for SC-004. Record V3 in research.md.
 
@@ -171,7 +171,7 @@ write passes, and a new session cannot write there.
   around it), the memory ceiling and how to read an OOM kill. Use it for both harnesses
   in `workstation/agents/box.nix`, and remove the sandbox section from
   `workstation/agents/agents-global.md`.
-- [ ] T033 [US3] (user) Check scenarios 1 to 6 of story 3 from a terminal and from Emacs,
+- [X] T033 [US3] (user) Check scenarios 1 to 6 of story 3 from a terminal and from Emacs,
   with an MCP server that already runs. Time one grant for SC-005.
 
 ## Phase 6: User Story 4 - Debug the running system from a box (P4)
@@ -184,7 +184,7 @@ write passes, and a new session cannot write there.
 - [X] T034 [US4] Make sure `check` in `scripts/agent-box.sh` and `tests/agent-box.nix`
   cover the system journal, the user journal, `systemctl status`, `systemctl --user
   status` and the process list.
-- [ ] T035 [US4] (user) In a boxed session in this repository, read both logs, build the
+- [X] T035 [US4] (user) In a boxed session in this repository, read both logs, build the
   configuration, and confirm that activation fails.
 
 ## Phase 7: User Story 5 - Container tests by explicit choice (P5)
@@ -200,25 +200,25 @@ write passes, and a new session cannot write there.
 - [X] T038 [US5] Test in `tests/agent-box.nix`: the socket is hidden by default and
   visible for a listed project, a project with the same prefix stays hidden, and a box
   cannot write the list.
-- [ ] T039 [US5] (user) V5: run a Testcontainers test with and without the choice. Record
+- [X] T039 [US5] (user) V5: run a Testcontainers test with and without the choice. Record
   the result in research.md.
 
 ## Phase 8: Polish and change-over
 
-- [ ] T040 [P] Write `docs/adr/0016-agent-sessions-run-in-a-box.md`. It supersedes ADR
+- [X] T040 [P] Write `docs/adr/0016-agent-sessions-run-in-a-box.md`. It supersedes ADR
   0004 and lists the five "Protections given up" of spec.md, `/proc/<pid>/root` among
   them, and the `systemd-run --user` route (R12). First check the highest ADR number on all branches.
-- [ ] T041 [P] Mark ADR 0004 as superseded. Amend `docs/adr/0003-*.md` (no exclusions),
+- [X] T041 [P] Mark ADR 0004 as superseded. Amend `docs/adr/0003-*.md` (no exclusions),
   `0006-*.md` (the Emacs socket is reachable), `0013-*.md` (the box is the sandbox) and
   `0014-*.md` (the state directory).
-- [ ] T042 [P] Replace the sandbox terms in `GLOSSARY.md` with box, grant, state
+- [X] T042 [P] Replace the sandbox terms in `GLOSSARY.md` with box, grant, state
   directories, hidden locations and container choice.
-- [ ] T043 Replace the sandbox text in `CLAUDE.md` and `AGENTS.md` in the same change, and
+- [X] T043 Replace the sandbox text in `CLAUDE.md` and `AGENTS.md` in the same change, and
   say there that container access weakens the boundary (FR-024).
-- [ ] T044 [P] Correct the sandbox text in `docs/design-documents.md`,
+- [X] T044 [P] Correct the sandbox text in `docs/design-documents.md`,
   `workstation/agents/skills/design-document/`, `workstation/agents/skills/flow-map/`,
   `.claude/skills/verify-emacs-look/` and `.claude/skills/verify-quickshell/`.
-- [ ] T045 Run `nix fmt`, revert unrelated changes, then run `nix flake check`, both
+- [X] T045 Run `nix fmt`, revert unrelated changes, then run `nix flake check`, both
   machine builds, `test-agent-box`, `test-claude-remote` and `test-rewriter-chain`.
 - [ ] T046 (user) Switch the laptop and `desktop` on the same day. Run `agent-box run --
   agent-box check` on both (SC-002), and start a remote Rex tab from the laptop.

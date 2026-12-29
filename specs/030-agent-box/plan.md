@@ -189,6 +189,8 @@ module, because it depends on the MCP servers and harness packages there.
 
 ## Risks
 
+- **A harness moves its tools into a shared process** (R14). Run `nix build
+  .#test-agent-box` after each update of a harness.
 - **The helper is a new path to root.** Keep it small, and test each refusal in the VM.
 - **A tool needs a path that is not listed.** It fails with "Read-only file system". Add
   the path to `statePaths`, or use `agent-box grant` until then.
