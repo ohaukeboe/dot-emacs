@@ -77,11 +77,9 @@ in
   # Prevent stale .backup files from blocking future switches
   home.file."${config.home.homeDirectory}/.claude/plugins/known_marketplaces.json".force = true;
 
-  # Pi has no Claude Code plugins, so it gets the plugin's skill and hook here.
+  # Pi has no Claude Code plugins, so it gets the plugin's hook here. Not the
+  # skill: it collides with the `beads` skill in a repo's .agents/skills.
   # Pi also runs SessionStart after a compaction.
-  programs.pi-coding-agent.settings.skills = [
-    "${pkgs.nvSources.beads.src}/plugins/beads/skills/beads"
-  ];
   agents.piHooks.SessionStart = [
     {
       hooks = [
