@@ -17,7 +17,7 @@
 
 ## Web access
 
-- Read a URL with the `WebFetch` tool, or through the `web-fetch` agent when `WebFetch` is not a direct tool (code mode). Do not fetch pages with `curl` or `wget` in the shell: the `"WebFetch"` allow rule does not cover them.
+- Read a URL with the `WebFetch` tool, or through the `web-fetch` agent when `WebFetch` is not a direct tool (code mode). In Pi, use `fetch_content`, and `web_search` to search. Do not fetch pages with `curl` or `wget` in the shell: the `"WebFetch"` allow rule does not cover them.
 
 ## Failure handling
 

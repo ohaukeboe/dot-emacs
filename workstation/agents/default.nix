@@ -289,6 +289,12 @@ in
       '';
     };
 
+    piHooks = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.listOf lib.types.attrs);
+      default = { };
+      description = "Hook entries by phase for Pi only, for what Claude Code gets from a plugin.";
+    };
+
     docs = {
       both = lib.mkOption {
         type = lib.types.listOf lib.types.path;
@@ -523,7 +529,12 @@ in
       enable = true;
       package = config.agents.box.harnesses.pi;
       context = joinDocs (
-        [ ./agents-global.md ] ++ config.agents.docs.both ++ [ ./pi-subagents-docs.md ]
+        [ ./agents-global.md ]
+        ++ config.agents.docs.both
+        ++ [
+          ./rules/sdd.md
+          ./pi-subagents-docs.md
+        ]
       );
       # Pi saves the model and other choices in the same file.
       mutableSettings = true;
@@ -533,15 +544,21 @@ in
         "npm:pi-web-access"
         # Runs ~/.pi/agent/hooks.json. Pinned: the commit gate depends on it.
         "npm:pi-command-hooks@0.4.0"
+        # Not the store path: Pi's writable settings would keep each old one.
+        "${config.home.homeDirectory}/.pi/agent/ponytail"
       ];
       # Pi turns codemode on by itself only for a server with codemode exposure.
       settings.defaultTools = [ "+codemode" ];
     };
+    home.file.".pi/agent/ponytail".source = inputs.ponytail;
     # Claude Code's hooks. pi-command-hooks refuses a timeout above 600 seconds,
     # and kills the hook at the timeout before the gate can cancel its review.
     home.file.".pi/agent/hooks.json".text = builtins.toJSON {
       version = 1;
-      hooks = hooksWith (lib.min 540 config.agents.commitGate.emacsTimeout) true;
+      hooks = lib.zipAttrsWith (_: lib.concatLists) [
+        (hooksWith (lib.min 540 config.agents.commitGate.emacsTimeout) true)
+        config.agents.piHooks
+      ];
     };
     # Not in ~/.pi/agent: pi-web-access does not look there if XDG_CONFIG_HOME is set.
     home.file.".pi/web-search.json".text = builtins.toJSON {
