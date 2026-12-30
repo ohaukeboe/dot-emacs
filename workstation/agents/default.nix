@@ -555,6 +555,8 @@ in
     };
     home.file.".pi/agent/ponytail".source = inputs.ponytail;
     home.file.".pi/agent/pi-claude-code".source = inputs.pi-claude-code;
+    # Only for Pi: in ~/.claude/skills it would hide Claude Code's own deep-research.
+    home.file.".pi/agent/skills/deep-research".source = ./skills-pi-only/deep-research;
     # Claude Code's hooks. pi-command-hooks refuses a timeout above 600 seconds,
     # and kills the hook at the timeout before the gate can cancel its review.
     home.file.".pi/agent/hooks.json".text = builtins.toJSON {
