@@ -5741,6 +5741,16 @@ Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-sh
                     (claude-code-ide-mcp-server-register-session
                      id (agent-shell-cwd) nil)
                     (format "http://localhost:%d/mcp/%s" port id)))))
+       ;; Both work through this Emacs; see the section MCP Server.
+       ,@(mapcar (lambda (name)
+                   `((name . ,name)
+                     (command . "caveman-shrink")
+                     (args . (,(expand-file-name "emacs-mcp-stdio.sh" user-emacs-directory)
+                              ,(format "--init-function=%s-enable" name)
+                              ,(format "--stop-function=%s-disable" name)
+                              ,(format "--server-id=%s" name)))
+                     (env . ())))
+                 '("elisp-dev-mcp" "lsp-mcp"))
        ;; Installed by workstation/agents/claude-pointer.nix (Linux only).
        ,@(when (executable-find "claude-pointer")
            `(((name . "claude-pointer")

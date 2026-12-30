@@ -3,7 +3,7 @@ name: add-mcp-server
 description: Register a new MCP (Model Context Protocol) server in the Nix home-manager config (workstation/agents/mcp-servers.nix), including file-based secret env vars, caveman-shrink token compression, and optional per-package derivations under workstation/agents/packages/. Use this skill whenever the user wants to add an MCP server, wire a new MCP integration into their Nix/home-manager config, expose a new tool to Claude Code or Opencode via MCP, register a stdio MCP server, set up an Emacs MCP stdio proxy, or mentions adding capabilities like "add the X MCP", "wire up MCP for Y", "I want to use github-mcp / kagi-mcp / chrome-devtools-mcp / etc.", or any request to expand the MCP-server inventory.
 ---
 
-Register a new MCP server in `workstation/agents/mcp-servers.nix` using the helpers (`mkMcpServer`, `mkEmacsStdioServer`) and the `programs.mcp.servers` seam. If the server needs a build-from-source derivation, drop it in `workstation/agents/packages/<name>.nix`.
+Register a new MCP server in `workstation/agents/mcp-servers.nix` using the helper `mkMcpServer` and the `programs.mcp.servers` seam. If the server needs a build-from-source derivation, drop it in `workstation/agents/packages/<name>.nix`.
 
 ## When NOT to use this skill
 
@@ -23,7 +23,7 @@ Classify before touching files:
 | Python sdist on PyPI | Build with `buildPythonApplication` in `packages/<name>.nix`. See `packages/kagimcp.nix` for the pattern (`python312.override` for transitive-dep test skips). |
 | npm package on the registry | Build with `buildNpmPackage` from an nvfetcher source (`nvSources.<name>`, see the add-package-source skill) + a checked-in lock file. See `packages/chrome-devtools-mcp.nix`. |
 | Source on GitHub (Go/Rust/etc.) | Either get it into nixpkgs upstream, or write a `pkgs.callPackage` derivation in `packages/<name>.nix`. |
-| Emacs-side stdio (function in user's Emacs) | No package — use `mkEmacsStdioServer` (Step 4b). |
+| Emacs-side stdio (function in user's Emacs) | No package — agent-shell provides it (Step 4b). |
 
 ## Step 2: Decide on a package derivation
 
@@ -118,20 +118,9 @@ Non-secret vars go in the same `env` attrset as plain strings: `env = { LOG_LEVE
 };
 ```
 
-### 4b. Emacs stdio MCP server (`mkEmacsStdioServer`)
+### 4b. Emacs stdio MCP server
 
-Use when the server is an Emacs init/stop pair driven by `${emacsConfig}/emacs-mcp-stdio.sh`:
-
-```nix
-"<server-name>" = mkEmacsStdioServer {
-  name          = "<server-name>";          # also becomes --server-id
-  initFunction  = "<elisp-init-fn>";
-  stopFunction  = "<elisp-stop-fn>";
-  shrink        = true;                      # optional, default true for emacs servers
-};
-```
-
-This expands to `mkMcpServer` under the hood with the standard launcher script and the three `--init-function=`, `--stop-function=`, `--server-id=` flags. Don't reimplement the launcher invocation by hand.
+A server that is an Emacs init/stop pair does not go in `mcp-servers.nix`. agent-shell provides it: add its name to the `mapcar` list in `agent-shell-mcp-servers` (`workstation/emacs/config.org`). The entry calls `<name>-enable` and `<name>-disable`, and uses the name as the `--server-id`. Sessions outside agent-shell do not get the server.
 
 ### 4c. Opt-in per repository (Claude Code only)
 

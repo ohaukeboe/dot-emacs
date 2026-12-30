@@ -11,7 +11,6 @@ let
   chrome-devtools-mcp = pkgs.callPackage ./packages/chrome-devtools-mcp.nix { };
   kagimcp = pkgs.callPackage ./packages/kagimcp.nix { src = inputs.kagimcp; };
   mobile-mcp = pkgs.callPackage ./packages/mobile-mcp.nix { };
-  emacsConfig = "${config.xdg.configHome}/emacs";
 
   # Wraps an MCP server with optional caveman-shrink token compression. Returns
   # an attrset shaped for `programs.mcp.servers.<name>`.
@@ -33,24 +32,6 @@ let
       args = (lib.optional shrink command) ++ args;
     }
     // lib.optionalAttrs (env != { }) { inherit env; };
-
-  # Emacs MCP stdio servers all share the same launcher script and arg shape.
-  mkEmacsStdioServer =
-    {
-      name,
-      initFunction,
-      stopFunction,
-      shrink ? true,
-    }:
-    mkMcpServer {
-      inherit shrink;
-      command = "${emacsConfig}/emacs-mcp-stdio.sh";
-      args = [
-        "--init-function=${initFunction}"
-        "--stop-function=${stopFunction}"
-        "--server-id=${name}"
-      ];
-    };
 
   # Servers a repository has to switch on for Claude Code. Their tool lists and
   # instruction blocks load into every session otherwise, while only a few
@@ -172,6 +153,8 @@ in
       pkgs.context7-mcp
     ];
 
+    # The servers that work through Emacs are in `agent-shell-mcp-servers`
+    # (workstation/emacs/config.org).
     programs.mcp.servers = {
       "mcp-nixos" = mkMcpServer {
         command = "mcp-nixos";
@@ -189,16 +172,6 @@ in
       "codebase-memory" = mkMcpServer {
         command = "${pkgs.codebase-memory-mcp}/bin/codebase-memory-mcp";
         shrink = true;
-      };
-      "elisp-dev-mcp" = mkEmacsStdioServer {
-        name = "elisp-dev-mcp";
-        initFunction = "elisp-dev-mcp-enable";
-        stopFunction = "elisp-dev-mcp-disable";
-      };
-      "lsp-mcp" = mkEmacsStdioServer {
-        name = "lsp-mcp";
-        initFunction = "lsp-mcp-enable";
-        stopFunction = "lsp-mcp-disable";
       };
       "context7" = mkMcpServer {
         command = "context7-mcp";
