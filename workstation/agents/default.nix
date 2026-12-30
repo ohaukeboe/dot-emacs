@@ -536,6 +536,8 @@ in
         # Asks before dangerous tool calls. The session's model judges the unclear ones.
         # Pinned: it decides which tool calls run.
         "npm:pi-verdict@0.19.0"
+        # Loads AGENTS.md from subdirectories. Pi looks only in the parents.
+        "npm:pi-subdir-context@1.1.7"
         # Not the store paths: Pi's writable settings would keep each old one.
         "${config.home.homeDirectory}/.pi/agent/ponytail"
         # Claude models through Claude Code, with its login.
