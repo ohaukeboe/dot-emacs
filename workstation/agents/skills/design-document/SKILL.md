@@ -1,6 +1,6 @@
 ---
 name: design-document
-description: Write and refine a system design document for a larger change or a new program - an Org file in docs/design/<slug>/design.org, researched, with diagrams, open decisions laid out as options with a comparison and a recommendation, opened in the user's Emacs. Use when the user asks for a system design, a design document or a design spec for something to build; when a prompt says "Use the design-document skill: process the N remarks in <path>"; and when it says "write a specification for <path>#fN" or "write a specification for the whole design in <path>".
+description: 'Write and refine a system design document for a larger change or a new program - an Org file in docs/design/<slug>/design.org, researched, with diagrams, open decisions laid out as options with a comparison and a recommendation, opened in the user''s Emacs. Use when the user asks for a system design, a design document or a design spec for something to build; when a prompt says "Use the design-document skill: process the N remarks in <path>"; and when it says "write a specification for <path>#fN" or "write a specification for the whole design in <path>".'
 ---
 
 # Design document
