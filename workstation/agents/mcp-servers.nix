@@ -207,6 +207,28 @@ in
       enabled = true;
     }) (lib.getAttrs cfg.servers optInServers);
 
+    # Home Manager's Pi module has no option for MCP servers. Like Opencode, Pi
+    # gets the opt-in servers too. The model finds the tools with tool_search:
+    # with `direct`, each request would contain all their definitions. Pi cannot
+    # ask before a call, so it does not get the tools that Claude Code asks for.
+    home.file.".pi/agent/mcp.json".text = builtins.toJSON {
+      mcpServers = lib.mapAttrs (
+        name: server:
+        let
+          prefix = "mcp__plugin_hm_${name}__";
+          askTools = lib.filter (lib.hasPrefix prefix) config.programs.claude-code.settings.permissions.ask;
+        in
+        lib.hm.mcp.transformMcpServer {
+          server = server // {
+            exposure = "deferred";
+            toolExposure = lib.genAttrs (map (lib.removePrefix prefix) askTools) (_: "hidden");
+          };
+          mkFileRef = path: "!cat ${path}";
+        }
+        # pi-web-access searches with Kagi already.
+      ) (removeAttrs config.programs.mcp.servers [ "kagi" ] // lib.getAttrs cfg.servers optInServers);
+    };
+
     # The harness saves a larger MCP result to tool-results/ and shows its path
     # and a preview instead. A server can raise its own limit per tool with
     # `_meta."anthropic/maxResultSizeChars"`. As of kagimcp 1.0.2, context7-mcp

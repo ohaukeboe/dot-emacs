@@ -532,6 +532,8 @@ in
         "npm:pi-subagents"
         "npm:pi-web-access"
       ];
+      # Pi turns codemode on by itself only for a server with codemode exposure.
+      settings.defaultTools = [ "+codemode" ];
     };
     # Not in ~/.pi/agent: pi-web-access does not look there if XDG_CONFIG_HOME is set.
     home.file.".pi/web-search.json".text = builtins.toJSON {
