@@ -546,8 +546,10 @@ in
         "npm:pi-command-hooks@0.4.0"
         # Compresses the context. It sees all model traffic, so update it by hand.
         "npm:billion-context@0.1.219"
-        # Not the store path: Pi's writable settings would keep each old one.
+        # Not the store paths: Pi's writable settings would keep each old one.
         "${config.home.homeDirectory}/.pi/agent/ponytail"
+        # Claude models through Claude Code, with its login.
+        "${config.home.homeDirectory}/.pi/agent/pi-claude-code"
       ];
       # Pi turns codemode on by itself only for a server with codemode exposure.
       settings.defaultTools = [ "+codemode" ];
@@ -560,6 +562,7 @@ in
       pi.subagents = false;
     };
     home.file.".pi/agent/ponytail".source = inputs.ponytail;
+    home.file.".pi/agent/pi-claude-code".source = inputs.pi-claude-code;
     # Claude Code's hooks. pi-command-hooks refuses a timeout above 600 seconds,
     # and kills the hook at the timeout before the gate can cancel its review.
     home.file.".pi/agent/hooks.json".text = builtins.toJSON {

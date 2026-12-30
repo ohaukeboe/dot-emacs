@@ -148,6 +148,12 @@
       flake = false;
     };
 
+    # Pi package. Not on npm: `pi-claude-code` there has another author.
+    pi-claude-code = {
+      url = "github:earendil-works/pi-claude-code";
+      flake = false;
+    };
+
     kagimcp = {
       url = "github:kagisearch/kagimcp";
       flake = false;
