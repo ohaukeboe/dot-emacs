@@ -63,6 +63,8 @@ in
         "~/.local/share/opencode"
         "~/.local/state/opencode"
         "~/.pi"
+        "~/.local/share/billion-context"
+        "~/.local/state/billion-context"
         "~/.local/state/claude-rex"
         "~/.local/state/agent-usage"
         # bd

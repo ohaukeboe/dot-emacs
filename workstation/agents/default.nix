@@ -544,11 +544,20 @@ in
         "npm:pi-web-access"
         # Runs ~/.pi/agent/hooks.json. Pinned: the commit gate depends on it.
         "npm:pi-command-hooks@0.4.0"
+        # Compresses the context. It sees all model traffic, so update it by hand.
+        "npm:billion-context@0.1.219"
         # Not the store path: Pi's writable settings would keep each old one.
         "${config.home.homeDirectory}/.pi/agent/ponytail"
       ];
       # Pi turns codemode on by itself only for a server with codemode exposure.
       settings.defaultTools = [ "+codemode" ];
+    };
+    xdg.configFile."billion-context/billion-context.json".text = builtins.toJSON {
+      autoUpdate = false;
+      # Installs another version by force, also with autoUpdate off.
+      advisoryCheck = false;
+      # pi-subagents does this.
+      pi.subagents = false;
     };
     home.file.".pi/agent/ponytail".source = inputs.ponytail;
     # Claude Code's hooks. pi-command-hooks refuses a timeout above 600 seconds,
