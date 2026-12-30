@@ -71,8 +71,8 @@ THREAD says which shell gets it, as `magit-review-send-function' asks:
   nil       the main shell, started and shown when the project has none.
             Return its buffer.
   `new'     a new thread, forked from the main shell's session, or with an
-            empty session when the project has no main shell.  Return the
-            thread's session id, a string.
+            empty session when the project has no main shell or its agent
+            cannot fork.  Return the thread's session id, a string.
   a string  the thread with that session id, resumed in a new shell when
             none has it.  Return the id the thread has now, which is
             another one when a new thread had to be forked instead.
@@ -205,15 +205,17 @@ is killed."
 
 (defun agent-shell-review--fork (text)
   "Fork the main shell's session into a new thread for TEXT.
-Without a main shell there is no history to fork: start an empty session."
+Start an empty session, with a message, when the main shell's agent cannot
+fork; and also without a main shell, as there is no history to fork."
   (if-let* ((main (agent-shell-review--running-main)))
       (progn
         (agent-shell-review--wait main)
-        ;; Without this capability agent-shell starts an empty session instead.
-        (unless (agent-shell-review--state main :supports-session-fork)
-          (user-error "The agent of %s cannot fork a session" (buffer-name main)))
-        (agent-shell-review--start
-         main text :fork-session-id (agent-shell-session-id :shell-buffer main)))
+        (if (agent-shell-review--state main :supports-session-fork)
+            (agent-shell-review--start
+             main text :fork-session-id (agent-shell-session-id :shell-buffer main))
+          (prog1 (agent-shell-review--start main text)
+            (message "The agent of %s cannot fork a session; the thread starts empty"
+                     (buffer-name main)))))
     (agent-shell-review--start nil text)))
 
 (defun agent-shell-review--resume (id text)

@@ -258,12 +258,15 @@ Return them oldest first, each as (SESSION-ID . TEXT)."
       (should (length= (agent-shell-buffers) 2)))))
 
 (ert-deftest agent-shell-review-test-no-fork-support ()
-  "An agent that cannot fork gets no thread, rather than an empty one."
+  "When the agent cannot fork, a new thread starts with an empty session."
   (agent-shell-review-test--with-project
     (write-region "" nil "no-fork")
-    (agent-shell-review-test--main)
-    (should-error (agent-shell-review-send "one" t 'new) :type 'user-error)
-    (should (length= (agent-shell-buffers) 1))))
+    (let* ((main (agent-shell-review-test--main))
+           (id (agent-shell-review-send "one" t 'new)))
+      (should-not (equal id (agent-shell-review-test--id main)))
+      (should (equal (agent-shell-review-test--prompts 1) `((,id . "one"))))
+      (should-not (agent-shell-review-test--requests "session/fork"))
+      (should (length= (agent-shell-buffers) 2)))))
 
 (ert-deftest agent-shell-review-test-prefix-asks ()
   "With a prefix argument, the user picks one of several main shells."

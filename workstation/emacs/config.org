@@ -5671,7 +5671,7 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
 - =C-c l c= :: Clear: restart the current shell with a new session, in the same window.
 - =C-c l u= :: Resume: pick an earlier session of the project and open it in a new shell.
 - =C-c l b= :: Switch to another agent-shell buffer, with a preview of the current candidate.
-- =M-x agent-shell-pi-start-agent= :: Start a shell with [[https://pi.dev][Pi]] in place of Claude Code.
+- =M-x agent-shell-anthropic-start-claude-code= :: Start a shell with Claude Code in place of [[https://pi.dev][Pi]], the default.
 - =C-M-x= :: In a shell, evaluate the code block at point as Emacs Lisp. It does not check the language of the block.
 
 Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-shell-and-others][Claude Pointer]] in Zen start a turn in the shell that they are sent to. If the prompt holds a draft, the comment waits and Emacs shows a message; ask the agent to "pick up comments" to read it.
@@ -5708,7 +5708,7 @@ Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-sh
     (:map agent-shell-mode-map
           ("C-M-x" . my/agent-shell-eval-block))
     :custom
-    (agent-shell-preferred-agent-config 'claude-code)
+    (agent-shell-preferred-agent-config 'pi)
     ;; The first one acts only in the Agents tab.
     (agent-shell-display-action '((agent-shell-workspace-display-tile
                                    display-buffer-pop-up-window)))
@@ -5960,7 +5960,7 @@ The agents message each other with =agent-workspace send=, and the lead hands an
 The =@= menu in Magit hands its prompts to agent-shell through =agent-shell-review-send=: review comments, accepted findings, and requests for a walkthrough, tour or audit. The beads menu (=#=, =i= and =e=) and the design documents use it too, always for the main shell. The package is =packages/agent-shell-review.el=; its suite is =nix build .#test-agent-shell-review -L=.
 
 - main shell :: The most recently used agent-shell of the project that is not a thread. With several, a prefix argument asks for one. If there is none, a new one is started and shown.
-- thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked. If there is no main shell to fork, the thread starts with an empty session. A prompt sent from a walkthrough ends with the closing line of =agent-shell-review-thread-footer=, which gives the item's key and asks to record the conclusion with =set_review_outcome=. A prompt from another Magit buffer has no such line.
+- thread :: A shell that =@ d= forks from the main shell's session. The item keeps the thread's session id. A later prompt goes to the shell that has this session, or to a new shell that resumes it. If the session is gone, a new thread is forked. If there is no main shell to fork, or its agent cannot fork (Pi), the thread starts with an empty session. A prompt sent from a walkthrough ends with the closing line of =agent-shell-review-thread-footer=, which gives the item's key and asks to record the conclusion with =set_review_outcome=. A prompt from another Magit buffer has no such line.
 
 =agent-shell-review-ask= asks one question in a thread that stays in the background, and kills the thread after the answer. The thread shows itself if it asks for a permission, fails or gives no answer. Forge uses it to write pull requests.
 
