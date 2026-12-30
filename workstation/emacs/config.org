@@ -5967,7 +5967,7 @@ Emacs waits until a new shell is ready, at most =agent-shell-review-timeout= sec
 
 An agent box lets an agent write only to its project and to declared state paths (=workstation/agents/box.nix=, =specs/030-agent-box=). A grant makes one more directory writable in a running box, until that box ends.
 
-- =C-c l g= :: Choose a running box, with the one of the current project first, and a directory to grant. In a remote project it acts on that machine.
+- =C-c l g= :: Choose a running box and a directory to grant. The menu shows the name of each session. The session of the current buffer comes first, then those of the current project. In a remote project it acts on that machine.
 
 #+begin_src elisp
   (defun my/agent-box--call (&rest args)
@@ -5980,24 +5980,71 @@ An agent box lets an agent write only to its project and to declared state paths
           (user-error "%s" output))
         output)))
 
+  (defun my/agent-box--session-pids ()
+    "Return an alist from the pid of each session process to its buffer."
+    (append
+     (when (featurep 'agent-shell)
+       (seq-keep (lambda (buffer)
+                   (when-let* ((process (map-nested-elt
+                                         (buffer-local-value 'agent-shell--state buffer)
+                                         '(:client :process)))
+                               (pid (process-id process)))
+                     (cons pid buffer)))
+                 (agent-shell-buffers)))
+     (seq-keep (lambda (process)
+                 (when-let* ((buffer (process-buffer process))
+                             (pid (process-id process)))
+                   (cons pid buffer)))
+               (process-list))))
+
+  (defun my/agent-box--buffer (box pids)
+    "Return the buffer that BOX was started from, or nil.
+  PIDS is the result of `my/agent-box--session-pids'."
+    ;; The unit name ends with the pid of the launcher, a child of the session.
+    (let ((pid (and (string-match "-\\([0-9]+\\)\\.service\\'" (alist-get 'unit box))
+                    (string-to-number (match-string 1 (alist-get 'unit box)))))
+          buffer)
+      (while (and pid (> pid 1) (not buffer))
+        (setq buffer (alist-get pid pids)
+              pid (alist-get 'ppid (process-attributes pid))))
+      buffer))
+
   (defun my/agent-box--read-box ()
-    "Read a running agent box and return its alist, this project's first."
+    "Read a running agent box and return its alist, with its `session' name.
+  The box of the current buffer comes first, then those of this project."
     (let* ((here (file-local-name (file-truename default-directory)))
-           (mine (lambda (box)
-                   (string-prefix-p (file-name-as-directory (alist-get 'project box)) here)))
-           (boxes (json-parse-string (my/agent-box--call "list" "--json")
-                                     :object-type 'alist :array-type 'list))
+           (current (or (and (featurep 'agent-shell) (agent-shell--current-shell))
+                        (current-buffer)))
+           ;; The boxes of another machine have no process here.
+           (pids (unless (file-remote-p default-directory) (my/agent-box--session-pids)))
+           (rank (lambda (box)
+                   (cond ((eq (alist-get 'buffer box) current) 0)
+                         ((string-prefix-p (file-name-as-directory (alist-get 'project box))
+                                           here)
+                          1)
+                         (t 2))))
+           (boxes (mapcar (lambda (box)
+                            (let ((buffer (my/agent-box--buffer box pids)))
+                              `((buffer . ,buffer)
+                                (session . ,(if buffer (buffer-name buffer)
+                                              (alist-get 'unit box)))
+                                ,@box)))
+                          (json-parse-string (my/agent-box--call "list" "--json")
+                                             :object-type 'alist :array-type 'list)))
            (choices (mapcar (lambda (box)
-                              (cons (format "%s  %s" (alist-get 'project box)
-                                            (alist-get 'unit box))
+                              (cons (if (alist-get 'buffer box)
+                                        (format "%s  %s  %s" (alist-get 'session box)
+                                                (alist-get 'project box) (alist-get 'unit box))
+                                      (format "%s  %s" (alist-get 'unit box)
+                                              (alist-get 'project box)))
                                     box))
-                            (append (seq-filter mine boxes) (seq-remove mine boxes)))))
+                            (seq-sort-by rank #'< boxes))))
       (pcase choices
         ('nil (user-error "No agent box is running"))
         (`(,only) (cdr only))
         (_ (cdr (assoc (completing-read
                         "Agent box: "
-                        ;; Keep the order: this project's box comes first.
+                        ;; Keep the order: this session's box comes first.
                         (lambda (string pred action)
                           (if (eq action 'metadata)
                               '(metadata (display-sort-function . identity))
@@ -6010,12 +6057,12 @@ An agent box lets an agent write only to its project and to declared state paths
     (interactive
      (let ((box (my/agent-box--read-box)))
        (list box (read-directory-name
-                  (format "Make writable in the box of %s: " (alist-get 'project box))
+                  (format "Make writable in the box of %s: " (alist-get 'session box))
                   nil nil t))))
     (let ((dir (directory-file-name (file-local-name (expand-file-name dir)))))
       (my/agent-box--call "grant" dir (alist-get 'unit box))
       (message "%s is writable in the box of %s.  Claude Code also needs: /add-dir %s"
-               dir (alist-get 'project box) dir)))
+               dir (alist-get 'session box) dir)))
 
   (keymap-global-set "C-c l g" #'agent-box-grant)
 #+end_src
