@@ -523,6 +523,19 @@ in
       enable = true;
       package = config.agents.box.harnesses.pi;
       context = joinDocs ([ ./agents-global.md ] ++ config.agents.docs.both);
+      # Pi saves the model and other choices in the same file.
+      mutableSettings = true;
+      # Pi installs missing packages with npm when it starts.
+      settings.packages = [
+        "npm:pi-subagents"
+        "npm:pi-web-access"
+      ];
+    };
+    # Not in ~/.pi/agent: pi-web-access does not look there if XDG_CONFIG_HOME is set.
+    home.file.".pi/web-search.json".text = builtins.toJSON {
+      provider = "kagi";
+      # `!` runs a command, so the key stays out of the store.
+      kagiApiKey = "!cat ${config.sops.secrets."authinfo/kagi".path}";
     };
 
     home.file = {
