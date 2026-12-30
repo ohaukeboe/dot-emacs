@@ -372,7 +372,6 @@ class Worktrees(Fixture):
             "git -c core.hooksPath=/dev/null commit -m x",
             "git --exec-path=/tmp commit -m x",
             "GIT_EDITOR=true git commit -m x",
-            "nocap git commit -m x",
             "git commit -m x &",
             "git commit -F msg",
             "git commit --no-verify -m x",

@@ -35,9 +35,8 @@ weakens the boundary: a container can mount and change any file of the user.
 ### Memory limit
 
 All boxes share one memory ceiling, below the machine's RAM. Above it, the kernel
-kills the largest process in the boxes. A command killed this way exits 137 or 143
-and prints `[process-cap] killed after ...s, before the runtime cap; most likely
-the memory limit`. Use fewer parallel jobs (`-j`, test workers); do not run the same
+kills the largest process in the boxes. A command killed this way exits 137, often
+without a message. Use fewer parallel jobs (`-j`, test workers); do not run the same
 command again unchanged.
 
 ```bash

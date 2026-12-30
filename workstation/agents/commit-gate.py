@@ -1,8 +1,8 @@
 """Commit gate: decides every `git commit` the agent runs through Bash.
 
 The rewriter chain (workstation/agents/default.nix) calls this with the
-PreToolUse payload as the agent wrote it, before rtk or the process cap
-rewrite it, and only when the command mentions a commit. The chain turns the
+PreToolUse payload as the agent wrote it, before rtk
+rewrites it, and only when the command mentions a commit. The chain turns the
 decision into the hook's permissionDecision. See
 docs/adr/0006-agent-commit-gate.md and specs/005-agent-commit-gate/.
 
@@ -50,7 +50,7 @@ import uuid
 OPERATORS = {"&&", "||", ";", "|", "&", "|&", "(", ")", "\n"}
 
 # Words that run the rest of the segment as a command.
-WRAPPERS = {"env", "command", "nocap", "rtk", "sudo", "time", "nice"}
+WRAPPERS = {"env", "command", "rtk", "sudo", "time", "nice"}
 
 # git options that take their value as the next word.
 GIT_VALUE_OPTIONS = {

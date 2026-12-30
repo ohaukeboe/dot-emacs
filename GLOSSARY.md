@@ -325,24 +325,8 @@ _Avoid_: hook chain, rewrite pipeline
 **Rewriter stage**:
 One executable in that chain, identified by its `order`. Reads the hook
 payload on stdin, prints either nothing (no change) or an `updatedInput`.
-`rtk` is order 50, the process cap order 90.
+`rtk` is order 50.
 _Avoid_: rewriter hook, filter
-
-**Cap policy**:
-The per-machine limits the process cap enforces: a foreground allowance, a
-longer background allowance, a grace period between the stop request and the
-kill, and the token that opts a command out.
-
-**Capped command**:
-One Bash tool call with a runtime limit. In an agent box `timeout` enforces the
-limit, and a child that left the process group lives until the box ends. Outside a
-box a transient systemd scope does it, and the whole process tree ends with it.
-_Avoid_: wrapped command, scoped command
-
-**Kill record**:
-The journal entry a capped termination leaves behind — command text, time and
-the allowance that applied, all tagged `claude-cap`. Read them with
-`journalctl --user -g claude-cap`. The only durable trace; there is no log file.
 
 ### Agents / commits
 

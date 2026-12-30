@@ -120,3 +120,10 @@ The agent box (ADR 0016) replaced Claude Code's sandbox, so no command has to
 reach it unchanged any more. The code of the amendments of 2026-10-09 and
 2026-12-28 is gone, and every Bash call goes through all stages.
 `nix build .#test-rewriter-chain` now tests the deployed chain itself.
+
+## Amendment (2026-12-30): no process cap
+
+The process cap is gone. The agent box (ADR 0016) holds the memory ceiling and ends
+every process of a session with it, so an orphan cannot outlive its session. No limit
+stops a command that hangs while its session is open. `rtk` is the only stage left. The
+chain stays, because it also carries the commit gate and the sensitive prefixes.

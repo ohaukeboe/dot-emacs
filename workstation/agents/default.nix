@@ -14,8 +14,7 @@ let
   # Command prefixes that must never run unprompted. One definition, two
   # consumers: the harness's own ask rules below, and the rewriter chain's
   # guard. The guard exists because a rewriter moves a command's first token
-  # off position 0 — `git commit` becomes `rtk git commit` today, and a capped
-  # command becomes `agent-process-cap run fg <payload>` — while the docs only
+  # off position 0 — `git commit` becomes `rtk git commit` — while the docs only
   # say that PreToolUse hooks run before the permission prompt, never whether
   # ask rules are matched against the original input or a hook's updatedInput.
   # Re-asserting them here makes the outcome the same either way.
@@ -326,7 +325,6 @@ in
     ./design-doc.nix
     ./format-on-edit.nix
     ./mcp-servers.nix
-    ./process-cap.nix
     ./remote-sessions.nix
     ./rtk.nix
     ./skills.nix
@@ -496,17 +494,6 @@ in
             Two agents.bashRewriters stages share an order (${lib.concatMapStringsSep ", " toString orders}).
             Equal orders reintroduce exactly the nondeterminism the chain exists to remove; give
             each stage its own order in the module that declares it.
-          '';
-        }
-        {
-          assertion =
-            !(config.agents.bashRewriters ? processCap)
-            || config.agents.bashRewriters.processCap.order == lib.foldl' lib.max 0 orders;
-          message = ''
-            The processCap stage is not the last agents.bashRewriters stage. It consumes the
-            final command text, so a stage after it would rewrite text that is already inside
-            the base64 payload. Lower the other stage's order, or raise
-            agents.bashRewriters.processCap.order in workstation/agents/process-cap.nix.
           '';
         }
       ];

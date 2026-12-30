@@ -168,7 +168,7 @@ in
         message = ''
           agents.commitGate is enabled but no agents.bashRewriters stage is
           registered, so the rewriter chain hook that runs the gate is not
-          rendered. Enable rtk or the process cap, or disable
+          rendered. Enable rtk, or disable
           agents.commitGate in workstation/agents/commit-gate.nix.
         '';
       }

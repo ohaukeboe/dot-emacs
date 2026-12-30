@@ -73,7 +73,8 @@ Other consequences:
 - **Open exception: Rex tabs.** Claude in a Rex tab starts through `agent-box bypass`
   until its editor connection and take-up are tested in a box (T010 of the
   specification). Until then it has no boundary and no memory ceiling, only the
-  permission rules.
+  permission rules. Since the process cap went (ADR 0003, amendment of 2026-12-30), its
+  shell commands can also outlive it.
 - An agent in a linked worktree can write the shared git directory but not the main
   checkout. To merge there, it needs a grant.
 - A box does not start with the home directory, or a parent of it, as its project.

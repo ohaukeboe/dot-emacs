@@ -8,8 +8,8 @@ let
   cfg = config.agents.tools.rtk;
 
   # A stage of the chain rather than its own PreToolUse hook: matching hooks
-  # run in parallel and the winning updatedInput is undefined, so this and the
-  # process cap would race each other. See
+  # run in parallel and the winning updatedInput is undefined, so two
+  # rewriting hooks would race each other. See
   # docs/adr/0003-agent-bash-rewriter-chain.md.
   stage = pkgs.writeShellApplication {
     name = "agent-bash-rewriter-rtk";
