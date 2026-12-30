@@ -22,20 +22,23 @@ let
     ];
   } (builtins.readFile ./commit-gate.py);
 
-  configFile = pkgs.writeText "agent-commit-gate.json" (
-    builtins.toJSON {
-      inherit (cfg) mainCheckout claudeWorktrees emacsTimeout;
-      emacsclient = "${config.programs.emacs.finalPackage}/bin/emacsclient";
-      # Inside a remote Claude instance (CLAUDE_REMOTE_SESSION) the review goes
-      # to the instance's owner Emacs through this command; see
-      # specs/028-remote-claude-sessions/contracts/claude-ui-emacsclient.md.
-      uiEmacsclient =
-        if config.agents.remoteSessions.enable then
-          lib.getExe config.agents.remoteSessions.uiEmacsclient
-        else
-          null;
-    }
-  );
+  configFileFor =
+    emacsTimeout:
+    pkgs.writeText "agent-commit-gate.json" (
+      builtins.toJSON {
+        inherit (cfg) mainCheckout claudeWorktrees;
+        inherit emacsTimeout;
+        emacsclient = "${config.programs.emacs.finalPackage}/bin/emacsclient";
+        # Inside a remote Claude instance (CLAUDE_REMOTE_SESSION) the review goes
+        # to the instance's owner Emacs through this command; see
+        # specs/028-remote-claude-sessions/contracts/claude-ui-emacsclient.md.
+        uiEmacsclient =
+          if config.agents.remoteSessions.enable then
+            lib.getExe config.agents.remoteSessions.uiEmacsclient
+          else
+            null;
+      }
+    );
 
   # Written by Emacs (agent-commit-gate-set), read by the gate. Fixed rather
   # than an option: Emacs computes the same path from XDG_STATE_HOME.
@@ -90,7 +93,7 @@ in
       description = ''
         Seconds the gate waits for an Emacs review before cancelling it. The
         chain's hook timeout is set 60 seconds above it, so the gate always
-        gets to withdraw the review itself.
+        gets to withdraw the review itself. Pi waits at most 540 seconds.
       '';
     };
 
@@ -101,11 +104,14 @@ in
       description = "The gate executable the rewriter chain calls.";
     };
 
-    configFile = lib.mkOption {
-      type = lib.types.path;
+    configFileFor = lib.mkOption {
+      type = lib.types.functionTo lib.types.path;
       readOnly = true;
-      default = configFile;
-      description = "The gate's settings, passed as AGENT_COMMIT_GATE_CONFIG.";
+      default = configFileFor;
+      description = ''
+        The gate's settings, passed as AGENT_COMMIT_GATE_CONFIG, for a given
+        emacsTimeout.
+      '';
     };
   };
 

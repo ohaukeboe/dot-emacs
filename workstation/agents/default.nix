@@ -24,119 +24,121 @@ let
   # Stages of the single PreToolUse Bash hook, in the order they rewrite.
   rewriterStages = lib.sort (a: b: a.order < b.order) (lib.attrValues config.agents.bashRewriters);
 
-  bashRewriterChain = pkgs.writeShellApplication {
-    name = "agent-bash-rewriter-chain";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.jq
-    ];
-    text = ''
-      stages=(${
-        lib.concatMapStringsSep " " (s: lib.escapeShellArg (lib.getExe s.executable)) rewriterStages
-      })
-      prefixes=(${lib.concatMapStringsSep " " lib.escapeShellArg sensitivePrefixes})
+  bashRewriterChain =
+    emacsTimeout:
+    pkgs.writeShellApplication {
+      name = "agent-bash-rewriter-chain";
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.jq
+      ];
+      text = ''
+        stages=(${
+          lib.concatMapStringsSep " " (s: lib.escapeShellArg (lib.getExe s.executable)) rewriterStages
+        })
+        prefixes=(${lib.concatMapStringsSep " " lib.escapeShellArg sensitivePrefixes})
 
-      payload=$(cat)
-      tool=$(jq -r '.tool_name // empty' <<<"$payload" 2>/dev/null || true)
-      [ "$tool" = "Bash" ] || exit 0
-      original=$(jq -r '.tool_input.command // empty' <<<"$payload" 2>/dev/null || true)
-      [ -n "$original" ] || exit 0
+        payload=$(cat)
+        tool=$(jq -r '.tool_name // empty' <<<"$payload" 2>/dev/null || true)
+        [ "$tool" = "Bash" ] || exit 0
+        original=$(jq -r '.tool_input.command // empty' <<<"$payload" 2>/dev/null || true)
+        [ -n "$original" ] || exit 0
 
-      runs_commit() {
-        ${
-          if config.agents.commitGate.enable then
-            ''
-              [[ $original == *commit* ]] &&
-                        ${lib.getExe config.agents.commitGate.package} has-commit <<<"$payload" 2>/dev/null''
-          else
-            "return 1"
+        runs_commit() {
+          ${
+            if config.agents.commitGate.enable then
+              ''
+                [[ $original == *commit* ]] &&
+                          ${lib.getExe config.agents.commitGate.package} has-commit <<<"$payload" 2>/dev/null''
+            else
+              "return 1"
+          }
         }
-      }
 
-      # The commit gate decides `git commit` on the command as the agent wrote
-      # it. Its decision replaces the generic "git commit" re-assertion below:
-      # an allow (a commit in the agent's own worktree) only holds because the
-      # stages still rewrite the text, so the static ask rule stops matching.
-      # No decision, or output that is not one, asks. See commit-gate.py.
-      gate_decision=""
-      gate_reason=""
-      ${lib.optionalString config.agents.commitGate.enable ''
-        if runs_commit; then
-          gate_out=$(AGENT_COMMIT_GATE_CONFIG=${config.agents.commitGate.configFile} \
-            ${lib.getExe config.agents.commitGate.package} decide <<<"$payload" 2>/dev/null) || true
-          gate_decision=$(jq -r '.decision // empty' <<<"$gate_out" 2>/dev/null || true)
-          gate_reason=$(jq -r '.reason // empty' <<<"$gate_out" 2>/dev/null || true)
-          case $gate_decision in
-            allow | ask | deny) ;;
-            *)
-              gate_decision=ask
-              gate_reason="the commit gate gave no decision"
+        # The commit gate decides `git commit` on the command as the agent wrote
+        # it. Its decision replaces the generic "git commit" re-assertion below:
+        # an allow (a commit in the agent's own worktree) only holds because the
+        # stages still rewrite the text, so the static ask rule stops matching.
+        # No decision, or output that is not one, asks. See commit-gate.py.
+        gate_decision=""
+        gate_reason=""
+        ${lib.optionalString config.agents.commitGate.enable ''
+          if runs_commit; then
+            gate_out=$(AGENT_COMMIT_GATE_CONFIG=${config.agents.commitGate.configFileFor emacsTimeout} \
+              ${lib.getExe config.agents.commitGate.package} decide <<<"$payload" 2>/dev/null) || true
+            gate_decision=$(jq -r '.decision // empty' <<<"$gate_out" 2>/dev/null || true)
+            gate_reason=$(jq -r '.reason // empty' <<<"$gate_out" 2>/dev/null || true)
+            case $gate_decision in
+              allow | ask | deny) ;;
+              *)
+                gate_decision=ask
+                gate_reason="the commit gate gave no decision"
+                ;;
+            esac
+          fi
+        ''}
+
+        # Every failure path keeps the previous command text and carries on: a
+        # stage that exits non-zero, prints nothing, or prints something without
+        # an updatedInput is treated as "no change". The chain always exits 0,
+        # because exit 2 from a PreToolUse hook blocks the call outright.
+        current=$payload
+        for stage in "''${stages[@]}"; do
+          out=$("$stage" <<<"$current" 2>/dev/null) || continue
+          [ -n "$out" ] || continue
+          updated=$(jq -c '.hookSpecificOutput.updatedInput // empty' <<<"$out" 2>/dev/null) || continue
+          [ -n "$updated" ] || continue
+          current=$(jq -c --argjson u "$updated" '.tool_input = $u' <<<"$current" 2>/dev/null) || continue
+        done
+
+        final=$(jq -r '.tool_input.command // empty' <<<"$current" 2>/dev/null || true)
+        [ -n "$final" ] || exit 0
+
+        matched=""
+        for prefix in "''${prefixes[@]}"; do
+          case "$original" in
+            "$prefix"*)
+              matched=$prefix
+              break
               ;;
           esac
+        done
+
+        # Nothing changed and nothing to re-assert: stay silent.
+        if [ -z "$gate_decision" ] && [ -z "$matched" ] && [ "$final" = "$original" ]; then
+          exit 0
         fi
-      ''}
 
-      # Every failure path keeps the previous command text and carries on: a
-      # stage that exits non-zero, prints nothing, or prints something without
-      # an updatedInput is treated as "no change". The chain always exits 0,
-      # because exit 2 from a PreToolUse hook blocks the call outright.
-      current=$payload
-      for stage in "''${stages[@]}"; do
-        out=$("$stage" <<<"$current" 2>/dev/null) || continue
-        [ -n "$out" ] || continue
-        updated=$(jq -c '.hookSpecificOutput.updatedInput // empty' <<<"$out" 2>/dev/null) || continue
-        [ -n "$updated" ] || continue
-        current=$(jq -c --argjson u "$updated" '.tool_input = $u' <<<"$current" 2>/dev/null) || continue
-      done
+        input=$(jq -c '.tool_input' <<<"$current")
 
-      final=$(jq -r '.tool_input.command // empty' <<<"$current" 2>/dev/null || true)
-      [ -n "$final" ] || exit 0
-
-      matched=""
-      for prefix in "''${prefixes[@]}"; do
-        case "$original" in
-          "$prefix"*)
-            matched=$prefix
-            break
-            ;;
-        esac
-      done
-
-      # Nothing changed and nothing to re-assert: stay silent.
-      if [ -z "$gate_decision" ] && [ -z "$matched" ] && [ "$final" = "$original" ]; then
-        exit 0
-      fi
-
-      input=$(jq -c '.tool_input' <<<"$current")
-
-      # The gate saw every segment of the command and allows only a lone
-      # commit, so its decision stands for any prefix the command starts with.
-      if [ -n "$gate_decision" ]; then
-        jq -n --argjson input "$input" --arg decision "$gate_decision" --arg reason "$gate_reason" \
-          '{hookSpecificOutput: {
-              hookEventName: "PreToolUse",
-              permissionDecision: $decision,
-              permissionDecisionReason: ("commit gate: " + $reason),
-              updatedInput: $input
-            }}'
-      elif [ -n "$matched" ]; then
-        jq -n --argjson input "$input" --arg matched "$matched" \
-          '{hookSpecificOutput: {
-              hookEventName: "PreToolUse",
-              permissionDecision: "ask",
-              permissionDecisionReason: ("rewritten command still matches the sensitive prefix \"" + $matched + "\""),
-              updatedInput: $input
-            }}'
-      else
-        jq -n --argjson input "$input" \
-          '{hookSpecificOutput: {
-              hookEventName: "PreToolUse",
-              permissionDecisionReason: "rewritten by the bash rewriter chain",
-              updatedInput: $input
-            }}'
-      fi
-    '';
-  };
+        # The gate saw every segment of the command and allows only a lone
+        # commit, so its decision stands for any prefix the command starts with.
+        if [ -n "$gate_decision" ]; then
+          jq -n --argjson input "$input" --arg decision "$gate_decision" --arg reason "$gate_reason" \
+            '{hookSpecificOutput: {
+                hookEventName: "PreToolUse",
+                permissionDecision: $decision,
+                permissionDecisionReason: ("commit gate: " + $reason),
+                updatedInput: $input
+              }}'
+        elif [ -n "$matched" ]; then
+          jq -n --argjson input "$input" --arg matched "$matched" \
+            '{hookSpecificOutput: {
+                hookEventName: "PreToolUse",
+                permissionDecision: "ask",
+                permissionDecisionReason: ("rewritten command still matches the sensitive prefix \"" + $matched + "\""),
+                updatedInput: $input
+              }}'
+        else
+          jq -n --argjson input "$input" \
+            '{hookSpecificOutput: {
+                hookEventName: "PreToolUse",
+                permissionDecisionReason: "rewritten by the bash rewriter chain",
+                updatedInput: $input
+              }}'
+        fi
+      '';
+    };
 
   active = lib.filterAttrs (_: t: t.enable) config.agents.tools;
   toolValues = lib.attrValues active;
@@ -191,6 +193,35 @@ let
         };
       };
     };
+  # The hooks of every tool, and one for the whole rewriter chain. Claude Code
+  # runs matching hooks in parallel and the winning updatedInput is undefined,
+  # so a second rewriting hook on the Bash matcher would race this one.
+  hooksWith =
+    emacsTimeout: failClosed:
+    lib.zipAttrsWith (_: lib.concatLists) (
+      (map (t: t.hooks) toolValues)
+      ++ lib.optional (rewriterStages != [ ]) {
+        PreToolUse = [
+          {
+            matcher = "Bash";
+            hooks = [
+              (
+                {
+                  type = "command";
+                  command = lib.getExe (bashRewriterChain emacsTimeout);
+                }
+                # The commit gate may wait on an Emacs review. It cancels the
+                # review at emacsTimeout, so the hook must outlive that: a
+                # PreToolUse hook that times out fails open into the normal
+                # permission flow, where only the static ask rule still holds.
+                // lib.optionalAttrs config.agents.commitGate.enable { timeout = emacsTimeout + 60; }
+                // lib.optionalAttrs failClosed { onFailure = "block"; }
+              )
+            ];
+          }
+        ];
+      }
+    );
 in
 {
   options.agents = {
@@ -433,41 +464,10 @@ in
       )
     );
 
-    programs.claude-code.settings.hooks = lib.zipAttrsWith (_: lib.concatLists) (
-      (map (t: t.hooks) toolValues)
-      # One hook for the whole rewriter chain. Matching hooks run in parallel
-      # and the winning updatedInput is undefined, so a second rewriting hook
-      # on the Bash matcher would race this one.
-      ++ lib.optional (rewriterStages != [ ]) {
-        PreToolUse = [
-          {
-            matcher = "Bash";
-            hooks = [
-              (
-                {
-                  type = "command";
-                  command = lib.getExe bashRewriterChain;
-                }
-                # The commit gate may wait on an Emacs review. It cancels the
-                # review at emacsTimeout, so the hook must outlive that: a
-                # PreToolUse hook that times out fails open into the normal
-                # permission flow, where only the static ask rule still holds.
-                // lib.optionalAttrs config.agents.commitGate.enable {
-                  timeout = config.agents.commitGate.emacsTimeout + 60;
-                }
-                # Fail closed when the chain itself fails. Older Claude Code
-                # versions do not know the key.
-                //
-                  lib.optionalAttrs
-                    (lib.versionAtLeast (lib.getVersion config.programs.claude-code.package) "2.1.295")
-                    {
-                      onFailure = "block";
-                    }
-              )
-            ];
-          }
-        ];
-      }
+    # Fail closed when the chain itself fails. Older Claude Code versions do
+    # not know the key.
+    programs.claude-code.settings.hooks = hooksWith config.agents.commitGate.emacsTimeout (
+      lib.versionAtLeast (lib.getVersion config.programs.claude-code.package) "2.1.295"
     );
 
     assertions =
@@ -531,9 +531,17 @@ in
       settings.packages = [
         "npm:pi-subagents"
         "npm:pi-web-access"
+        # Runs ~/.pi/agent/hooks.json. Pinned: the commit gate depends on it.
+        "npm:pi-command-hooks@0.4.0"
       ];
       # Pi turns codemode on by itself only for a server with codemode exposure.
       settings.defaultTools = [ "+codemode" ];
+    };
+    # Claude Code's hooks. pi-command-hooks refuses a timeout above 600 seconds,
+    # and kills the hook at the timeout before the gate can cancel its review.
+    home.file.".pi/agent/hooks.json".text = builtins.toJSON {
+      version = 1;
+      hooks = hooksWith (lib.min 540 config.agents.commitGate.emacsTimeout) true;
     };
     # Not in ~/.pi/agent: pi-web-access does not look there if XDG_CONFIG_HOME is set.
     home.file.".pi/web-search.json".text = builtins.toJSON {
