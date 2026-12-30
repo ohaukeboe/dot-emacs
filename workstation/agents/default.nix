@@ -315,7 +315,9 @@ in
         # Run the same Claude Code as the CLI, not nixpkgs' older one.
         (claude-agent-acp.override { claude-code = config.programs.claude-code.finalPackage; })
         # Run the wrapped Pi, so that agent-shell's sessions start in an agent box.
-        (pi-acp.override { pi-coding-agent = config.programs.pi-coding-agent.package; })
+        (callPackage ./packages/pi-acp.nix {
+          pi-coding-agent = config.programs.pi-coding-agent.package;
+        })
 
         (collect "packages")
       ];

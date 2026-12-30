@@ -470,6 +470,9 @@
           # package for the same reason as test-beads.
           #   nix build .#test-lsp-mcp -L
           test-lsp-mcp = nixpkgsFor.${system}.callPackage ./tests/lsp-mcp.nix { };
+          # pi-acp gives the MCP servers of agent-shell to Pi; see the file.
+          #   nix build .#test-pi-acp-mcp -L
+          test-pi-acp-mcp = nixpkgsFor.${system}.callPackage ./tests/pi-acp-mcp.nix { };
           # The ERT suite of workstation/agents/format-on-edit.el; see the
           # file. A package for the same reason as test-beads.
           #   nix build .#test-format-on-edit -L

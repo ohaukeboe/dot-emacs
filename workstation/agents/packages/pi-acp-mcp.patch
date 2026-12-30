@@ -1,0 +1,82 @@
+diff --git a/src/acp/agent.ts b/src/acp/agent.ts
+index fce55d5..8a9e8e8 100644
+--- a/src/acp/agent.ts
++++ b/src/acp/agent.ts
+@@ -200,7 +200,8 @@ export class PiAcpAgent implements ACPAgent {
+         proc = await PiRpcProcess.spawn({
+           cwd,
+           sessionPath: stored.sessionFile,
+-          piCommand: process.env.PI_ACP_PI_COMMAND
++          piCommand: process.env.PI_ACP_PI_COMMAND,
++          ...(opts?.mcpServers?.length && { mcpServers: opts.mcpServers })
+         })
+       } catch (e: any) {
+         if (e?.name === 'PiRpcSpawnError') {
+@@ -255,7 +256,7 @@ export class PiAcpAgent implements ACPAgent {
+       }),
+       agentCapabilities: {
+         loadSession: true,
+-        mcpCapabilities: { http: false, sse: false },
++        mcpCapabilities: { http: true, sse: false },
+         promptCapabilities: {
+           image: true,
+           audio: false,
+@@ -281,7 +282,6 @@ export class PiAcpAgent implements ACPAgent {
+     const fileCommands = loadSlashCommands(params.cwd)
+     const enableSkillCommands = getEnableSkillCommands(params.cwd)
+ 
+-    // Pi doesn't support mcpServers, but we accept and store.
+     const session = await this.sessions.create({
+       cwd: params.cwd,
+       mcpServers: params.mcpServers,
+diff --git a/src/acp/session.ts b/src/acp/session.ts
+index 1c4156a..63b8691 100644
+--- a/src/acp/session.ts
++++ b/src/acp/session.ts
+@@ -214,7 +214,8 @@ export class SessionManager {
+     try {
+       proc = await PiRpcProcess.spawn({
+         cwd: params.cwd,
+-        piCommand: params.piCommand
++        piCommand: params.piCommand,
++        mcpServers: params.mcpServers
+       })
+     } catch (e) {
+       if (e instanceof PiRpcSpawnError) {
+diff --git a/src/pi-rpc/process.ts b/src/pi-rpc/process.ts
+index 160cc90..a01e34d 100644
+--- a/src/pi-rpc/process.ts
++++ b/src/pi-rpc/process.ts
+@@ -1,5 +1,6 @@
+ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+ import * as readline from 'node:readline'
++import type { McpServer } from '@agentclientprotocol/sdk'
+ import crossSpawn from 'cross-spawn'
+ import { getPiCommand, shouldUseShellForPiCommand } from './command.js'
+ 
+@@ -103,6 +104,8 @@ type SpawnParams = {
+   piCommand?: string
+   /** If set, pi will persist the session to this exact file (via `--session <path>`). */
+   sessionPath?: string
++  /** MCP servers of the ACP client, which a pi extension registers for this session. */
++  mcpServers?: McpServer[]
+ }
+ 
+ export class PiRpcProcess {
+@@ -161,13 +164,15 @@ export class PiRpcProcess {
+     // (e.g. MCP extensions, prompt templates for workflows).
+     const args = ['--mode', 'rpc', '--no-themes']
+     if (params.sessionPath) args.push('--session', params.sessionPath)
++    const mcpServers = params.mcpServers ?? []
++    if (mcpServers.length > 0) args.push('--extension', '@mcpExtension@')
+ 
+     // Windows cmd launchers need shell escaping; direct executables use native argv.
+     const start = shouldUseShellForPiCommand(cmd) ? crossSpawn : spawn
+     const child = start(cmd, args, {
+       cwd: params.cwd,
+       stdio: 'pipe',
+-      env: process.env
++      env: { ...process.env, PI_ACP_MCP_SERVERS: JSON.stringify(mcpServers) }
+     }) as ChildProcessWithoutNullStreams
+ 
+     // Ensure spawn failures (e.g. ENOENT when pi isn't installed) are surfaced as a
