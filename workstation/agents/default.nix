@@ -522,7 +522,9 @@ in
     programs.pi-coding-agent = {
       enable = true;
       package = config.agents.box.harnesses.pi;
-      context = joinDocs ([ ./agents-global.md ] ++ config.agents.docs.both);
+      context = joinDocs (
+        [ ./agents-global.md ] ++ config.agents.docs.both ++ [ ./pi-subagents-docs.md ]
+      );
       # Pi saves the model and other choices in the same file.
       mutableSettings = true;
       # Pi installs missing packages with npm when it starts.
