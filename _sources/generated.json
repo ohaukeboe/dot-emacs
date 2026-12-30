@@ -121,12 +121,18 @@
         "passthru": null,
         "pinned": false,
         "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
             "name": null,
-            "sha256": "sha256-7RbqX94rLAuVC0mdyKRY/ok87eKnyKufv2JiikvX9S8=",
-            "type": "url",
-            "url": "https://github.com/emskin/emskin/releases/download/v0.3.13/emskin-0.3.13-x86_64.tar.gz"
+            "owner": "emskin",
+            "repo": "emskin",
+            "rev": "v0.3.13",
+            "sha256": "sha256-Qw4fnIlBrMEGbf5OqI9KNptW7Idz5B0zWugvKSTPD9k=",
+            "sparseCheckout": [],
+            "type": "github"
         },
-        "version": "0.3.13"
+        "version": "v0.3.13"
     },
     "lsp-ltex-plus": {
         "cargoLock": null,

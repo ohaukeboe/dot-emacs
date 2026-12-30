@@ -68,10 +68,13 @@
   };
   emskin = {
     pname = "emskin";
-    version = "0.3.13";
-    src = fetchurl {
-      url = "https://github.com/emskin/emskin/releases/download/v0.3.13/emskin-0.3.13-x86_64.tar.gz";
-      sha256 = "sha256-7RbqX94rLAuVC0mdyKRY/ok87eKnyKufv2JiikvX9S8=";
+    version = "v0.3.13";
+    src = fetchFromGitHub {
+      owner = "emskin";
+      repo = "emskin";
+      rev = "v0.3.13";
+      fetchSubmodules = false;
+      sha256 = "sha256-Qw4fnIlBrMEGbf5OqI9KNptW7Idz5B0zWugvKSTPD9k=";
     };
   };
   lsp-ltex-plus = {

@@ -576,8 +576,7 @@ in
         vlc
         # python313Packages.weasyprint # website to pdf converter. Seems to be broken on mac
         tailscale
-        # Emacs in a nested Wayland compositor; upstream builds x86_64 only
-        (lib.optional (system == "x86_64-linux") (callPackage ./packages/emskin.nix { }))
+        (callPackage ./packages/emskin.nix { }) # Emacs in a nested Wayland compositor
 
         ### nixGL ###
         (lib.optional (!isNixos) pkgs.nixgl.nixVulkanIntel)

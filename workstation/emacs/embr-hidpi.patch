@@ -1,0 +1,86 @@
+diff --git a/embr.el b/embr.el
+index 98f808b..3fc85b7 100644
+--- a/embr.el
++++ b/embr.el
+@@ -693,6 +693,17 @@ Does not remove the Emacs package itself."
+ (defvar embr--current-url "" "The URL currently displayed.")
+ (defvar embr--current-title "" "The title of the current page.")
+ (defvar embr--viewport-width nil "Current viewport width.")
++(defvar embr--render-scale 1
++  "Rendered pixels per viewport pixel, fixed when the session starts.")
++
++(defun embr--canvas-size-props (width height)
++  "Return the canvas properties that show a WIDTH x HEIGHT viewport.
++The canvas has the pixels of the display; `:scale' shows it at the
++size of the viewport, so mouse positions stay viewport positions."
++  (list :data-width (round (* width embr--render-scale))
++        :data-height (round (* height embr--render-scale))
++        :scale (/ 1.0 embr--render-scale)))
++
+ (defvar embr--viewport-height nil "Current viewport height.")
+ (defvar embr--frame-path nil "Path to the JPEG frame file written by the daemon.")
+ (defvar embr--url-history nil "History of visited URLs for completion.")
+@@ -1407,8 +1418,8 @@ Connect to SOCKET-PATH and create the canvas image in the buffer."
+     (setq embr--canvas-image
+           `(image :type canvas
+                   :id ,canvas-id
+-                  :data-width ,embr--viewport-width
+-                  :data-height ,embr--viewport-height)))
++                  ,@(embr--canvas-size-props embr--viewport-width
++                                             embr--viewport-height))))
+   (embr--canvas-recv-reset)
+   (setq embr--canvas-error-count 0
+         embr--canvas-last-seq 0
+@@ -1465,8 +1476,7 @@ free its buffer."
+        (setq embr--canvas-image
+              `(image :type canvas
+                      :id ,canvas-id
+-                     :data-width ,width
+-                     :data-height ,height))
++                     ,@(embr--canvas-size-props width height)))
+        (setq embr--canvas-last-seq 0)
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+@@ -3848,6 +3858,7 @@ Debounce by scheduling `embr--do-resize' after 0.3 seconds."
+   `((cmd . "init")
+     (width . ,embr--viewport-width)
+     (height . ,embr--viewport-height)
++    (device_scale_factor . ,embr--render-scale)
+     (screen_width . ,embr-screen-width)
+     (screen_height . ,embr-screen-height)
+     (fps . ,embr-fps)
+@@ -3906,6 +3917,9 @@ signal an error, with the daemon stopped, if initialization failed."
+   ;; (avoids a canvas init race at large sizes).
+   (setq embr--viewport-width (or embr--viewport-width embr-default-width)
+         embr--viewport-height (or embr--viewport-height embr-default-height))
++  ;; Only the canvas backend scales its image back to the viewport size.
++  (setq-local embr--render-scale
++              (if (eq embr-render-backend 'canvas) (frame-scale-factor) 1))
+   (embr--start-daemon)
+   (let ((resp (embr--send-sync (embr--build-init-params) embr--init-timeout)))
+     (when (alist-get 'error resp)
+diff --git a/embr.py b/embr.py
+index 016bc8f..eafbd71 100644
+--- a/embr.py
++++ b/embr.py
+@@ -499,8 +499,6 @@ async def main():
+             await cdp_session.send("Page.startScreencast", {
+                 "format": "jpeg",
+                 "quality": jpeg_quality,
+-                "maxWidth": page.viewport_size["width"],
+-                "maxHeight": page.viewport_size["height"],
+                 "everyNthFrame": every_nth,
+             })
+             screencast_active = True
+@@ -877,6 +875,11 @@ async def main():
+                     screen={"width": sw, "height": sh},
+                     accept_downloads=True,
+                 )
++            # Both are needed: the option sets the page's devicePixelRatio, and
++            # the flag makes the screencast send that many pixels.
++            scale = params.get("device_scale_factor", 1)
++            context_opts["device_scale_factor"] = scale
++            chrome_args.append(f"--force-device-scale-factor={scale}")
+             color_scheme = params.get("color_scheme")
+             if color_scheme:
+                 context_opts["color_scheme"] = color_scheme

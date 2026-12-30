@@ -30,6 +30,10 @@ melpaBuild {
   version = builtins.replaceStrings [ "-" ] [ "." ] nvSources.embr.version;
   inherit (nvSources.embr) src;
 
+  # Render pages at the scale of the display. Upstream renders at 1x, which
+  # Emacs then enlarges to a blurry image.
+  patches = [ ./embr-hidpi.patch ];
+
   # setup.sh is for the optional blocklist and extensions.
   files = ''(:defaults "embr.py" "setup.sh" "native")'';
 

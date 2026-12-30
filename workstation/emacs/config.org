@@ -4895,6 +4895,8 @@ The frames are drawn into a canvas image, with the same Emacs patch and =embr-ca
 
 =workstation/emacs/embr.nix= supplies Python, Playwright's Chromium and the module, so embr's own install commands for a browser are not needed.  The default engine, CloakBrowser, is a closed-source download and is not packaged.
 
+Pages are drawn at the scale of the display, with =workstation/emacs/embr-hidpi.patch=.  embr reads the scale when it starts, so quit it with =M-x embr-quit= and open it again after you move Emacs to a display with another scale.
+
 #+begin_src elisp
   (use-package embr
     :commands (embr-browse embr-browse-incognito)
