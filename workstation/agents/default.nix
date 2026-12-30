@@ -314,15 +314,18 @@ in
         ### Coding agent ###
         # Run the same Claude Code as the CLI, not nixpkgs' older one.
         (claude-agent-acp.override { claude-code = config.programs.claude-code.finalPackage; })
+        # Run the wrapped Pi, so that agent-shell's sessions start in an agent box.
+        (pi-acp.override { pi-coding-agent = config.programs.pi-coding-agent.package; })
 
         (collect "packages")
       ];
 
     programs.claude-code.enable = true;
-    # box.nix wraps these, so that `claude` and `opencode` start in an agent box.
+    # box.nix wraps these, so that each command starts in an agent box.
     agents.box.harnesses = {
       claude = inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
       inherit (pkgs) opencode;
+      pi = pkgs.pi-coding-agent;
     };
     programs.claude-code.package = config.agents.box.harnesses.claude;
     programs.opencode.package = config.agents.box.harnesses.opencode;
@@ -512,6 +515,13 @@ in
     programs.opencode.context = joinDocs (
       [ ./agents-global.md ] ++ config.agents.docs.both ++ config.agents.docs.opencodeOnly
     );
+
+    # Pi finds the skills in ~/.agents/skills by itself.
+    programs.pi-coding-agent = {
+      enable = true;
+      package = config.agents.box.harnesses.pi;
+      context = joinDocs ([ ./agents-global.md ] ++ config.agents.docs.both);
+    };
 
     home.file = {
       "${config.home.homeDirectory}/.agents/AGENTS.md".text = joinDocs (

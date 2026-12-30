@@ -24,7 +24,7 @@ runs as the user** (`modules/agent-box`, policy in `workstation/agents/box.nix`)
   Everything else is read-only (`ProtectSystem=strict`, `ProtectHome=read-only`),
   hidden locations cannot be read or reached, and `NoNewPrivileges` stops `sudo`. It
   covers every process of the session, in any harness.
-- **Start**: `claude` and `opencode` are wrappers around `agent-box run`. Claude Code's
+- **Start**: `claude`, `opencode` and `pi` are wrappers around `agent-box run`. Claude Code's
   own sandbox is off.
 - **Root rights**: `agent-box-root` has fixed subcommands behind one `NOPASSWD` rule.
   It takes the user from `SUDO_UID` and the policy from a file that root owns.

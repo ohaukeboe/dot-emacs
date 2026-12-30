@@ -5671,6 +5671,7 @@ Use any coding agent using the [[https://agentclientprotocol.com/][Agent Client 
 - =C-c l c= :: Clear: restart the current shell with a new session, in the same window.
 - =C-c l u= :: Resume: pick an earlier session of the project and open it in a new shell.
 - =C-c l b= :: Switch to another agent-shell buffer, with a preview of the current candidate.
+- =M-x agent-shell-pi-start-agent= :: Start a shell with [[https://pi.dev][Pi]] in place of Claude Code.
 - =C-M-x= :: In a shell, evaluate the code block at point as Emacs Lisp. It does not check the language of the block.
 
 Comments from [[https://github.com/ohaukeboe/claude-pointer#acp-clients-agent-shell-and-others][Claude Pointer]] in Zen start a turn in the shell that they are sent to. If the prompt holds a draft, the comment waits and Emacs shows a message; ask the agent to "pick up comments" to read it.

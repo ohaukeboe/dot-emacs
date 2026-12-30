@@ -30,7 +30,7 @@ Installing on fresh hardware is a separate procedure — see [[file:docs/new-mac
 - Rootless Docker and Podman
 - SOPS (age) for secrets, git-agecrypt for low-sensitivity private files (same age keys)
 - Fish shell with starship, zoxide, and atuin
-- AI coding assistants (Claude Code, Goose, OpenCode)
+- AI coding assistants (Claude Code, Goose, OpenCode, Pi)
 
 * Secrets
 

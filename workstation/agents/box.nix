@@ -62,6 +62,7 @@ in
         "~/.claude"
         "~/.local/share/opencode"
         "~/.local/state/opencode"
+        "~/.pi"
         "~/.local/state/claude-rex"
         "~/.local/state/agent-usage"
         # bd
