@@ -533,6 +533,9 @@ in
         "npm:pi-command-hooks@0.4.0"
         # Compresses the context. It sees all model traffic, so update it by hand.
         "npm:billion-context@0.1.219"
+        # Asks before dangerous tool calls. The session's model judges the unclear ones.
+        # Pinned: it decides which tool calls run.
+        "npm:pi-verdict@0.19.0"
         # Not the store paths: Pi's writable settings would keep each old one.
         "${config.home.homeDirectory}/.pi/agent/ponytail"
         # Claude models through Claude Code, with its login.
