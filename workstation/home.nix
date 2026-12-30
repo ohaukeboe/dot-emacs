@@ -426,7 +426,8 @@ in
       # starts with `eval "$(devenv direnvrc)"`, so it cannot bootstrap
       # itself from the environment it is about to enter.
       devenv
-      proton-pass
+      # upstream has no aarch64-linux build
+      (lib.optional (system != "aarch64-linux") proton-pass)
       proton-pass-cli
 
       ### terraform ###
