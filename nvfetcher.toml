@@ -41,6 +41,13 @@ src.github_tag = "tirth8205/code-review-graph"
 fetch.github = "emacs-os/embr.el"
 src.github_tag = "emacs-os/embr.el"
 
+# emskin: the release binary, not the source. Upstream commits no Cargo.lock and
+# takes smithay from a branch, so a source build has no fixed dependencies.
+[emskin]
+fetch.url = "https://github.com/emskin/emskin/releases/download/v$ver/emskin-$ver-x86_64.tar.gz"
+src.github = "emskin/emskin"
+src.prefix = "v"
+
 # lsp-ltex-plus publishes GitHub releases -> github (latest release).
 [lsp-ltex-plus]
 fetch.github = "emacs-languagetool/lsp-ltex-plus"

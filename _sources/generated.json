@@ -113,6 +113,21 @@
         },
         "version": "0.99-2"
     },
+    "emskin": {
+        "cargoLock": null,
+        "date": null,
+        "extract": null,
+        "name": "emskin",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "name": null,
+            "sha256": "sha256-7RbqX94rLAuVC0mdyKRY/ok87eKnyKufv2JiikvX9S8=",
+            "type": "url",
+            "url": "https://github.com/emskin/emskin/releases/download/v0.3.13/emskin-0.3.13-x86_64.tar.gz"
+        },
+        "version": "0.3.13"
+    },
     "lsp-ltex-plus": {
         "cargoLock": null,
         "date": null,

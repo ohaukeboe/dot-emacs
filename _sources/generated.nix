@@ -66,6 +66,14 @@
       sha256 = "sha256-xxrcVPsSMe3RkkWieo7Vxa4m62AP8feJbkOJJ/2pFbQ=";
     };
   };
+  emskin = {
+    pname = "emskin";
+    version = "0.3.13";
+    src = fetchurl {
+      url = "https://github.com/emskin/emskin/releases/download/v0.3.13/emskin-0.3.13-x86_64.tar.gz";
+      sha256 = "sha256-7RbqX94rLAuVC0mdyKRY/ok87eKnyKufv2JiikvX9S8=";
+    };
+  };
   lsp-ltex-plus = {
     pname = "lsp-ltex-plus";
     version = "0.3.0";

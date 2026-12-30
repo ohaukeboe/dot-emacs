@@ -4905,6 +4905,11 @@ The frames are drawn into a canvas image, with the same Emacs patch and =embr-ca
     (embr-hover-rate 60))
 #+end_src
 
+** emskin
+A nested Wayland compositor that puts other programs in Emacs windows.  Start a new Emacs in it with =emskin --standalone=, or with the desktop entry.  Then =M-x emskin-open-native-app= opens a program in the current window.  These commands exist only in an Emacs that emskin started.
+
+There is no configuration here, because the binary contains its own Lisp files and loads them.  =workstation/packages/emskin.nix= packages it and sets the keyboard layout.
+
 ** w3m
 
 #+begin_src elisp
