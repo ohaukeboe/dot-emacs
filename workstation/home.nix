@@ -412,7 +412,11 @@ in
       # the `.specify/` scripts they call; openspec scaffolds per project the
       # same way. So only the CLIs are installed here -- run `specify init` or
       # `openspec init` inside each project.
-      spec-kit
+      (expiringOverride {
+        pkg = spec-kit;
+        brokenAt = "1.1.0";
+        reason = "the Python metadata check looks for spec-kit, but the project is named specify-cli";
+      } (p: p.overridePythonAttrs { dontCheckPythonMetadata = true; }))
       openspec
 
       ### just ###

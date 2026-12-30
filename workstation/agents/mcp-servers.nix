@@ -148,7 +148,16 @@ in
     home.packages = [
       chrome-devtools-mcp
       mobile-mcp
-      pkgs.mcp-nixos
+      (pkgs.mcp-nixos.override {
+        python3Packages = pkgs.python3Packages.overrideScope (
+          _: prev: {
+            fastmcp = pkgs.expiringSkipTests prev.fastmcp {
+              brokenAt = "3.4.7";
+              reason = "an OAuth snapshot test expects no issuer field, which mcp_1 adds";
+            };
+          }
+        );
+      })
       pkgs.github-mcp-server
       pkgs.context7-mcp
     ];

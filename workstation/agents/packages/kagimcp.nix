@@ -1,6 +1,6 @@
 {
   lib,
-  python312,
+  python3,
   expiringOverride,
   expiringSkipTests,
   src,
@@ -17,7 +17,7 @@ let
   # Upstream pins pydantic~=2.12.5 (<2.13); nixpkgs ships 2.13.x. API-compatible.
   pydanticPin = "pydantic~=2.12.5";
 
-  pythonOverridden = python312.override {
+  pythonOverridden = python3.override {
     packageOverrides = pyfinal: pyprev: {
       cfn-lint = expiringSkipTests pyprev.cfn-lint {
         brokenAt = "1.43.3";
@@ -27,13 +27,9 @@ let
         brokenAt = "3.4.1";
         reason = "via py-key-value-aio → aioboto3 → chalice: flaky pexpect TIMEOUTs in acceptance tests";
       };
-      cyclopts = expiringSkipTests pyprev.cyclopts {
-        brokenAt = "5.7.5";
-        reason = "via fastmcp: flaky pexpect TIMEOUT in tests/completion/test_behavior.py (zsh-flag-prefix)";
-      };
-      inline-snapshot = expiringSkipTests pyprev.inline-snapshot {
-        brokenAt = "0.34.2";
-        reason = "via http-snapshot → openai/mocket: test_docs.py black-formatting assertions fail";
+      fastmcp = expiringSkipTests pyprev.fastmcp {
+        brokenAt = "3.4.7";
+        reason = "an OAuth snapshot test expects no issuer field, which mcp_1 adds";
       };
       fastmcp-slim = expiringOverride {
         pkg = pyprev.fastmcp-slim;
