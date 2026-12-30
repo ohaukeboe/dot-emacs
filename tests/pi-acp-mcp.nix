@@ -20,6 +20,6 @@ runCommand "test-pi-acp-mcp"
   ''
     export HOME=$PWD/home
     mkdir -p "$HOME/.pi/agent" project
-    timeout 100 python3 ${./pi-acp-mcp.py}
+    timeout 100 python3 ${./pi-acp-mcp.py} ${./agent-box-mcp.py}
     touch $out
   ''

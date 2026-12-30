@@ -4,11 +4,13 @@ import json
 import pathlib
 import queue
 import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TIMEOUT = 40
 seen = queue.Queue()  # what reached a server
+declared = set()  # the tools in the requests to the model
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -17,6 +19,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         if self.path.startswith("/v1"):
+            declared.update(t["function"]["name"] for t in json.loads(body).get("tools", []))
             chunk = {"id": "1", "object": "chat.completion.chunk", "created": 0, "model": "fake"}
             chunk["choices"] = [
                 {"index": 0, "delta": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}
@@ -63,6 +66,8 @@ SERVERS = [
         "url": f"{base}/mcp",
         "headers": [{"name": "X-Test", "value": "from-header"}],
     },
+    # The only one that answers, so the only one with a tool.
+    {"name": "fake", "command": "python3", "args": [sys.argv[1]], "env": []},
 ]
 EXPECTED = {("stdio", "from-env an arg"), ("http", "from-header")}
 
@@ -114,6 +119,8 @@ session = client.call("session/new", cwd=cwd, mcpServers=SERVERS)["sessionId"]
 expect_servers("new session")
 # Pi saves a session once it has an answer.
 client.call("session/prompt", sessionId=session, prompt=[{"type": "text", "text": "hi"}])
+assert "mcp__fake__touch" in declared, declared
+print("tool declared to the model: ok")
 client.close()
 while not seen.empty():
     seen.get()
