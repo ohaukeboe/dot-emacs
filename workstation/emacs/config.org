@@ -5967,7 +5967,7 @@ Emacs waits until a new shell is ready, at most =agent-shell-review-timeout= sec
 
 An agent box lets an agent write only to its project and to declared state paths (=workstation/agents/box.nix=, =specs/030-agent-box=). A grant makes one more directory writable in a running box, until that box ends.
 
-- =C-c l g= :: Choose a running box and a directory to grant. The menu shows the name of each session. The session of the current buffer comes first, then those of the current project. In a remote project it acts on that machine.
+- =C-c l g= :: Choose a running box and a directory to grant. The menu groups the sessions by project and shows the status, the age and the granted directories of each box. The session of the current buffer comes first, then those of the current project. In a remote project it acts on that machine.
 
 #+begin_src elisp
   (defun my/agent-box--call (&rest args)
@@ -6004,10 +6004,52 @@ An agent box lets an agent write only to its project and to declared state paths
     (let ((pid (and (string-match "-\\([0-9]+\\)\\.service\\'" (alist-get 'unit box))
                     (string-to-number (match-string 1 (alist-get 'unit box)))))
           buffer)
-      (while (and pid (> pid 1) (not buffer))
+      ;; In a remote project `process-attributes' would ask that machine.
+      (while (and pids pid (> pid 1) (not buffer))
         (setq buffer (alist-get pid pids)
               pid (alist-get 'ppid (process-attributes pid))))
       buffer))
+
+  (defun my/agent-box--status (box local)
+    "Return the status of the session of BOX as a string with a face.
+  LOCAL is non-nil if BOX runs on this machine."
+    (let ((buffer (alist-get 'buffer box)))
+      (cond ((and buffer (with-current-buffer buffer (derived-mode-p 'agent-shell-mode)))
+             (require 'agent-shell-workspace)
+             (let ((status (agent-shell-workspace--status buffer)))
+               (propertize (symbol-name status) 'face
+                           (cdr (agent-shell-workspace--status-look status)))))
+            ((or buffer (not local)) "")
+            (t (propertize "no session" 'face 'error)))))
+
+  (defun my/agent-box--annotate (cand)
+    "Annotate CAND with the status, the age and the grants of its box."
+    (when-let* ((box (get-text-property 0 'agent-box cand)))
+      (concat (propertize " " 'marginalia--align t)
+              "  " (string-pad (alist-get 'status box) 10)
+              "  " (propertize (string-pad (marginalia--time (date-to-time (alist-get 'started box)))
+                                           13)
+                               'face 'marginalia-date)
+              (when-let* ((grants (alist-get 'grants box)))
+                (propertize (concat "  + " (mapconcat #'abbreviate-file-name grants ", "))
+                            'face 'marginalia-file-name)))))
+
+  (with-eval-after-load 'marginalia
+    (add-to-list 'marginalia-annotators '(agent-box my/agent-box--annotate builtin none)))
+
+  (defun my/agent-box--group (cand transform)
+    "Return the project of CAND, or its short name if TRANSFORM is non-nil.
+  A worktree of an agent belongs to its main project."
+    (if transform
+        ;; "Claude @ test: Title" -> "Title"; keep the name and role of a crew's agent.
+        (if (string-match "\\`\\(.+?\\) @ [^:]+: " cand)
+            (let ((agent (match-string 1 cand))
+                  (title (substring cand (match-end 0))))
+              (if (string-search " · " agent) (concat agent ": " title) title))
+          cand)
+      (abbreviate-file-name
+       (replace-regexp-in-string "/\\.\\(?:agent-shell\\|claude\\)/worktrees/.*" ""
+                                 (alist-get 'project (get-text-property 0 'agent-box cand))))))
 
   (defun my/agent-box--read-box ()
     "Read a running agent box and return its alist, with its `session' name.
@@ -6016,7 +6058,8 @@ An agent box lets an agent write only to its project and to declared state paths
            (current (or (and (featurep 'agent-shell) (agent-shell--current-shell))
                         (current-buffer)))
            ;; The boxes of another machine have no process here.
-           (pids (unless (file-remote-p default-directory) (my/agent-box--session-pids)))
+           (local (not (file-remote-p default-directory)))
+           (pids (and local (my/agent-box--session-pids)))
            (rank (lambda (box)
                    (cond ((eq (alist-get 'buffer box) current) 0)
                          ((string-prefix-p (file-name-as-directory (alist-get 'project box))
@@ -6031,14 +6074,17 @@ An agent box lets an agent write only to its project and to declared state paths
                                 ,@box)))
                           (json-parse-string (my/agent-box--call "list" "--json")
                                              :object-type 'alist :array-type 'list)))
-           (choices (mapcar (lambda (box)
-                              (cons (if (alist-get 'buffer box)
-                                        (format "%s  %s  %s" (alist-get 'session box)
-                                                (alist-get 'project box) (alist-get 'unit box))
-                                      (format "%s  %s" (alist-get 'unit box)
-                                              (alist-get 'project box)))
-                                    box))
-                            (seq-sort-by rank #'< boxes))))
+           choices)
+      (dolist (box (seq-sort-by rank #'< boxes))
+        (let ((name (alist-get 'session box)))
+          ;; Two boxes can come from one terminal buffer.
+          (when (assoc name choices)
+            (setq name (format "%s  %s" name (alist-get 'unit box))))
+          (push (cons (propertize name 'agent-box
+                                  `((status . ,(my/agent-box--status box local)) ,@box))
+                      box)
+                choices)))
+      (setq choices (nreverse choices))
       (pcase choices
         ('nil (user-error "No agent box is running"))
         (`(,only) (cdr only))
@@ -6047,7 +6093,9 @@ An agent box lets an agent write only to its project and to declared state paths
                         ;; Keep the order: this session's box comes first.
                         (lambda (string pred action)
                           (if (eq action 'metadata)
-                              '(metadata (display-sort-function . identity))
+                              '(metadata (category . agent-box)
+                                         (group-function . my/agent-box--group)
+                                         (display-sort-function . identity))
                             (complete-with-action action choices string pred)))
                         nil t nil nil (caar choices))
                        choices))))))
